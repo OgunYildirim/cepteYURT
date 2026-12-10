@@ -1,0 +1,154 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/core.dart';
+import '../../data/providers.dart';
+import '../../models/models.dart';
+import '../auth/profile_setup_screen.dart';
+import '../modules/chat_screens.dart';
+import '../modules/leave_screen.dart';
+import '../modules/notifications_screen.dart';
+import '../modules/posts_screens.dart';
+import '../modules/swap_screens.dart';
+import '../modules/tickets_screens.dart';
+
+/// Sekme 4 — Profil & Taleplerim
+class ProfileScreen extends ConsumerWidget {
+  const ProfileScreen({super.key});
+
+  void _push(BuildContext context, Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final me = ref.watch(meProvider);
+    final dorm = ref.watch(dormMapProvider)[me.dormitoryId];
+    final blocks = ref.watch(blocksProvider(me.dormitoryId!)).value ?? [];
+    final blockName = blocks.where((b) => b.id == me.blockId).map((b) => b.name).firstOrNull;
+    final tickets = ref.watch(myTicketsProvider);
+
+    final themeMode = ref.watch(themeModeProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Profil & Taleplerim', style: TextStyle(fontWeight: FontWeight.w800)),
+        actions: [
+          IconButton(
+            tooltip: themeMode == ThemeMode.dark ? 'Açık Tema' : 'Koyu Tema',
+            onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
+            icon: Icon(themeMode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+          ),
+          IconButton(onPressed: () => _push(context, const ProfileSetupScreen(edit: true)), icon: const Icon(Icons.edit_outlined)),
+        ],
+      ),
+      body: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
+        // Dijital öğrenci kartı (Doküman Bölüm 6)
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              gradient: const LinearGradient(colors: [AppColors.primary, Color(0xFF115E59)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Icon(Icons.badge_outlined, color: Colors.white70),
+                const SizedBox(width: 8),
+                const Text('DİJİTAL ÖĞRENCİ KARTI', style: TextStyle(color: Colors.white70, letterSpacing: 1.2, fontSize: 11, fontWeight: FontWeight.w700)),
+                const Spacer(),
+                if (me.isVerified)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
+                    child: const Row(children: [
+                      Icon(Icons.verified, color: Colors.white, size: 14),
+                      SizedBox(width: 4),
+                      Text('Doğrulanmış (.edu.tr)', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                    ]),
+                  ),
+              ]),
+              const SizedBox(height: 16),
+              Text(me.fullName ?? '', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 2),
+              Text(me.email, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+              const SizedBox(height: 12),
+              Text([me.department ?? '', if (me.classYear != null) classLabels[me.classYear] ?? ''].where((s) => s.isNotEmpty).join(' • '), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 2),
+              Text([dorm?.name ?? '', ?blockName, if (me.roomNo != null) 'Oda ${me.roomNo}'].where((s) => s.isNotEmpty).join(' • '), style: const TextStyle(color: Colors.white70)),
+            ]),
+          ),
+        ),
+
+        // Taleplerim — canlı durum
+        SectionTitle('Taleplerim', trailing: TextButton(onPressed: () => _push(context, const MyTicketsScreen()), child: const Text('Tümü'))),
+        AsyncView<List<Ticket>>(
+          value: tickets,
+          onRetry: () => ref.invalidate(myTicketsProvider),
+          builder: (list) => list.isEmpty
+              ? const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Açık talebin yok.', style: TextStyle(color: Colors.black54)))
+              : Column(children: [for (final t in list.take(3)) TicketTile(t: t, onTap: () => _push(context, TicketDetailScreen(ticket: t, staffView: false)))]),
+        ),
+
+        // Hareketlerim
+        const SectionTitle('Hareketlerim'),
+        _Tile(Icons.swap_horiz_rounded, 'Aktif Becayiş İlanım', () => _push(context, const MySwapScreen())),
+        _Tile(Icons.inbox_outlined, 'Gelen / Giden Eşleşme Talepleri', () => _push(context, const SwapRequestsScreen())),
+        _Tile(Icons.sell_outlined, 'İkinci El / Yol Arkadaşı İlanlarım', () => _push(context, const MyPostsScreen())),
+        _Tile(Icons.chat_bubble_outline, 'Sohbetlerim', () => _push(context, const ConversationsScreen())),
+        _Tile(Icons.notifications_outlined, 'Bildirimler', () => _push(context, const NotificationsScreen())),
+        _Tile(Icons.event_available_outlined, 'İzin Sayacı & Notlarım', () => _push(context, const LeaveScreen())),
+
+        // Bildirim tercihleri
+        const SectionTitle('Bildirim Tercihleri'),
+        for (final e in const {
+          'announcements': 'Resmi Yurt Duyuruları',
+          'tickets': 'Arıza / Talep Yanıtları',
+          'swaps': 'Becayiş Eşleşmeleri',
+          'meal_reminder': 'Günün Yemek Menüsü Hatırlatıcısı',
+        }.entries)
+          SwitchListTile(
+            title: Text(e.value),
+            value: me.pref(e.key),
+            onChanged: (v) async {
+              final prefs = {...me.prefs, e.key: v};
+              if (await run(context, () => ref.read(coreRepoProvider).setPrefs(prefs))) ref.invalidate(profileProvider);
+            },
+          ),
+
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: OutlinedButton.icon(
+            onPressed: () async {
+              if (await confirm(context, 'Çıkış yapılsın mı?', ok: 'Çıkış Yap')) {
+                if (ref.read(demoModeProvider)) {
+                  ref.read(demoModeProvider.notifier).disable();
+                } else {
+                  await ref.read(coreRepoProvider).signOut();
+                }
+              }
+            },
+            icon: const Icon(Icons.logout),
+            label: const Text('Çıkış Yap'),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile(this.icon, this.title, this.onTap);
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        leading: Icon(icon, color: AppColors.primary),
+        title: Text(title),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onTap,
+      );
+}

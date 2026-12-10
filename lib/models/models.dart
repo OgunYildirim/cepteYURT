@@ -1,0 +1,598 @@
+// Veritabanı satırlarının Dart karşılıkları.
+
+DateTime _dt(dynamic v) => DateTime.parse(v as String).toLocal();
+DateTime? _dtn(dynamic v) => v == null ? null : _dt(v);
+List<String> _strs(dynamic v) => (v as List?)?.map((e) => e.toString()).toList() ?? <String>[];
+double? _dbl(dynamic v) => v == null ? null : (v as num).toDouble();
+int _int(dynamic v) => v == null ? 0 : (v as num).toInt();
+
+// --------------------------------------------------------------- Roller
+enum UserRole { student, staff, admin }
+
+UserRole roleFrom(String s) => UserRole.values.firstWhere((e) => e.name == s, orElse: () => UserRole.student);
+
+// --------------------------------------------------------------- Yurt
+class Dormitory {
+  Dormitory({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.address,
+    required this.district,
+    this.postalCode,
+    this.lat,
+    this.lng,
+    this.phone,
+    this.nearestStop,
+    this.laundryCount = 17,
+  });
+
+  final String id, name, type, address, district;
+  final String? postalCode, phone, nearestStop;
+  final double? lat, lng;
+  final int laundryCount;
+
+  bool get isFemale => type == 'kiz';
+  String get typeLabel => isFemale ? 'Kız' : 'Erkek';
+  String get fullAddress => [address, if (postalCode != null) postalCode, district].join(', ');
+
+  factory Dormitory.fromJson(Map<String, dynamic> j) => Dormitory(
+        id: j['id'],
+        name: j['name'],
+        type: j['dorm_type'],
+        address: j['address'],
+        district: j['district'] ?? 'Malatya',
+        postalCode: j['postal_code'],
+        lat: _dbl(j['lat']),
+        lng: _dbl(j['lng']),
+        phone: j['phone'],
+        nearestStop: j['nearest_stop'],
+        laundryCount: _int(j['laundry_machine_count']),
+      );
+}
+
+class DormBlock {
+  DormBlock({required this.id, required this.dormitoryId, required this.name});
+  final String id, dormitoryId, name;
+  factory DormBlock.fromJson(Map<String, dynamic> j) =>
+      DormBlock(id: j['id'], dormitoryId: j['dormitory_id'], name: j['name']);
+}
+
+// --------------------------------------------------------------- Profil
+class Profile {
+  Profile({
+    required this.id,
+    required this.email,
+    required this.role,
+    this.fullName,
+    this.department,
+    this.classYear,
+    this.dormitoryId,
+    this.blockId,
+    this.roomType,
+    this.roomNo,
+    this.pinned = const [],
+    this.leaveQuota = 30,
+    this.curfewReminder,
+    this.prefs = const {},
+    this.isVerified = false,
+  });
+
+  final String id, email;
+  final UserRole role;
+  final String? fullName, department, dormitoryId, blockId, roomType, roomNo, curfewReminder;
+  final int? classYear;
+  final List<String> pinned;
+  final int leaveQuota;
+  final Map<String, dynamic> prefs;
+  final bool isVerified;
+
+  bool get isStaff => role == UserRole.staff || role == UserRole.admin;
+  bool get needsSetup => role == UserRole.student && (dormitoryId == null || (fullName ?? '').isEmpty);
+  String get firstName => (fullName ?? '').trim().split(' ').first;
+  bool pref(String key) => (prefs[key] as bool?) ?? true;
+
+  factory Profile.fromJson(Map<String, dynamic> j) => Profile(
+        id: j['id'],
+        email: j['email'],
+        role: roleFrom(j['role']),
+        fullName: j['full_name'],
+        department: j['department'],
+        classYear: j['class_year'] as int?,
+        dormitoryId: j['dormitory_id'],
+        blockId: j['block_id'],
+        roomType: j['room_type'],
+        roomNo: j['room_no'],
+        pinned: _strs(j['pinned_modules']),
+        leaveQuota: _int(j['leave_quota_days']),
+        curfewReminder: j['curfew_reminder']?.toString(),
+        prefs: Map<String, dynamic>.from(j['notification_prefs'] ?? {}),
+        isVerified: j['is_verified'] == true,
+      );
+}
+
+/// Başka öğrencilerin açık profili (ilan kartlarında gösterilir).
+class PublicProfile {
+  PublicProfile({required this.id, this.fullName, this.department, this.classYear, this.isVerified = false});
+  final String id;
+  final String? fullName, department;
+  final int? classYear;
+  final bool isVerified;
+
+  String get name => (fullName == null || fullName!.isEmpty) ? 'Öğrenci' : fullName!;
+  String get subtitle => [
+        if (department != null && department!.isNotEmpty) department,
+        if (classYear != null && classYear! > 0) '$classYear. sınıf',
+      ].join(' • ');
+
+  factory PublicProfile.fromJson(Map<String, dynamic> j) => PublicProfile(
+        id: j['id'],
+        fullName: j['full_name'],
+        department: j['department'],
+        classYear: j['class_year'] as int?,
+        isVerified: j['is_verified'] == true,
+      );
+}
+
+// --------------------------------------------------------------- Duyuru
+class Announcement {
+  Announcement({
+    required this.id,
+    required this.dormitoryId,
+    required this.title,
+    required this.body,
+    required this.category,
+    required this.publishedAt,
+    this.imageUrl,
+    this.isUrgent = false,
+    this.isFeatured = false,
+    this.targetBlockIds = const [],
+  });
+
+  final String id, dormitoryId, title, body, category;
+  final String? imageUrl;
+  final bool isUrgent, isFeatured;
+  final DateTime publishedAt;
+  final List<String> targetBlockIds;
+
+  factory Announcement.fromJson(Map<String, dynamic> j) => Announcement(
+        id: j['id'],
+        dormitoryId: j['dormitory_id'],
+        title: j['title'],
+        body: j['body'],
+        category: j['category'] ?? 'Genel',
+        publishedAt: _dt(j['published_at']),
+        imageUrl: j['image_url'],
+        isUrgent: j['is_urgent'] == true,
+        isFeatured: j['is_featured'] == true,
+        targetBlockIds: _strs(j['target_block_ids']),
+      );
+}
+
+// --------------------------------------------------------------- Yemek
+class Meal {
+  Meal({required this.id, required this.date, required this.kind, required this.items, this.calories, this.note});
+  final String id, kind; // kahvalti | aksam
+  final DateTime date;
+  final List<String> items;
+  final int? calories;
+  final String? note;
+
+  String get kindLabel => kind == 'kahvalti' ? 'Kahvaltı' : 'Akşam Yemeği';
+
+  factory Meal.fromJson(Map<String, dynamic> j) => Meal(
+        id: j['id'],
+        date: DateTime.parse(j['meal_date'] as String),
+        kind: j['kind'],
+        items: _strs(j['items']),
+        calories: j['calories'] as int?,
+        note: j['note'],
+      );
+}
+
+class MealStats {
+  MealStats({this.avg = 0, this.count = 0, this.ateIn = 0, this.ateOut = 0});
+  final double avg;
+  final int count, ateIn, ateOut;
+  int get total => ateIn + ateOut;
+  double get inPct => total == 0 ? 0 : ateIn / total;
+
+  factory MealStats.fromJson(Map<String, dynamic> j) => MealStats(
+        avg: _dbl(j['avg_rating']) ?? 0,
+        count: _int(j['rating_count']),
+        ateIn: _int(j['ate_in']),
+        ateOut: _int(j['ate_out']),
+      );
+}
+
+class MealRequest {
+  MealRequest({required this.id, required this.body, required this.supportCount, required this.supportedByMe, required this.isMine, required this.createdAt});
+  final String id, body;
+  final int supportCount;
+  final bool supportedByMe, isMine;
+  final DateTime createdAt;
+
+  factory MealRequest.fromJson(Map<String, dynamic> j) => MealRequest(
+        id: j['id'],
+        body: j['body'],
+        supportCount: _int(j['support_count']),
+        supportedByMe: j['supported_by_me'] == true,
+        isMine: j['is_mine'] == true,
+        createdAt: _dt(j['created_at']),
+      );
+}
+
+// --------------------------------------------------------------- Bilet
+enum TicketStatus {
+  iletildi('iletildi', 'İletildi'),
+  inceleniyor('inceleniyor', 'İnceleniyor'),
+  islemeAlindi('isleme_alindi', 'İşleme Alındı'),
+  cozuldu('cozuldu', 'Çözüldü');
+
+  const TicketStatus(this.db, this.label);
+  final String db, label;
+  static TicketStatus from(String s) => values.firstWhere((e) => e.db == s, orElse: () => iletildi);
+}
+
+class Ticket {
+  Ticket({
+    required this.id,
+    required this.kind,
+    required this.category,
+    required this.description,
+    required this.status,
+    required this.createdAt,
+    required this.updatedAt,
+    this.blockName,
+    this.roomNo,
+    this.photoUrls = const [],
+    this.isAnonymous = false,
+    this.requesterName,
+  });
+
+  final String id, kind, category, description;
+  final TicketStatus status;
+  final DateTime createdAt, updatedAt;
+  final String? blockName, roomNo, requesterName;
+  final List<String> photoUrls;
+  final bool isAnonymous;
+
+  bool get isFault => kind == 'ariza';
+  String get kindLabel => isFault ? 'Arıza / Bakım' : 'Şikayet / Öneri';
+
+  factory Ticket.fromJson(Map<String, dynamic> j) => Ticket(
+        id: j['id'],
+        kind: j['kind'],
+        category: j['category'],
+        description: j['description'],
+        status: TicketStatus.from(j['status']),
+        createdAt: _dt(j['created_at']),
+        updatedAt: _dt(j['updated_at']),
+        blockName: j['block_name'],
+        roomNo: j['room_no'],
+        photoUrls: _strs(j['photo_urls']),
+        isAnonymous: j['is_anonymous'] == true,
+        requesterName: j['requester_name'],
+      );
+}
+
+class TicketEvent {
+  TicketEvent({required this.id, required this.status, required this.isStaff, required this.createdAt, this.message});
+  final String id;
+  final TicketStatus status;
+  final bool isStaff;
+  final String? message;
+  final DateTime createdAt;
+
+  factory TicketEvent.fromJson(Map<String, dynamic> j) => TicketEvent(
+        id: j['id'],
+        status: TicketStatus.from(j['status']),
+        isStaff: j['author_is_staff'] == true,
+        message: j['message'],
+        createdAt: _dt(j['created_at']),
+      );
+}
+
+// --------------------------------------------------------------- Çamaşırhane
+class LaundryMachine {
+  LaundryMachine({required this.id, required this.number, required this.status, this.endsAt});
+  final String id, status; // bos | dolu | arizali
+  final int number;
+  final DateTime? endsAt;
+
+  Duration? get remaining {
+    if (status != 'dolu' || endsAt == null) return null;
+    final d = endsAt!.difference(DateTime.now());
+    return d.isNegative ? Duration.zero : d;
+  }
+
+  /// Süresi bitmiş ama henüz boşaltılmamış makine: çamaşır alınmayı bekliyor.
+  bool get isDone => status == 'dolu' && remaining == Duration.zero;
+  bool get isBroken => status == 'arizali';
+  bool get isFree => status == 'bos';
+
+  factory LaundryMachine.fromJson(Map<String, dynamic> j) => LaundryMachine(
+        id: j['id'],
+        number: _int(j['number']),
+        status: j['status'],
+        endsAt: _dtn(j['ends_at']),
+      );
+}
+
+// --------------------------------------------------------------- Kantin / ulaşım
+class CanteenItem {
+  CanteenItem({required this.id, required this.category, required this.name, required this.price, required this.updatedAt, this.sortOrder = 0, this.dormitoryId});
+  final String id, category, name;
+  final double price;
+  final int sortOrder;
+  final String? dormitoryId;
+  final DateTime updatedAt;
+
+  factory CanteenItem.fromJson(Map<String, dynamic> j) => CanteenItem(
+        id: j['id'],
+        category: j['category'],
+        name: j['name'],
+        price: _dbl(j['price']) ?? 0,
+        sortOrder: _int(j['sort_order']),
+        dormitoryId: j['dormitory_id'],
+        updatedAt: _dt(j['updated_at']),
+      );
+}
+
+class TransportRoute {
+  TransportRoute({required this.id, required this.name, required this.kind, this.direction, this.stopName, this.weekday = const [], this.weekend = const []});
+  final String id, name, kind;
+  final String? direction, stopName;
+  final List<String> weekday, weekend; // "HH:mm:ss"
+
+  factory TransportRoute.fromJson(Map<String, dynamic> j) {
+    final deps = (j['transport_departures'] as List?) ?? [];
+    List<String> pick(String k) => deps
+        .where((d) => d['day_kind'] == k)
+        .map((d) => (d['departure_time'] as String).substring(0, 5))
+        .toList()
+      ..sort();
+    return TransportRoute(
+      id: j['id'],
+      name: j['name'],
+      kind: j['route_kind'],
+      direction: j['direction'],
+      stopName: j['stop_name'],
+      weekday: pick('weekday'),
+      weekend: pick('weekend'),
+    );
+  }
+}
+
+// --------------------------------------------------------------- Becayiş
+class SwapListing {
+  SwapListing({
+    required this.id,
+    required this.userId,
+    required this.fromDormId,
+    required this.targetDormIds,
+    required this.urgency,
+    required this.status,
+    required this.createdAt,
+    required this.expiresAt,
+    this.roomType,
+    this.reason,
+  });
+
+  final String id, userId, fromDormId, urgency, status;
+  final List<String> targetDormIds;
+  final String? roomType, reason;
+  final DateTime createdAt, expiresAt;
+
+  bool get isUrgent => urgency == 'acil';
+
+  factory SwapListing.fromJson(Map<String, dynamic> j) => SwapListing(
+        id: j['id'],
+        userId: j['user_id'],
+        fromDormId: j['from_dorm_id'],
+        targetDormIds: _strs(j['target_dorm_ids']),
+        urgency: j['urgency'],
+        status: j['status'],
+        createdAt: _dt(j['created_at']),
+        expiresAt: _dt(j['expires_at']),
+        roomType: j['room_type'],
+        reason: j['reason'],
+      );
+}
+
+class SwapRequest {
+  SwapRequest({required this.id, required this.listingId, required this.requesterId, required this.status, required this.createdAt, this.message});
+  final String id, listingId, requesterId, status;
+  final String? message;
+  final DateTime createdAt;
+
+  factory SwapRequest.fromJson(Map<String, dynamic> j) => SwapRequest(
+        id: j['id'],
+        listingId: j['listing_id'],
+        requesterId: j['requester_id'],
+        status: j['status'],
+        message: j['message'],
+        createdAt: _dt(j['created_at']),
+      );
+}
+
+// --------------------------------------------------------------- Topluluk ilanları
+enum PostKind {
+  secondHand('second_hand'),
+  ride('ride'),
+  groupOrder('group_order'),
+  borrow('borrow'),
+  cargo('cargo'),
+  game('game'),
+  skill('skill');
+
+  const PostKind(this.db);
+  final String db;
+  static PostKind from(String s) => values.firstWhere((e) => e.db == s);
+}
+
+class Post {
+  Post({
+    required this.id,
+    required this.userId,
+    required this.kind,
+    required this.dormitoryId,
+    required this.title,
+    required this.status,
+    required this.createdAt,
+    this.blockName,
+    this.description,
+    this.category,
+    this.price,
+    this.isFree = false,
+    this.photoUrls = const [],
+    this.capacity,
+    this.joinedCount = 0,
+    this.startsAt,
+    this.expiresAt,
+    this.payload = const {},
+  });
+
+  final String id, userId, dormitoryId, title, status;
+  final PostKind kind;
+  final String? blockName, description, category;
+  final double? price;
+  final bool isFree;
+  final List<String> photoUrls;
+  final int? capacity;
+  final int joinedCount;
+  final DateTime? startsAt, expiresAt;
+  final DateTime createdAt;
+  final Map<String, dynamic> payload;
+
+  bool get isOpen => status == 'open' && (expiresAt == null || expiresAt!.isAfter(DateTime.now()));
+  int? get remainingSlots => capacity == null ? null : (capacity! - joinedCount).clamp(0, capacity!);
+
+  factory Post.fromJson(Map<String, dynamic> j) => Post(
+        id: j['id'],
+        userId: j['user_id'],
+        kind: PostKind.from(j['kind']),
+        dormitoryId: j['dormitory_id'],
+        title: j['title'],
+        status: j['status'],
+        createdAt: _dt(j['created_at']),
+        blockName: j['block_name'],
+        description: j['description'],
+        category: j['category'],
+        price: _dbl(j['price']),
+        isFree: j['is_free'] == true,
+        photoUrls: _strs(j['photo_urls']),
+        capacity: j['capacity'] as int?,
+        joinedCount: _int(j['joined_count']),
+        startsAt: _dtn(j['starts_at']),
+        expiresAt: _dtn(j['expires_at']),
+        payload: Map<String, dynamic>.from(j['payload'] ?? {}),
+      );
+}
+
+class PostResponse {
+  PostResponse({required this.postId, required this.userId, required this.status, this.message});
+  final String postId, userId, status;
+  final String? message;
+  factory PostResponse.fromJson(Map<String, dynamic> j) => PostResponse(
+        postId: j['post_id'],
+        userId: j['user_id'],
+        status: j['status'],
+        message: j['message'],
+      );
+}
+
+// --------------------------------------------------------------- Sohbet
+class Conversation {
+  Conversation({required this.id, required this.kind, required this.isGroup, required this.createdAt, this.title});
+  final String id, kind;
+  final String? title;
+  final bool isGroup;
+  final DateTime createdAt;
+  factory Conversation.fromJson(Map<String, dynamic> j) => Conversation(
+        id: j['id'],
+        kind: j['kind'],
+        title: j['title'],
+        isGroup: j['is_group'] == true,
+        createdAt: _dt(j['created_at']),
+      );
+}
+
+class ChatMessage {
+  ChatMessage({required this.id, required this.senderId, required this.body, required this.createdAt});
+  final String id, senderId, body;
+  final DateTime createdAt;
+  factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
+        id: j['id'],
+        senderId: j['sender_id'],
+        body: j['body'],
+        createdAt: _dt(j['created_at']),
+      );
+}
+
+// --------------------------------------------------------------- Mekan
+class Place {
+  Place({required this.id, required this.name, required this.tags, required this.avgRating, required this.voteCount, this.description, this.address, this.lat, this.lng, this.transportNote, this.studentDiscount = false, this.myRating});
+  final String id, name;
+  final List<String> tags;
+  final String? description, address, transportNote;
+  final double? lat, lng;
+  final bool studentDiscount;
+  final double avgRating;
+  final int voteCount;
+  final int? myRating;
+
+  factory Place.fromJson(Map<String, dynamic> j) => Place(
+        id: j['id'],
+        name: j['name'],
+        tags: _strs(j['tags']),
+        description: j['description'],
+        address: j['address'],
+        lat: _dbl(j['lat']),
+        lng: _dbl(j['lng']),
+        transportNote: j['transport_note'],
+        studentDiscount: j['student_discount'] == true,
+        avgRating: _dbl(j['avg_rating']) ?? 0,
+        voteCount: _int(j['vote_count']),
+        myRating: j['my_rating'] as int?,
+      );
+}
+
+// --------------------------------------------------------------- Kişisel
+class LeaveEntry {
+  LeaveEntry({required this.id, required this.start, required this.end, this.note});
+  final String id;
+  final DateTime start, end;
+  final String? note;
+  int get days => end.difference(start).inDays + 1;
+  factory LeaveEntry.fromJson(Map<String, dynamic> j) => LeaveEntry(
+        id: j['id'],
+        start: DateTime.parse(j['start_date'] as String),
+        end: DateTime.parse(j['end_date'] as String),
+        note: j['note'],
+      );
+}
+
+class PersonalNote {
+  PersonalNote({required this.id, required this.body, required this.createdAt});
+  final String id, body;
+  final DateTime createdAt;
+  factory PersonalNote.fromJson(Map<String, dynamic> j) =>
+      PersonalNote(id: j['id'], body: j['body'], createdAt: _dt(j['created_at']));
+}
+
+class AppNotification {
+  AppNotification({required this.id, required this.type, required this.title, required this.isRead, required this.createdAt, this.body});
+  final String id, type, title;
+  final String? body;
+  final bool isRead;
+  final DateTime createdAt;
+  factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
+        id: j['id'],
+        type: j['type'],
+        title: j['title'],
+        body: j['body'],
+        isRead: j['is_read'] == true,
+        createdAt: _dt(j['created_at']),
+      );
+}

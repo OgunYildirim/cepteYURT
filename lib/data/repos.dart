@@ -1,0 +1,1358 @@
+import 'dart:typed_data';
+
+import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
+
+import '../models/models.dart';
+import 'demo_backend.dart';
+
+const _uuid = Uuid();
+
+typedef Json = Map<String, dynamic>;
+List<Json> _rows(dynamic r) => (r as List).cast<Json>();
+
+/// Seçilen görsel: bayt dizisi + uzantı
+class PickedImage {
+  PickedImage(this.bytes, this.ext);
+  final Uint8List bytes;
+  final String ext;
+}
+
+Future<List<PickedImage>> pickImages({int max = 3}) async {
+  final files = await ImagePicker().pickMultiImage(limit: max, maxWidth: 1600, imageQuality: 80);
+  final out = <PickedImage>[];
+  for (final f in files.take(max)) {
+    final name = f.name.toLowerCase();
+    final ext = name.contains('.') ? name.split('.').last : 'jpg';
+    out.add(PickedImage(await f.readAsBytes(), ext));
+  }
+  return out;
+}
+
+// =====================================================================
+// Kimlik, profil, yurtlar, duyurular, yemek, bilet, çamaşırhane, kantin, ulaşım
+// =====================================================================
+class CoreRepo {
+  CoreRepo(this._c, [this.demo]);
+  final SupabaseClient? _c;
+  final DemoBackend? demo;
+
+  SupabaseClient get c => _c!;
+  bool get isDemo => demo != null;
+  String get uid => isDemo ? demo!.currentProfile.id : c.auth.currentUser!.id;
+
+  // ---- Kimlik
+  Future<void> sendOtp(String email) async {
+    if (isDemo) return;
+    await c.auth.signInWithOtp(email: email.trim().toLowerCase(), shouldCreateUser: true);
+  }
+
+  Future<void> verifyOtp(String email, String code) async {
+    if (isDemo) return;
+    await c.auth.verifyOTP(email: email.trim().toLowerCase(), token: code.trim(), type: OtpType.email);
+  }
+
+  Future<void> staffSignIn(String email, String password) async {
+    if (isDemo) return;
+    await c.auth.signInWithPassword(email: email.trim().toLowerCase(), password: password);
+  }
+
+  Future<void> signOut() async {
+    if (isDemo) return;
+    await c.auth.signOut();
+  }
+
+  // ---- Profil
+  Future<Profile?> fetchProfile() async {
+    if (isDemo) return demo!.currentProfile;
+    final u = c.auth.currentUser;
+    if (u == null) return null;
+    final r = await c.from('profiles').select().eq('id', u.id).maybeSingle();
+    return r == null ? null : Profile.fromJson(r);
+  }
+
+  Future<void> updateProfile(Json values) async {
+    if (isDemo) {
+      final p = demo!.currentProfile;
+      demo!.currentProfile = Profile(
+        id: p.id,
+        email: p.email,
+        role: p.role,
+        fullName: (values['full_name'] as String?) ?? p.fullName,
+        department: (values['department'] as String?) ?? p.department,
+        classYear: (values['class_year'] as int?) ?? p.classYear,
+        dormitoryId: (values['dormitory_id'] as String?) ?? p.dormitoryId,
+        blockId: values.containsKey('block_id') ? values['block_id'] as String? : p.blockId,
+        roomType: values.containsKey('room_type') ? values['room_type'] as String? : p.roomType,
+        roomNo: values.containsKey('room_no') ? values['room_no'] as String? : p.roomNo,
+        pinned: (values['pinned_modules'] as List?)?.cast<String>() ?? p.pinned,
+        leaveQuota: (values['leave_quota_days'] as int?) ?? p.leaveQuota,
+        curfewReminder: values.containsKey('curfew_reminder') ? values['curfew_reminder'] as String? : p.curfewReminder,
+        prefs: (values['notification_prefs'] as Map?)?.cast<String, dynamic>() ?? p.prefs,
+        isVerified: p.isVerified,
+      );
+      demo!.publicProfiles[p.id] = PublicProfile(
+        id: p.id,
+        fullName: demo!.currentProfile.fullName,
+        department: demo!.currentProfile.department,
+        classYear: demo!.currentProfile.classYear,
+        isVerified: true,
+      );
+      return;
+    }
+    await c.from('profiles').update(values).eq('id', uid);
+  }
+
+  Future<void> setPinned(List<String> ids) => updateProfile({'pinned_modules': ids});
+
+  Future<void> setPrefs(Json prefs) => updateProfile({'notification_prefs': prefs});
+
+  Future<Map<String, PublicProfile>> profilesByIds(Iterable<String> ids) async {
+    final list = ids.toSet().toList();
+    if (list.isEmpty) return {};
+    if (isDemo) {
+      return {for (final id in list) if (demo!.publicProfiles[id] != null) id: demo!.publicProfiles[id]!};
+    }
+    final r = await c.from('public_profiles').select().inFilter('id', list);
+    return {for (final j in _rows(r)) j['id'] as String: PublicProfile.fromJson(j)};
+  }
+
+  // ---- Yurtlar
+  Future<List<Dormitory>> dorms() async {
+    if (isDemo) return List<Dormitory>.from(demo!.dorms);
+    final r = await c.from('dormitories').select().eq('is_active', true).order('name');
+    return _rows(r).map(Dormitory.fromJson).toList();
+  }
+
+  Future<List<DormBlock>> blocks(String dormId) async {
+    if (isDemo) return List<DormBlock>.from(demo!.blocksByDorm[dormId] ?? const []);
+    final r = await c.from('dorm_blocks').select().eq('dormitory_id', dormId).order('name');
+    return _rows(r).map(DormBlock.fromJson).toList();
+  }
+
+  Future<void> updateDormContact(String dormId, {String? phone, String? address, String? nearestStop}) async {
+    if (isDemo) {
+      final idx = demo!.dorms.indexWhere((d) => d.id == dormId);
+      if (idx != -1) {
+        final d = demo!.dorms[idx];
+        demo!.dorms[idx] = Dormitory(
+          id: d.id,
+          name: d.name,
+          type: d.type,
+          address: address ?? d.address,
+          district: d.district,
+          postalCode: d.postalCode,
+          lat: d.lat,
+          lng: d.lng,
+          phone: phone ?? d.phone,
+          nearestStop: nearestStop ?? d.nearestStop,
+          laundryCount: d.laundryCount,
+        );
+      }
+      return;
+    }
+    await c.from('dormitories').update({'phone': phone, 'address': address, 'nearest_stop': nearestStop}).eq('id', dormId);
+  }
+
+  Future<void> updateDormAdmin(
+    String dormId, {
+    required String name,
+    required String address,
+    String? phone,
+    String? nearestStop,
+    double? lat,
+    double? lng,
+    required int laundryCount,
+  }) async {
+    if (isDemo) {
+      final idx = demo!.dorms.indexWhere((d) => d.id == dormId);
+      if (idx != -1) {
+        final d = demo!.dorms[idx];
+        demo!.dorms[idx] = Dormitory(
+          id: d.id,
+          name: name,
+          type: d.type,
+          address: address,
+          district: d.district,
+          postalCode: d.postalCode,
+          lat: lat,
+          lng: lng,
+          phone: phone,
+          nearestStop: nearestStop,
+          laundryCount: laundryCount,
+        );
+      }
+      return;
+    }
+    await c.from('dormitories').update({
+      'name': name,
+      'address': address,
+      'phone': phone,
+      'nearest_stop': nearestStop,
+      'lat': lat,
+      'lng': lng,
+      'laundry_machine_count': laundryCount,
+    }).eq('id', dormId);
+  }
+
+  Future<void> inviteStaff({required String email, required String role, String? dormId, String? fullName}) async {
+    if (isDemo) return;
+    await c.from('staff_invites').upsert({
+      'email': email,
+      'role': role,
+      'dormitory_id': dormId,
+      'full_name': fullName,
+    });
+  }
+
+  // ---- Duyurular
+  Future<List<Announcement>> announcements(String dormId, {int limit = 50}) async {
+    if (isDemo) {
+      return demo!.announcements.where((a) => a.dormitoryId == dormId).take(limit).toList();
+    }
+    final r = await c.from('announcements').select().eq('dormitory_id', dormId).order('published_at', ascending: false).limit(limit);
+    return _rows(r).map(Announcement.fromJson).toList();
+  }
+
+  Future<void> saveAnnouncement({
+    String? id,
+    required String dormId,
+    required String title,
+    required String body,
+    required String category,
+    required bool urgent,
+    required bool featured,
+    required List<String> blockIds,
+    PickedImage? image,
+    String? existingImage,
+  }) async {
+    if (isDemo) {
+      final a = Announcement(
+        id: id ?? 'ann-${_uuid.v4()}',
+        dormitoryId: dormId,
+        title: title,
+        body: body,
+        category: category,
+        publishedAt: DateTime.now(),
+        imageUrl: existingImage,
+        isUrgent: urgent,
+        isFeatured: featured || urgent,
+        targetBlockIds: blockIds,
+      );
+      if (id == null) {
+        demo!.announcements.insert(0, a);
+        demo!.pushNotification('announcement', urgent ? '🚨 $title' : title, body);
+      } else {
+        final idx = demo!.announcements.indexWhere((e) => e.id == id);
+        if (idx != -1) demo!.announcements[idx] = a;
+      }
+      return;
+    }
+    var imageUrl = existingImage;
+    if (image != null) {
+      final path = '$dormId/${_uuid.v4()}.${image.ext}';
+      await c.storage.from('announcement-images').uploadBinary(path, image.bytes);
+      imageUrl = c.storage.from('announcement-images').getPublicUrl(path);
+    }
+    final values = {
+      'dormitory_id': dormId,
+      'title': title,
+      'body': body,
+      'category': category,
+      'is_urgent': urgent,
+      'is_featured': featured || urgent,
+      'target_block_ids': blockIds,
+      'image_url': imageUrl,
+    };
+    if (id == null) {
+      await c.from('announcements').insert(values);
+    } else {
+      await c.from('announcements').update(values).eq('id', id);
+    }
+  }
+
+  Future<void> deleteAnnouncement(String id) async {
+    if (isDemo) {
+      demo!.announcements.removeWhere((a) => a.id == id);
+      return;
+    }
+    await c.from('announcements').delete().eq('id', id);
+  }
+
+  // ---- Yemek
+  Future<List<Meal>> meals(String dormId, DateTime from, DateTime to) async {
+    if (isDemo) {
+      return demo!.meals
+          .where((m) => demo!.mealDorm[m.id] == dormId && !m.date.isBefore(from) && !m.date.isAfter(to))
+          .toList()
+        ..sort((a, b) => a.date.compareTo(b.date));
+    }
+    final r = await c
+        .from('meals')
+        .select()
+        .eq('dormitory_id', dormId)
+        .gte('meal_date', _d(from))
+        .lte('meal_date', _d(to))
+        .order('meal_date');
+    return _rows(r).map(Meal.fromJson).toList();
+  }
+
+  Future<Map<String, MealStats>> mealStats(List<String> ids) async {
+    if (ids.isEmpty) return {};
+    if (isDemo) {
+      return {for (final id in ids) id: demo!.mealStatsMap[id] ?? MealStats()};
+    }
+    final r = await c.from('meal_stats').select().inFilter('meal_id', ids);
+    return {for (final j in _rows(r)) j['meal_id'] as String: MealStats.fromJson(j)};
+  }
+
+  Future<Map<String, int>> myRatings(List<String> ids) async {
+    if (ids.isEmpty) return {};
+    if (isDemo) {
+      return {for (final id in ids) if (demo!.myRatingsMap[id] != null) id: demo!.myRatingsMap[id]!};
+    }
+    final r = await c.from('meal_ratings').select().eq('user_id', uid).inFilter('meal_id', ids);
+    return {for (final j in _rows(r)) j['meal_id'] as String: j['rating'] as int};
+  }
+
+  Future<Map<String, bool>> myAttendance(List<String> ids) async {
+    if (ids.isEmpty) return {};
+    if (isDemo) {
+      return {for (final id in ids) if (demo!.myAttendanceMap[id] != null) id: demo!.myAttendanceMap[id]!};
+    }
+    final r = await c.from('meal_attendance').select().eq('user_id', uid).inFilter('meal_id', ids);
+    return {for (final j in _rows(r)) j['meal_id'] as String: j['ate_in_cafeteria'] as bool};
+  }
+
+  Future<void> rateMeal(String mealId, int rating) async {
+    if (isDemo) {
+      demo!.myRatingsMap[mealId] = rating;
+      final s = demo!.mealStatsMap[mealId] ?? MealStats();
+      final total = s.avg * s.count + rating;
+      demo!.mealStatsMap[mealId] = MealStats(avg: total / (s.count + 1), count: s.count + 1, ateIn: s.ateIn, ateOut: s.ateOut);
+      return;
+    }
+    await c.from('meal_ratings').insert({'meal_id': mealId, 'user_id': uid, 'rating': rating});
+  }
+
+  Future<void> setAttendance(String mealId, bool inCafeteria) async {
+    if (isDemo) {
+      final prev = demo!.myAttendanceMap[mealId];
+      demo!.myAttendanceMap[mealId] = inCafeteria;
+      final s = demo!.mealStatsMap[mealId] ?? MealStats();
+      var ateIn = s.ateIn;
+      var ateOut = s.ateOut;
+      if (prev == true) ateIn--;
+      if (prev == false) ateOut--;
+      if (inCafeteria) {
+        ateIn++;
+      } else {
+        ateOut++;
+      }
+      demo!.mealStatsMap[mealId] = MealStats(avg: s.avg, count: s.count, ateIn: ateIn, ateOut: ateOut);
+      return;
+    }
+    await c
+        .from('meal_attendance')
+        .upsert({'meal_id': mealId, 'user_id': uid, 'ate_in_cafeteria': inCafeteria});
+  }
+
+  Future<void> saveMeal({required String dormId, required DateTime date, required String kind, required List<String> items, int? calories, String? note}) async {
+    if (isDemo) {
+      final d = DateTime(date.year, date.month, date.day);
+      demo!.meals.removeWhere((m) => demo!.mealDorm[m.id] == dormId && m.date == d && m.kind == kind);
+      final id = 'meal-${_uuid.v4()}';
+      demo!.meals.add(Meal(id: id, date: d, kind: kind, items: items, calories: calories, note: note));
+      demo!.mealDorm[id] = dormId;
+      demo!.mealStatsMap.putIfAbsent(id, MealStats.new);
+      return;
+    }
+    await c.from('meals').upsert({
+      'dormitory_id': dormId,
+      'meal_date': _d(date),
+      'kind': kind,
+      'items': items,
+      'calories': calories,
+      'note': note,
+    }, onConflict: 'dormitory_id,meal_date,kind');
+  }
+
+  Future<void> deleteMeal(String id) async {
+    if (isDemo) {
+      demo!.meals.removeWhere((m) => m.id == id);
+      return;
+    }
+    await c.from('meals').delete().eq('id', id);
+  }
+
+  Future<List<MealRequest>> mealRequests() async {
+    if (isDemo) {
+      final list = List<MealRequest>.from(demo!.mealRequests);
+      list.sort((a, b) => b.supportCount.compareTo(a.supportCount));
+      return list;
+    }
+    final r = await c.from('meal_request_view').select().order('support_count', ascending: false).order('created_at', ascending: false);
+    return _rows(r).map(MealRequest.fromJson).toList();
+  }
+
+  Future<void> addMealRequest(String dormId, String body) async {
+    if (isDemo) {
+      demo!.mealRequests.insert(
+        0,
+        MealRequest(id: 'mreq-${_uuid.v4()}', body: body, supportCount: 1, supportedByMe: true, isMine: true, createdAt: DateTime.now()),
+      );
+      return;
+    }
+    await c.from('meal_requests').insert({'dormitory_id': dormId, 'user_id': uid, 'body': body});
+  }
+
+  Future<void> toggleSupport(String requestId, bool supported) async {
+    if (isDemo) {
+      final idx = demo!.mealRequests.indexWhere((r) => r.id == requestId);
+      if (idx != -1) {
+        final r = demo!.mealRequests[idx];
+        demo!.mealRequests[idx] = MealRequest(
+          id: r.id,
+          body: r.body,
+          supportCount: r.supportCount + (supported ? -1 : 1),
+          supportedByMe: !supported,
+          isMine: r.isMine,
+          createdAt: r.createdAt,
+        );
+      }
+      return;
+    }
+    if (supported) {
+      await c.from('meal_request_supports').delete().eq('request_id', requestId).eq('user_id', uid);
+    } else {
+      await c.from('meal_request_supports').insert({'request_id': requestId, 'user_id': uid});
+    }
+  }
+
+  Future<void> deleteMealRequest(String id) async {
+    if (isDemo) {
+      demo!.mealRequests.removeWhere((r) => r.id == id);
+      return;
+    }
+    await c.from('meal_requests').delete().eq('id', id);
+  }
+
+  // ---- Bilet (öğrenci)
+  Future<List<Ticket>> myTickets() async {
+    if (isDemo) return List<Ticket>.from(demo!.tickets);
+    final r = await c.from('tickets').select().eq('user_id', uid).order('created_at', ascending: false);
+    return _rows(r).map(Ticket.fromJson).toList();
+  }
+
+  Future<List<TicketEvent>> myTicketEvents(String ticketId) async {
+    if (isDemo) return List<TicketEvent>.from(demo!.ticketEvents[ticketId] ?? const []);
+    final r = await c.from('ticket_events').select().eq('ticket_id', ticketId).order('created_at');
+    return _rows(r).map(TicketEvent.fromJson).toList();
+  }
+
+  Future<void> createTicket({
+    required Profile me,
+    required String kind,
+    required String category,
+    required String description,
+    String? blockName,
+    String? roomNo,
+    bool anonymous = false,
+    List<PickedImage> photos = const [],
+  }) async {
+    if (isDemo) {
+      final id = 't-${_uuid.v4()}';
+      final now = DateTime.now();
+      final t = Ticket(
+        id: id,
+        kind: kind,
+        category: category,
+        description: description,
+        status: TicketStatus.iletildi,
+        createdAt: now,
+        updatedAt: now,
+        blockName: blockName,
+        roomNo: anonymous ? null : roomNo,
+        isAnonymous: anonymous,
+        requesterName: anonymous ? null : me.fullName,
+      );
+      demo!.tickets.insert(0, t);
+      demo!.ticketEvents[id] = [
+        TicketEvent(id: 'te-${_uuid.v4()}', status: TicketStatus.iletildi, isStaff: false, message: 'Talebiniz iletildi.', createdAt: now),
+      ];
+      return;
+    }
+    final paths = <String>[];
+    for (final p in photos.take(3)) {
+      final path = '${me.dormitoryId}/$uid/${_uuid.v4()}.${p.ext}';
+      await c.storage.from('ticket-photos').uploadBinary(path, p.bytes);
+      paths.add(path);
+    }
+    await c.from('tickets').insert({
+      'dormitory_id': me.dormitoryId,
+      'user_id': uid,
+      'kind': kind,
+      'category': category,
+      'block_name': blockName,
+      'room_no': roomNo,
+      'description': description,
+      'photo_urls': paths,
+      'is_anonymous': anonymous,
+    });
+  }
+
+  Future<String> signedPhotoUrl(String path) async {
+    if (isDemo) return path;
+    return c.storage.from('ticket-photos').createSignedUrl(path, 3600);
+  }
+
+  // ---- Bilet (personel)
+  Future<List<Ticket>> staffTickets() async {
+    if (isDemo) return List<Ticket>.from(demo!.tickets);
+    final r = await c.from('staff_tickets').select().order('created_at', ascending: false);
+    return _rows(r).map(Ticket.fromJson).toList();
+  }
+
+  Future<List<TicketEvent>> staffTicketEvents(String ticketId) async {
+    if (isDemo) return List<TicketEvent>.from(demo!.ticketEvents[ticketId] ?? const []);
+    final r = await c.from('staff_ticket_events').select().eq('ticket_id', ticketId).order('created_at');
+    return _rows(r).map(TicketEvent.fromJson).toList();
+  }
+
+  Future<void> respondTicket(String ticketId, TicketStatus status, String? message) async {
+    if (isDemo) {
+      final idx = demo!.tickets.indexWhere((t) => t.id == ticketId);
+      if (idx != -1) {
+        final t = demo!.tickets[idx];
+        demo!.tickets[idx] = Ticket(
+          id: t.id,
+          kind: t.kind,
+          category: t.category,
+          description: t.description,
+          status: status,
+          createdAt: t.createdAt,
+          updatedAt: DateTime.now(),
+          blockName: t.blockName,
+          roomNo: t.roomNo,
+          photoUrls: t.photoUrls,
+          isAnonymous: t.isAnonymous,
+          requesterName: t.requesterName,
+        );
+        final msg = (message ?? '').trim().isEmpty ? null : message!.trim();
+        demo!.ticketEvents.putIfAbsent(ticketId, () => []).add(
+              TicketEvent(id: 'te-${_uuid.v4()}', status: status, isStaff: true, message: msg, createdAt: DateTime.now()),
+            );
+        demo!.pushNotification('ticket', 'Talebiniz güncellendi (${status.label})', msg ?? t.category);
+      }
+      return;
+    }
+    await c.rpc('staff_respond_ticket', params: {'p_ticket': ticketId, 'p_status': status.db, 'p_message': message});
+  }
+
+  Future<void> addStudentTicketNote(String ticketId, TicketStatus currentStatus, String message) async {
+    final clean = message.trim();
+    if (clean.isEmpty) return;
+    if (isDemo) {
+      demo!.ticketEvents.putIfAbsent(ticketId, () => []).add(
+            TicketEvent(id: 'te-${_uuid.v4()}', status: currentStatus, isStaff: false, message: clean, createdAt: DateTime.now()),
+          );
+      return;
+    }
+    await c.from('ticket_events').insert({
+      'ticket_id': ticketId,
+      'author_id': uid,
+      'author_is_staff': false,
+      'status': currentStatus.db,
+      'message': clean,
+    });
+  }
+
+  // ---- Çamaşırhane
+  Stream<List<LaundryMachine>> machinesStream(String dormId) {
+    if (isDemo) return demo!.watchMachines(dormId);
+    return c
+        .from('laundry_machines')
+        .stream(primaryKey: ['id'])
+        .eq('dormitory_id', dormId)
+        .map((rows) => (rows.map(LaundryMachine.fromJson).toList()..sort((a, b) => a.number.compareTo(b.number))));
+  }
+
+  Future<Set<String>> myActiveMachineIds() async {
+    if (isDemo) return Set<String>.from(demo!.myActiveMachines);
+    final r = await c
+        .from('laundry_sessions')
+        .select('machine_id')
+        .eq('user_id', uid)
+        .isFilter('released_at', null)
+        .gt('ends_at', DateTime.now().toUtc().toIso8601String());
+    return _rows(r).map((j) => j['machine_id'] as String).toSet();
+  }
+
+  Future<void> startLaundry(String machineId, int minutes) async {
+    if (isDemo) {
+      if (demo!.myActiveMachines.isNotEmpty) {
+        throw Exception('Aynı anda en fazla 1 makineyi kullanabilirsiniz.');
+      }
+      for (final list in demo!.machinesByDorm.values) {
+        final idx = list.indexWhere((m) => m.id == machineId);
+        if (idx != -1) {
+          final m = list[idx];
+          if (m.isBroken) throw Exception('Bu makine arızalı.');
+          list[idx] = LaundryMachine(id: m.id, number: m.number, status: 'dolu', endsAt: DateTime.now().add(Duration(minutes: minutes)));
+          demo!.myActiveMachines.add(machineId);
+          demo!.notifyMachines();
+          return;
+        }
+      }
+      return;
+    }
+    await c.rpc('start_laundry', params: {'p_machine': machineId, 'p_minutes': minutes});
+  }
+
+  Future<void> finishLaundry(String machineId) async {
+    if (isDemo) {
+      for (final list in demo!.machinesByDorm.values) {
+        final idx = list.indexWhere((m) => m.id == machineId);
+        if (idx != -1) {
+          final m = list[idx];
+          list[idx] = LaundryMachine(id: m.id, number: m.number, status: 'bos');
+          demo!.myActiveMachines.remove(machineId);
+          demo!.notifyMachines();
+          return;
+        }
+      }
+      return;
+    }
+    await c.rpc('finish_laundry', params: {'p_machine': machineId});
+  }
+
+  Future<void> staffSetMachine(String machineId, String status) async {
+    if (isDemo) {
+      for (final list in demo!.machinesByDorm.values) {
+        final idx = list.indexWhere((m) => m.id == machineId);
+        if (idx != -1) {
+          final m = list[idx];
+          list[idx] = LaundryMachine(id: m.id, number: m.number, status: status);
+          demo!.myActiveMachines.remove(machineId);
+          demo!.notifyMachines();
+          return;
+        }
+      }
+      return;
+    }
+    await c.rpc('staff_set_machine_status', params: {'p_machine': machineId, 'p_status': status});
+  }
+
+  // ---- Kantin
+  Future<List<CanteenItem>> canteen(String dormId) async {
+    if (isDemo) return List<CanteenItem>.from(demo!.canteenItems);
+    final r = await c
+        .from('canteen_items')
+        .select()
+        .or('dormitory_id.is.null,dormitory_id.eq.$dormId')
+        .order('category')
+        .order('sort_order');
+    return _rows(r).map(CanteenItem.fromJson).toList();
+  }
+
+  Future<void> saveCanteenItem({String? id, required String dormId, required String category, required String name, required double price}) async {
+    if (isDemo) {
+      final item = CanteenItem(id: id ?? 'c-${_uuid.v4()}', category: category, name: name, price: price, updatedAt: DateTime.now(), dormitoryId: dormId);
+      if (id == null) {
+        demo!.canteenItems.add(item);
+      } else {
+        final idx = demo!.canteenItems.indexWhere((e) => e.id == id);
+        if (idx != -1) demo!.canteenItems[idx] = item;
+      }
+      return;
+    }
+    final v = {'dormitory_id': dormId, 'category': category, 'name': name, 'price': price};
+    if (id == null) {
+      await c.from('canteen_items').insert(v);
+    } else {
+      await c.from('canteen_items').update({'category': category, 'name': name, 'price': price}).eq('id', id);
+    }
+  }
+
+  Future<void> deleteCanteenItem(String id) async {
+    if (isDemo) {
+      demo!.canteenItems.removeWhere((e) => e.id == id);
+      return;
+    }
+    await c.from('canteen_items').delete().eq('id', id);
+  }
+
+  // ---- Ulaşım
+  Future<List<TransportRoute>> routes(String dormId) async {
+    if (isDemo) return List<TransportRoute>.from(demo!.transportRoutes);
+    final r = await c
+        .from('transport_routes')
+        .select('*, transport_departures(day_kind, departure_time)')
+        .or('dormitory_id.is.null,dormitory_id.eq.$dormId')
+        .order('name');
+    return _rows(r).map(TransportRoute.fromJson).toList();
+  }
+
+  Future<void> saveTransportRoute({
+    String? id,
+    required String dormId,
+    required String name,
+    required String kind,
+    String? direction,
+    String? stopName,
+    required List<String> weekday,
+    required List<String> weekend,
+  }) async {
+    if (isDemo) {
+      final route = TransportRoute(
+        id: id ?? 'r-${_uuid.v4()}',
+        name: name,
+        kind: kind,
+        direction: direction,
+        stopName: stopName,
+        weekday: weekday,
+        weekend: weekend,
+      );
+      if (id == null) {
+        demo!.transportRoutes.add(route);
+      } else {
+        final idx = demo!.transportRoutes.indexWhere((r) => r.id == id);
+        if (idx != -1) demo!.transportRoutes[idx] = route;
+      }
+      return;
+    }
+    String routeId = id ?? '';
+    if (id == null) {
+      final inserted = await c
+          .from('transport_routes')
+          .insert({'dormitory_id': dormId, 'name': name, 'route_kind': kind, 'direction': direction, 'stop_name': stopName})
+          .select('id')
+          .single();
+      routeId = inserted['id'] as String;
+    } else {
+      await c
+          .from('transport_routes')
+          .update({'name': name, 'route_kind': kind, 'direction': direction, 'stop_name': stopName})
+          .eq('id', id);
+      await c.from('transport_departures').delete().eq('route_id', id);
+    }
+    final rows = [
+      for (final t in weekday) {'route_id': routeId, 'day_kind': 'weekday', 'departure_time': t},
+      for (final t in weekend) {'route_id': routeId, 'day_kind': 'weekend', 'departure_time': t},
+    ];
+    if (rows.isNotEmpty) {
+      await c.from('transport_departures').insert(rows);
+    }
+  }
+
+  Future<void> deleteTransportRoute(String id) async {
+    if (isDemo) {
+      demo!.transportRoutes.removeWhere((r) => r.id == id);
+      return;
+    }
+    await c.from('transport_routes').delete().eq('id', id);
+  }
+
+  // ---- Bildirimler
+  Future<List<AppNotification>> notifications() async {
+    if (isDemo) return List<AppNotification>.from(demo!.notifications);
+    final r = await c.from('notifications').select().order('created_at', ascending: false).limit(100);
+    return _rows(r).map(AppNotification.fromJson).toList();
+  }
+
+  Stream<int> unreadCount() {
+    if (isDemo) return demo!.watchUnread();
+    return c
+        .from('notifications')
+        .stream(primaryKey: ['id'])
+        .eq('user_id', uid)
+        .map((rows) => rows.where((j) => j['is_read'] != true).length);
+  }
+
+  Future<void> markAllRead() async {
+    if (isDemo) {
+      for (var i = 0; i < demo!.notifications.length; i++) {
+        final n = demo!.notifications[i];
+        demo!.notifications[i] = AppNotification(id: n.id, type: n.type, title: n.title, body: n.body, isRead: true, createdAt: n.createdAt);
+      }
+      return;
+    }
+    await c.from('notifications').update({'is_read': true}).eq('user_id', uid).eq('is_read', false);
+  }
+
+  String _d(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}
+
+// =====================================================================
+// Öğrenci Meydanı: becayiş, topluluk ilanları, sohbet, mekan, kişisel araçlar
+// =====================================================================
+class CommunityRepo {
+  CommunityRepo(this._c, [this.demo]);
+  final SupabaseClient? _c;
+  final DemoBackend? demo;
+
+  SupabaseClient get c => _c!;
+  bool get isDemo => demo != null;
+  String get uid => isDemo ? demo!.currentProfile.id : c.auth.currentUser!.id;
+
+  // ---- Becayiş
+  Future<List<SwapListing>> swapListings() async {
+    if (isDemo) {
+      final myDorm = demo!.currentProfile.dormitoryId;
+      final myType = demo!.dorms.where((d) => d.id == myDorm).firstOrNull?.type;
+      return demo!.swapListings
+          .where((l) => l.status == 'active' && (myType == null || demo!.dorms.where((d) => d.id == l.fromDormId).firstOrNull?.type == myType))
+          .toList();
+    }
+    final r = await c.from('swap_listings').select().eq('status', 'active').gt('expires_at', DateTime.now().toUtc().toIso8601String()).order('created_at', ascending: false);
+    return _rows(r).map(SwapListing.fromJson).toList();
+  }
+
+  Future<SwapListing?> myActiveSwap() async {
+    if (isDemo) {
+      return demo!.swapListings.where((l) => l.userId == uid && l.status == 'active').firstOrNull;
+    }
+    final r = await c.from('swap_listings').select().eq('user_id', uid).eq('status', 'active').maybeSingle();
+    return r == null ? null : SwapListing.fromJson(r);
+  }
+
+  Future<void> createSwap({required String fromDormId, String? roomType, required List<String> targets, String? reason, required bool urgent, required int days}) async {
+    if (isDemo) {
+      final l = SwapListing(
+        id: 'swap-${_uuid.v4()}',
+        userId: uid,
+        fromDormId: fromDormId,
+        targetDormIds: targets,
+        roomType: roomType,
+        reason: reason,
+        urgency: urgent ? 'acil' : 'normal',
+        status: 'active',
+        createdAt: DateTime.now(),
+        expiresAt: DateTime.now().add(Duration(days: days)),
+      );
+      demo!.swapListings.insert(0, l);
+      final cross = demo!.swapListings.where((o) => o.userId != uid && o.status == 'active' && targets.contains(o.fromDormId) && o.targetDormIds.contains(fromDormId)).toList();
+      if (cross.isNotEmpty) {
+        demo!.pushNotification('swap', 'Birebir becayiş eşleşmesi bulundu!', '${cross.length} adet karşılıklı becayiş ilanı eşleşti.');
+      }
+      return;
+    }
+    await c.from('swap_listings').insert({
+      'user_id': uid,
+      'from_dorm_id': fromDormId,
+      'room_type': roomType,
+      'target_dorm_ids': targets,
+      'reason': reason,
+      'urgency': urgent ? 'acil' : 'normal',
+      'expires_at': DateTime.now().add(Duration(days: days)).toUtc().toIso8601String(),
+    });
+  }
+
+  Future<void> archiveSwap(String id) async {
+    if (isDemo) {
+      final idx = demo!.swapListings.indexWhere((l) => l.id == id);
+      if (idx != -1) {
+        final l = demo!.swapListings[idx];
+        demo!.swapListings[idx] = SwapListing(
+          id: l.id,
+          userId: l.userId,
+          fromDormId: l.fromDormId,
+          targetDormIds: l.targetDormIds,
+          urgency: l.urgency,
+          status: 'archived',
+          createdAt: l.createdAt,
+          expiresAt: l.expiresAt,
+          roomType: l.roomType,
+          reason: l.reason,
+        );
+      }
+      return;
+    }
+    await c.from('swap_listings').update({'status': 'archived'}).eq('id', id);
+  }
+
+  /// Çapraz eşleşen karşı ilanlar
+  Future<List<SwapListing>> swapMatches(String myListingId) async {
+    if (isDemo) {
+      final mine = demo!.swapListings.where((l) => l.id == myListingId).firstOrNull;
+      if (mine == null) return [];
+      return demo!.swapListings
+          .where((o) => o.id != mine.id && o.status == 'active' && mine.targetDormIds.contains(o.fromDormId) && o.targetDormIds.contains(mine.fromDormId))
+          .toList();
+    }
+    final r = await c.from('swap_matches').select().or('listing_a.eq.$myListingId,listing_b.eq.$myListingId');
+    final others = _rows(r).map((j) => (j['listing_a'] == myListingId ? j['listing_b'] : j['listing_a']) as String).toList();
+    if (others.isEmpty) return [];
+    final l = await c.from('swap_listings').select().inFilter('id', others).eq('status', 'active');
+    return _rows(l).map(SwapListing.fromJson).toList();
+  }
+
+  Future<void> sendSwapRequest(String listingId, String? message) async {
+    if (isDemo) {
+      demo!.swapRequests.insert(
+        0,
+        SwapRequest(id: 'sr-${_uuid.v4()}', listingId: listingId, requesterId: uid, status: 'pending', createdAt: DateTime.now(), message: message),
+      );
+      return;
+    }
+    await c.from('swap_requests').insert({'listing_id': listingId, 'requester_id': uid, 'message': message});
+  }
+
+  Future<List<SwapRequest>> swapRequests() async {
+    if (isDemo) return List<SwapRequest>.from(demo!.swapRequests);
+    final r = await c.from('swap_requests').select().order('created_at', ascending: false);
+    return _rows(r).map(SwapRequest.fromJson).toList();
+  }
+
+  Future<Map<String, SwapListing>> swapListingsByIds(List<String> ids) async {
+    if (ids.isEmpty) return {};
+    if (isDemo) {
+      return {for (final l in demo!.swapListings) if (ids.contains(l.id)) l.id: l};
+    }
+    final r = await c.from('swap_listings').select().inFilter('id', ids);
+    return {for (final j in _rows(r)) j['id'] as String: SwapListing.fromJson(j)};
+  }
+
+  Future<String?> respondSwap(String requestId, bool accept) async {
+    if (isDemo) {
+      final idx = demo!.swapRequests.indexWhere((r) => r.id == requestId);
+      if (idx == -1) return null;
+      final r = demo!.swapRequests[idx];
+      demo!.swapRequests[idx] = SwapRequest(id: r.id, listingId: r.listingId, requesterId: r.requesterId, status: accept ? 'accepted' : 'rejected', createdAt: r.createdAt, message: r.message);
+      if (!accept) return null;
+      return demo!.ensureConversation(kind: 'swap', refId: r.listingId, title: 'Becayiş görüşmesi');
+    }
+    final r = await c.rpc('respond_swap_request', params: {'p_request': requestId, 'p_accept': accept});
+    return r as String?;
+  }
+
+  Future<void> completeSwap(String requestId) async {
+    if (isDemo) {
+      final idx = demo!.swapRequests.indexWhere((r) => r.id == requestId);
+      if (idx != -1) {
+        final r = demo!.swapRequests[idx];
+        demo!.swapRequests[idx] = SwapRequest(id: r.id, listingId: r.listingId, requesterId: r.requesterId, status: 'completed', createdAt: r.createdAt, message: r.message);
+        await archiveSwap(r.listingId);
+      }
+      return;
+    }
+    await c.rpc('complete_swap', params: {'p_request': requestId});
+  }
+
+  Future<void> cancelSwapRequest(String id) async {
+    if (isDemo) {
+      demo!.swapRequests.removeWhere((r) => r.id == id);
+      return;
+    }
+    await c.from('swap_requests').update({'status': 'cancelled'}).eq('id', id);
+  }
+
+  // ---- Topluluk ilanları
+  Future<List<Post>> posts(PostKind kind) async {
+    if (isDemo) {
+      return demo!.posts.where((p) => p.kind == kind && p.isOpen).toList();
+    }
+    final r = await c.from('community_posts').select().eq('kind', kind.db).eq('status', 'open').order('created_at', ascending: false);
+    return _rows(r).map(Post.fromJson).where((p) => p.isOpen).toList();
+  }
+
+  Future<List<Post>> recentPosts({int limit = 8}) async {
+    if (isDemo) {
+      final list = demo!.posts.where((p) => p.isOpen).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list.take(limit).toList();
+    }
+    final r = await c.from('community_posts').select().eq('status', 'open').order('created_at', ascending: false).limit(limit);
+    return _rows(r).map(Post.fromJson).where((p) => p.isOpen).toList();
+  }
+
+  Future<List<Post>> myPosts() async {
+    if (isDemo) return demo!.posts.where((p) => p.userId == uid).toList();
+    final r = await c.from('community_posts').select().eq('user_id', uid).order('created_at', ascending: false);
+    return _rows(r).map(Post.fromJson).toList();
+  }
+
+  Future<void> createPost({
+    required PostKind kind,
+    required String dormId,
+    String? blockName,
+    required String title,
+    String? description,
+    String? category,
+    double? price,
+    bool isFree = false,
+    int? capacity,
+    DateTime? startsAt,
+    Map<String, dynamic> payload = const {},
+    List<PickedImage> photos = const [],
+  }) async {
+    if (isDemo) {
+      demo!.posts.insert(
+        0,
+        Post(
+          id: 'p-${_uuid.v4()}',
+          userId: uid,
+          kind: kind,
+          dormitoryId: dormId,
+          blockName: blockName,
+          title: title,
+          description: description,
+          category: category,
+          price: price,
+          isFree: isFree,
+          capacity: capacity,
+          startsAt: startsAt,
+          expiresAt: kind == PostKind.borrow
+              ? DateTime.now().add(const Duration(hours: 24))
+              : kind == PostKind.game
+                  ? (startsAt ?? DateTime.now()).add(const Duration(hours: 1))
+                  : DateTime.now().add(const Duration(days: 30)),
+          status: 'open',
+          payload: payload,
+          createdAt: DateTime.now(),
+        ),
+      );
+      return;
+    }
+    final urls = <String>[];
+    for (final p in photos.take(3)) {
+      final path = '$uid/${_uuid.v4()}.${p.ext}';
+      await c.storage.from('post-images').uploadBinary(path, p.bytes);
+      urls.add(c.storage.from('post-images').getPublicUrl(path));
+    }
+    await c.from('community_posts').insert({
+      'kind': kind.db,
+      'dormitory_id': dormId,
+      'block_name': blockName,
+      'title': title,
+      'description': description,
+      'category': category,
+      'price': price,
+      'is_free': isFree,
+      'capacity': capacity,
+      'starts_at': startsAt?.toUtc().toIso8601String(),
+      'payload': payload,
+      'photo_urls': urls,
+    });
+  }
+
+  Future<void> closePost(String id) async {
+    if (isDemo) {
+      final idx = demo!.posts.indexWhere((p) => p.id == id);
+      if (idx != -1) {
+        final p = demo!.posts[idx];
+        demo!.posts[idx] = Post(
+          id: p.id,
+          userId: p.userId,
+          kind: p.kind,
+          dormitoryId: p.dormitoryId,
+          title: p.title,
+          status: 'closed',
+          createdAt: p.createdAt,
+          blockName: p.blockName,
+          description: p.description,
+          category: p.category,
+          price: p.price,
+          isFree: p.isFree,
+          photoUrls: p.photoUrls,
+          capacity: p.capacity,
+          joinedCount: p.joinedCount,
+          startsAt: p.startsAt,
+          expiresAt: p.expiresAt,
+          payload: p.payload,
+        );
+      }
+      return;
+    }
+    await c.from('community_posts').update({'status': 'closed'}).eq('id', id);
+  }
+
+  Future<void> deletePost(String id) async {
+    if (isDemo) {
+      demo!.posts.removeWhere((p) => p.id == id);
+      return;
+    }
+    await c.from('community_posts').delete().eq('id', id);
+  }
+
+  Future<String> joinPost(String id, String? message) async {
+    if (isDemo) {
+      final idx = demo!.posts.indexWhere((p) => p.id == id);
+      if (idx == -1) throw Exception('İlan bulunamadı.');
+      final p = demo!.posts[idx];
+      final direct = p.kind == PostKind.game || p.kind == PostKind.ride || p.kind == PostKind.groupOrder;
+      final status = direct ? 'accepted' : 'pending';
+      demo!.postResponses.putIfAbsent(id, () => []).add(PostResponse(postId: id, userId: uid, status: status, message: message));
+      if (direct) {
+        final nextCount = p.joinedCount + 1;
+        final full = p.capacity != null && nextCount >= p.capacity!;
+        demo!.posts[idx] = Post(
+          id: p.id,
+          userId: p.userId,
+          kind: p.kind,
+          dormitoryId: p.dormitoryId,
+          title: p.title,
+          status: full ? 'closed' : p.status,
+          createdAt: p.createdAt,
+          blockName: p.blockName,
+          description: p.description,
+          category: p.category,
+          price: p.price,
+          isFree: p.isFree,
+          photoUrls: p.photoUrls,
+          capacity: p.capacity,
+          joinedCount: nextCount,
+          startsAt: p.startsAt,
+          expiresAt: p.expiresAt,
+          payload: p.payload,
+        );
+        demo!.ensureConversation(kind: 'post', refId: p.id, title: p.title, isGroup: true);
+        return 'joined';
+      }
+      return 'pending';
+    }
+    return (await c.rpc('join_post', params: {'p_post': id, 'p_message': message})) as String;
+  }
+
+  Future<String?> respondPost(String postId, String userId, bool accept, {String? cargoDeliveryCode}) async {
+    if (isDemo) {
+      final list = demo!.postResponses[postId] ?? [];
+      final idx = list.indexWhere((r) => r.userId == userId);
+      if (idx != -1) {
+        list[idx] = PostResponse(postId: postId, userId: userId, status: accept ? 'accepted' : 'rejected', message: list[idx].message);
+      }
+      if (!accept) return null;
+      final p = demo!.posts.where((e) => e.id == postId).firstOrNull;
+      final cid = demo!.ensureConversation(kind: 'post', refId: postId, title: p?.title ?? 'İlan görüşmesi');
+      if (cargoDeliveryCode != null && cargoDeliveryCode.trim().isNotEmpty) {
+        demo!.addSystemOrUserMessage(cid, uid, '📦 Onaylı Kargo Teslimat Kodu: ${cargoDeliveryCode.trim()}');
+      }
+      if (p?.kind == PostKind.cargo || p?.kind == PostKind.borrow) {
+        await closePost(postId);
+      }
+      return cid;
+    }
+    final cid = (await c.rpc('respond_post', params: {'p_post': postId, 'p_user': userId, 'p_accept': accept})) as String?;
+    if (cid != null && cargoDeliveryCode != null && cargoDeliveryCode.trim().isNotEmpty) {
+      await sendMessage(cid, '📦 Onaylı Kargo Teslimat Kodu: ${cargoDeliveryCode.trim()}');
+    }
+    return cid;
+  }
+
+  Future<List<PostResponse>> postResponses(String postId) async {
+    if (isDemo) return List<PostResponse>.from(demo!.postResponses[postId] ?? const []);
+    final r = await c.from('post_responses').select().eq('post_id', postId).order('created_at');
+    return _rows(r).map(PostResponse.fromJson).toList();
+  }
+
+  Future<PostResponse?> myResponse(String postId) async {
+    if (isDemo) {
+      return (demo!.postResponses[postId] ?? const []).where((r) => r.userId == uid).firstOrNull;
+    }
+    final r = await c.from('post_responses').select().eq('post_id', postId).eq('user_id', uid).maybeSingle();
+    return r == null ? null : PostResponse.fromJson(r);
+  }
+
+  // ---- Sohbet
+  Future<List<Conversation>> conversations() async {
+    if (isDemo) return List<Conversation>.from(demo!.conversations);
+    final r = await c.from('conversations').select().order('created_at', ascending: false);
+    return _rows(r).map(Conversation.fromJson).toList();
+  }
+
+  Future<String?> conversationByRef(String kind, String refId) async {
+    if (isDemo) {
+      final p = demo!.posts.where((e) => e.id == refId).firstOrNull;
+      return demo!.ensureConversation(kind: kind, refId: refId, title: p?.title ?? 'Görüşme');
+    }
+    final r = await c.from('conversations').select('id').eq('kind', kind).eq('ref_id', refId).limit(1);
+    final l = _rows(r);
+    return l.isEmpty ? null : l.first['id'] as String;
+  }
+
+  Stream<List<ChatMessage>> messages(String conversationId) {
+    if (isDemo) return demo!.watchMessages(conversationId);
+    return c
+        .from('messages')
+        .stream(primaryKey: ['id'])
+        .eq('conversation_id', conversationId)
+        .order('created_at')
+        .map((rows) => rows.map(ChatMessage.fromJson).toList());
+  }
+
+  Future<void> sendMessage(String conversationId, String body) async {
+    if (isDemo) {
+      demo!.addSystemOrUserMessage(conversationId, uid, body);
+      return;
+    }
+    await c.from('messages').insert({'conversation_id': conversationId, 'sender_id': uid, 'body': body});
+  }
+
+  // ---- Mekanlar
+  Future<List<Place>> places() async {
+    if (isDemo) {
+      final list = List<Place>.from(demo!.places);
+      list.sort((a, b) => b.avgRating.compareTo(a.avgRating));
+      return list;
+    }
+    final r = await c.from('place_view').select().order('avg_rating', ascending: false);
+    return _rows(r).map(Place.fromJson).toList();
+  }
+
+  Future<void> addPlace({required String name, required List<String> tags, String? description, String? transportNote, String? address, bool discount = false}) async {
+    if (isDemo) {
+      demo!.places.insert(
+        0,
+        Place(
+          id: 'pl-${_uuid.v4()}',
+          name: name,
+          tags: tags,
+          description: description,
+          address: address,
+          transportNote: transportNote,
+          studentDiscount: discount,
+          avgRating: 5,
+          voteCount: 1,
+          myRating: 5,
+        ),
+      );
+      return;
+    }
+    await c.from('places').insert({
+      'name': name,
+      'tags': tags,
+      'description': description,
+      'transport_note': transportNote,
+      'address': address,
+      'student_discount': discount,
+      'created_by': uid,
+    });
+  }
+
+  Future<void> votePlace(String placeId, int rating) async {
+    if (isDemo) {
+      final idx = demo!.places.indexWhere((p) => p.id == placeId);
+      if (idx != -1) {
+        final p = demo!.places[idx];
+        final count = p.myRating == null ? p.voteCount + 1 : p.voteCount;
+        final total = p.avgRating * p.voteCount - (p.myRating ?? 0) + rating;
+        demo!.places[idx] = Place(
+          id: p.id,
+          name: p.name,
+          tags: p.tags,
+          description: p.description,
+          address: p.address,
+          lat: p.lat,
+          lng: p.lng,
+          transportNote: p.transportNote,
+          studentDiscount: p.studentDiscount,
+          avgRating: total / count,
+          voteCount: count,
+          myRating: rating,
+        );
+      }
+      return;
+    }
+    await c.from('place_votes').upsert({'place_id': placeId, 'user_id': uid, 'rating': rating});
+  }
+
+  // ---- Kişisel araçlar
+  Future<List<LeaveEntry>> leaveEntries() async {
+    if (isDemo) return List<LeaveEntry>.from(demo!.leaves);
+    final r = await c.from('leave_entries').select().eq('user_id', uid).order('start_date', ascending: false);
+    return _rows(r).map(LeaveEntry.fromJson).toList();
+  }
+
+  Future<void> addLeave(DateTime start, DateTime end, String? note) async {
+    if (isDemo) {
+      demo!.leaves.insert(0, LeaveEntry(id: 'lv-${_uuid.v4()}', start: start, end: end, note: note));
+      return;
+    }
+    await c.from('leave_entries').insert({
+      'user_id': uid,
+      'start_date': start.toIso8601String().substring(0, 10),
+      'end_date': end.toIso8601String().substring(0, 10),
+      'note': note,
+    });
+  }
+
+  Future<void> deleteLeave(String id) async {
+    if (isDemo) {
+      demo!.leaves.removeWhere((e) => e.id == id);
+      return;
+    }
+    await c.from('leave_entries').delete().eq('id', id);
+  }
+
+  Future<List<PersonalNote>> notes() async {
+    if (isDemo) return List<PersonalNote>.from(demo!.notes);
+    final r = await c.from('personal_notes').select().eq('user_id', uid).order('created_at', ascending: false);
+    return _rows(r).map(PersonalNote.fromJson).toList();
+  }
+
+  Future<void> addNote(String body) async {
+    if (isDemo) {
+      demo!.notes.insert(0, PersonalNote(id: 'nt-${_uuid.v4()}', body: body, createdAt: DateTime.now()));
+      return;
+    }
+    await c.from('personal_notes').insert({'user_id': uid, 'body': body});
+  }
+
+  Future<void> deleteNote(String id) async {
+    if (isDemo) {
+      demo!.notes.removeWhere((e) => e.id == id);
+      return;
+    }
+    await c.from('personal_notes').delete().eq('id', id);
+  }
+
+  // ---- Moderasyon
+  Future<void> report(String targetType, String targetId, String reason) async {
+    if (isDemo) {
+      demo!.reports.insert(0, {
+        'id': 'rep-${_uuid.v4()}',
+        'target_type': targetType,
+        'target_id': targetId,
+        'reason': reason,
+        'status': 'open',
+        'created_at': DateTime.now(),
+      });
+      return;
+    }
+    await c.from('reports').insert({'reporter_id': uid, 'target_type': targetType, 'target_id': targetId, 'reason': reason});
+  }
+
+  Future<List<ModerationReport>> moderationReports() async {
+    if (isDemo) {
+      return demo!.reports.map(ModerationReport.fromJson).toList();
+    }
+    final r = await c.from('reports').select().order('created_at', ascending: false);
+    return _rows(r).map(ModerationReport.fromJson).toList();
+  }
+
+  Future<void> resolveReport(ModerationReport r, {required bool removeTarget}) async {
+    if (isDemo) {
+      final idx = demo!.reports.indexWhere((e) => e['id'] == r.id);
+      if (idx != -1) demo!.reports[idx]['status'] = removeTarget ? 'resolved' : 'dismissed';
+      if (removeTarget) {
+        if (r.targetType == 'community_post') demo!.posts.removeWhere((p) => p.id == r.targetId);
+        if (r.targetType == 'swap_listing') demo!.swapListings.removeWhere((l) => l.id == r.targetId);
+        if (r.targetType == 'place') demo!.places.removeWhere((p) => p.id == r.targetId);
+      }
+      return;
+    }
+    if (removeTarget) {
+      if (r.targetType == 'community_post') {
+        await c.from('community_posts').update({'status': 'removed'}).eq('id', r.targetId);
+      } else if (r.targetType == 'swap_listing') {
+        await c.from('swap_listings').update({'status': 'removed'}).eq('id', r.targetId);
+      } else if (r.targetType == 'place') {
+        await c.from('places').delete().eq('id', r.targetId);
+      } else if (r.targetType == 'user') {
+        await c.from('profiles').update({'is_blocked': true}).eq('id', r.targetId);
+      }
+    }
+    await c.from('reports').update({'status': removeTarget ? 'resolved' : 'dismissed'}).eq('id', r.id);
+  }
+}

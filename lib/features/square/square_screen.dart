@@ -1,0 +1,84 @@
+import 'package:flutter/material.dart';
+
+import '../../core/core.dart';
+import '../../models/models.dart';
+import '../modules/chat_screens.dart';
+import '../modules/places_screen.dart';
+import '../modules/posts_screens.dart';
+import '../modules/swap_screens.dart';
+
+/// Sekme 3 — Öğrenci Meydanı: Becayiş, İkinci El, Yol Arkadaşı, Ortak Sipariş
+/// ve diğer öğrenci topluluk alanları (Yurt memurlarına tamamen kapalı).
+class SquareScreen extends StatelessWidget {
+  const SquareScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+        length: 8,
+        child: Scaffold(
+          appBar: AppBar(
+            title: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Öğrenci Meydanı', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+              Text('Yalnızca doğrulanmış öğrencilere açık sosyal alan', style: TextStyle(fontSize: 11, color: Colors.black54)),
+            ]),
+            actions: [
+              IconButton(
+                tooltip: 'Sohbetlerim',
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ConversationsScreen())),
+                icon: const Icon(Icons.chat_bubble_outline),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(right: 12),
+                child: Center(child: Pill('Memura Kapalı', color: AppColors.community, icon: Icons.lock_outline)),
+              ),
+            ],
+            bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
+              Tab(text: 'Becayiş (Nakil)'),
+              Tab(text: 'İkinci El'),
+              Tab(text: 'Yol Arkadaşı'),
+              Tab(text: 'Ortak Sipariş'),
+              Tab(text: 'Ödünç & Acil'),
+              Tab(text: 'Kargo'),
+              Tab(text: 'Oyun & Spor'),
+              Tab(text: 'Yetenek & Mekan'),
+            ]),
+          ),
+          body: const TabBarView(children: [
+            SwapScreen(embedded: true),
+            PostsScreen(kind: PostKind.secondHand, embedded: true),
+            PostsScreen(kind: PostKind.ride, embedded: true),
+            PostsScreen(kind: PostKind.groupOrder, embedded: true),
+            PostsScreen(kind: PostKind.borrow, embedded: true),
+            PostsScreen(kind: PostKind.cargo, embedded: true),
+            PostsScreen(kind: PostKind.game, embedded: true),
+            _SkillAndPlacesTab(),
+          ]),
+        ),
+      );
+}
+
+class _SkillAndPlacesTab extends StatefulWidget {
+  const _SkillAndPlacesTab();
+  @override
+  State<_SkillAndPlacesTab> createState() => _SkillAndPlacesTabState();
+}
+
+class _SkillAndPlacesTabState extends State<_SkillAndPlacesTab> {
+  bool _places = false;
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          child: SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('Yurt İçi Yetenek & Destek'), icon: Icon(Icons.volunteer_activism_outlined)),
+              ButtonSegment(value: true, label: Text('Malatya Mekan Önerileri'), icon: Icon(Icons.place_outlined)),
+            ],
+            selected: {_places},
+            onSelectionChanged: (s) => setState(() => _places = s.first),
+          ),
+        ),
+        Expanded(child: _places ? const PlacesScreen(embedded: true) : const PostsScreen(kind: PostKind.skill, embedded: true)),
+      ]);
+}
