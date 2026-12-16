@@ -715,6 +715,68 @@ class ForumComment {
       );
 }
 
+// --------------------------------------------------------------- Mezat (Satılık / Kiralık)
+const List<String> mezatCategories = ['Elektronik', 'Mini Buzdolabı', 'Ders Kitabı', 'Mobilya', 'Kırtasiye', 'Spor', 'Diğer'];
+const Map<String, String> mezatRentalPeriods = {
+  'gunluk': 'Günlük',
+  'haftalik': 'Haftalık',
+  'aylik': 'Aylık',
+};
+
+String normalizeTrPhone(String raw) => raw.replaceAll(RegExp(r'[^0-9]'), '');
+
+bool isValidTrPhone(String raw) {
+  final d = normalizeTrPhone(raw);
+  return d.length >= 10 && d.length <= 12 && (d.startsWith('05') || d.startsWith('5') || d.startsWith('905'));
+}
+
+class MezatItem {
+  MezatItem({
+    required this.id,
+    required this.userId,
+    required this.listingType,
+    required this.category,
+    required this.title,
+    required this.description,
+    required this.price,
+    required this.status,
+    required this.createdAt,
+    this.dormitoryId,
+    this.rentalPeriod,
+    this.photoUrls = const [],
+  });
+
+  final String id, userId, listingType, category, title, description, status;
+  final String? dormitoryId, rentalPeriod;
+  final double price;
+  final List<String> photoUrls;
+  final DateTime createdAt;
+
+  bool get isSatilik => listingType == 'satilik';
+  bool get isKiralik => listingType == 'kiralik';
+  String get typeLabel => isKiralik ? 'Kiralık' : 'Satılık';
+  String get periodLabel => rentalPeriod == null ? '' : (mezatRentalPeriods[rentalPeriod] ?? '');
+  String get priceText {
+    final p = '${price.toStringAsFixed(0)} ₺';
+    return isKiralik && periodLabel.isNotEmpty ? '$p / $periodLabel' : p;
+  }
+
+  factory MezatItem.fromJson(Map<String, dynamic> j) => MezatItem(
+        id: j['id'],
+        userId: j['user_id'],
+        dormitoryId: j['dormitory_id'],
+        listingType: j['listing_type'],
+        category: j['category'] ?? 'Diğer',
+        title: j['title'],
+        description: j['description'],
+        price: _dbl(j['price']) ?? 0,
+        rentalPeriod: j['rental_period'],
+        photoUrls: _strs(j['photo_urls']),
+        status: j['status'] ?? 'active',
+        createdAt: _dt(j['created_at']),
+      );
+}
+
 // --------------------------------------------------------------- Kişisel
 class LeaveEntry {
   LeaveEntry({required this.id, required this.start, required this.end, this.note});

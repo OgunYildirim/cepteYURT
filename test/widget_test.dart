@@ -7,6 +7,7 @@ import 'package:malatya_yurt/data/demo_backend.dart';
 import 'package:malatya_yurt/data/providers.dart';
 import 'package:malatya_yurt/features/modules/forum_screens.dart';
 import 'package:malatya_yurt/features/modules/meals_screen.dart';
+import 'package:malatya_yurt/features/modules/mezat_screens.dart';
 import 'package:malatya_yurt/main.dart';
 import 'package:malatya_yurt/models/models.dart';
 
@@ -374,6 +375,100 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Sil'));
     await tester.pumpAndSettle();
     expect(find.text('Deneme Tavsiye Başlığı'), findsNothing);
+  });
+
+  test('isValidTrPhone geçerli Türkiye cep numaralarını kabul eder, geçersizleri reddeder', () {
+    expect(isValidTrPhone('0532 123 45 67'), isTrue);
+    expect(isValidTrPhone('5321234567'), isTrue);
+    expect(isValidTrPhone('+90 555 444 33 22'), isTrue);
+    expect(isValidTrPhone('12345'), isFalse);
+    expect(isValidTrPhone('0212 123 45 67'), isFalse);
+    expect(isValidTrPhone(''), isFalse);
+  });
+
+  testWidgets('Mezat memura kapalıdır; telefon zorunlu ama gizlidir ve mesajlaşma açılır', (WidgetTester tester) async {
+    // 1. Memur erişemez
+    DemoBackend.instance.currentRole = UserRole.staff;
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('staff-mezat'),
+        retry: (_, _) => null,
+        overrides: [
+          demoModeProvider.overrideWith(() => _FixedBoolNotifier(true)),
+          meProvider.overrideWithValue(DemoBackend.instance.staffProfile),
+        ],
+        child: const MaterialApp(home: MezatScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Mezat alanı yalnızca öğrencilere açıktır.'), findsOneWidget);
+    expect(find.textContaining('Az Kullanılmış Kettle'), findsNothing);
+
+    // 2. Öğrenci: ilanları görür ama başka öğrencinin telefonunu görmez; mesajlaşma açılır
+    DemoBackend.instance.currentRole = UserRole.student;
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('student-mezat'),
+        retry: (_, _) => null,
+        overrides: [
+          demoModeProvider.overrideWith(() => _FixedBoolNotifier(true)),
+          meProvider.overrideWithValue(DemoBackend.instance.studentProfile),
+        ],
+        child: const MaterialApp(home: MezatScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Az Kullanılmış Kettle'), findsOneWidget);
+    expect(find.textContaining('0532 000 00 11'), findsNothing);
+    _expectNoDemoLabels();
+
+    await tester.tap(find.textContaining('Az Kullanılmış Kettle'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('0532 000 00 11'), findsNothing);
+    expect(find.text('Satıcıya Mesaj Gönder'), findsOneWidget);
+    await tester.tap(find.text('Satıcıya Mesaj Gönder'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Mezat: Az Kullanılmış Kettle'), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    // 3. Yeni Kiralık ilan: geçersiz telefonda engellenir, geçerli telefonda açılır
+    await tester.tap(find.text('İlan Ver'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kiralık'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'Kiralık Ütü');
+    await tester.enterText(find.byType(TextField).at(1), 'Hafta sonu kullanımına uygun buharlı ütü.');
+    await tester.enterText(find.byType(TextField).at(2), '75');
+    await tester.enterText(find.byType(TextField).at(3), '123');
+    final formScroll = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last;
+    await tester.scrollUntilVisible(find.text('Mezat İlanını Yayınla'), 200, scrollable: formScroll);
+    await tester.tap(find.text('Mezat İlanını Yayınla'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mezat İlanı Ver'), findsOneWidget); // geçersiz telefon engellendi
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(3), '0555 111 22 33');
+    await tester.scrollUntilVisible(find.text('Mezat İlanını Yayınla'), 200, scrollable: formScroll);
+    await tester.tap(find.text('Mezat İlanını Yayınla'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kiralık Ütü'), findsOneWidget);
+
+    // Kendi ilan detayında gizli telefon görünür ve silinebilir
+    await tester.tap(find.text('Kiralık Ütü'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('0555 111 22 33'), findsOneWidget);
+    await tester.tap(find.byTooltip('İlanı sil'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Sil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kiralık Ütü'), findsNothing);
   });
 }
 

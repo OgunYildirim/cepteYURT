@@ -74,6 +74,9 @@
 ### J. Öğrenciler Arası Toplu Forum
 - **FR-052:** Yalnızca aktif öğrencilerin görebildiği (memura RLS ile `0` satır dönen) toplu forum alanı bulunmalıdır. Öğrenciler kategori, başlık, açıklama ve süre (`1–3 gün`, **maksimum 3 gün**) belirleyerek form açabilmeli; diğer öğrenciler öneri/tavsiye/yorum yazabilmeli veya mevcut yorumlara doğrudan cevap verebilmelidir (`parent_comment_id`). Süresi dolan formlar otomatik kapanıp gizlenmeli ve silinmelidir; kullanıcı kendi formunu ve yorumunu istediği zaman silebilmelidir.
 
+### K. Öğrenciler Arası Mezat (Satılık & Kiralık)
+- **FR-053:** Ana sayfada `Mezat` kart widget’ı ve Öğrenci Meydanı’nda yalnızca öğrencilere açık Mezat sekmesi bulunmalıdır. Öğrenciler eşyalarını **Satılık** veya **Kiralık** olarak listeleyebilmeli; ilan açarken **telefon numarası zorunlu** olmalı ancak gizlilik gereği `mezat_contacts` özel tablosunda tutulup herkese açık listelenmemelidir. Diğer öğrenciler ilanları inceleyip uygulama içi **mesajlaşma** ile satıcı/kiralayanla iletişime geçebilmelidir.
+
 ---
 
 ## 2. Fonksiyonel Olmayan Gereksinimler (NFR)

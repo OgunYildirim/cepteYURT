@@ -28,7 +28,7 @@
 
 ### 3. Canlı Supabase Geçiş & Güvenlik Kontrol Listesi
 Canlıya geçişte sırayla doğrulanacak maddeler:
-1. **Proje & Şema:** Yeni Supabase projesinde `0001_schema.sql` → `0002_logic.sql` → `0003_rls_storage.sql` → `seed.sql` hatasız çalışmalı (37 tablo, 13 ENUM oluşmalı).
+1. **Proje & Şema:** Yeni Supabase projesinde `0001_schema.sql` → `0002_logic.sql` → `0003_rls_storage.sql` → `seed.sql` hatasız çalışmalı (39 tablo, 13 ENUM oluşmalı).
 2. **SMTP & OTP:** Supabase Auth → Email Templates 6 haneli `{{ .Token }}` OTP kodunu göndermeli; `.edu.tr` dışı e-posta ile kayıt denemesi `enforce_signup_domain` tarafından reddedilmeli.
 3. **Personel Daveti:** `staff_invites` tablosuna ilk `admin` ve `staff` e-postaları eklenmeli; girişte doğru panel (`AdminShell` / `StaffShell`) açılmalı.
 4. **RLS Negatif Testleri (Zorunlu):**

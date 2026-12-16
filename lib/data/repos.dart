@@ -1787,6 +1787,110 @@ class CommunityRepo {
     await c.from('forum_comments').delete().eq('id', commentId);
   }
 
+  // ---- Öğrenciler Arası Mezat (Satılık & Kiralık, zorunlu gizli tel no + mesajlaşma)
+  Future<List<MezatItem>> mezatItems({String? listingType, String? category}) async {
+    if (isDemo) {
+      return demo!.mezatItems
+          .where((m) =>
+              m.status == 'active' &&
+              (listingType == null || m.listingType == listingType) &&
+              (category == null || m.category == category))
+          .toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    }
+    var q = c.from('mezat_items').select().eq('status', 'active');
+    if (listingType != null) q = q.eq('listing_type', listingType);
+    if (category != null) q = q.eq('category', category);
+    final r = await q.order('created_at', ascending: false);
+    return _rows(r).map(MezatItem.fromJson).toList();
+  }
+
+  Future<String> createMezatItem({
+    required String listingType,
+    required String category,
+    required String title,
+    required String description,
+    required double price,
+    String? rentalPeriod,
+    required String phone,
+    String? dormId,
+    List<PickedImage> photos = const [],
+  }) async {
+    if (!isValidTrPhone(phone)) {
+      throw Exception('İlan açmak için geçerli bir telefon numarası (örn. 05XX XXX XX XX) zorunludur.');
+    }
+    if (listingType == 'kiralik' && (rentalPeriod == null || rentalPeriod.isEmpty)) {
+      throw Exception('Kiralık ilanlarda kira periyodu seçilmelidir.');
+    }
+    if (isDemo) {
+      final id = 'mz-${_uuid.v4()}';
+      demo!.mezatItems.insert(
+        0,
+        MezatItem(
+          id: id,
+          userId: uid,
+          dormitoryId: dormId,
+          listingType: listingType,
+          category: category,
+          title: title.trim(),
+          description: description.trim(),
+          price: price,
+          rentalPeriod: listingType == 'kiralik' ? rentalPeriod : null,
+          status: 'active',
+          createdAt: DateTime.now(),
+        ),
+      );
+      demo!.mezatPhones[id] = phone.trim();
+      return id;
+    }
+    final urls = <String>[];
+    for (final p in photos.take(3)) {
+      final path = '$uid/mezat_${_uuid.v4()}.${p.ext}';
+      await c.storage.from('post-images').uploadBinary(path, p.bytes);
+      urls.add(c.storage.from('post-images').getPublicUrl(path));
+    }
+    final res = await c.rpc('create_mezat_item', params: {
+      'p_listing_type': listingType,
+      'p_category': category,
+      'p_title': title.trim(),
+      'p_description': description.trim(),
+      'p_price': price,
+      'p_rental_period': listingType == 'kiralik' ? rentalPeriod : null,
+      'p_phone': phone.trim(),
+      'p_photo_urls': urls,
+    });
+    return res as String;
+  }
+
+  /// Yalnızca ilan sahibi (ve admin) kendi kayıtlı telefon numarasını okuyabilir.
+  Future<String?> myMezatPhone(String itemId) async {
+    if (isDemo) {
+      final item = demo!.mezatItems.where((m) => m.id == itemId).firstOrNull;
+      if (item == null || item.userId != uid) return null;
+      return demo!.mezatPhones[itemId];
+    }
+    final r = await c.from('mezat_contacts').select('contact_phone').eq('item_id', itemId).maybeSingle();
+    return r?['contact_phone'] as String?;
+  }
+
+  Future<void> deleteMezatItem(String itemId) async {
+    if (isDemo) {
+      demo!.mezatItems.removeWhere((m) => m.id == itemId);
+      demo!.mezatPhones.remove(itemId);
+      return;
+    }
+    await c.from('mezat_items').delete().eq('id', itemId);
+  }
+
+  Future<String> startMezatChat(MezatItem item) async {
+    if (item.userId == uid) throw Exception('Kendi ilanına mesaj gönderemezsin.');
+    if (isDemo) {
+      return demo!.ensureConversation(kind: 'mezat', refId: item.id, title: 'Mezat: ${item.title}');
+    }
+    final res = await c.rpc('start_mezat_chat', params: {'p_item_id': item.id});
+    return res as String;
+  }
+
   // ---- Moderasyon
   Future<void> report(String targetType, String targetId, String reason) async {
     if (isDemo) {
@@ -1827,6 +1931,10 @@ class CommunityRepo {
             entry.value.removeWhere((c) => c.id == r.targetId || c.parentCommentId == r.targetId);
           }
         }
+        if (r.targetType == 'mezat_item') {
+          demo!.mezatItems.removeWhere((m) => m.id == r.targetId);
+          demo!.mezatPhones.remove(r.targetId);
+        }
         if (r.targetType == 'place') demo!.places.removeWhere((p) => p.id == r.targetId);
       }
       return;
@@ -1840,6 +1948,8 @@ class CommunityRepo {
         await c.from('forum_topics').delete().eq('id', r.targetId);
       } else if (r.targetType == 'forum_comment') {
         await c.from('forum_comments').delete().eq('id', r.targetId);
+      } else if (r.targetType == 'mezat_item') {
+        await c.from('mezat_items').update({'status': 'removed'}).eq('id', r.targetId);
       } else if (r.targetType == 'place') {
         await c.from('places').delete().eq('id', r.targetId);
       } else if (r.targetType == 'user') {

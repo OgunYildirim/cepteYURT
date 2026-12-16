@@ -18,7 +18,7 @@ create type swap_status       as enum ('active', 'matched', 'archived', 'removed
 create type request_status    as enum ('pending', 'accepted', 'rejected', 'cancelled', 'completed');
 create type post_kind         as enum ('second_hand', 'ride', 'group_order', 'borrow', 'cargo', 'game', 'skill');
 create type post_status       as enum ('open', 'closed', 'removed');
-create type conversation_kind as enum ('swap', 'cargo', 'post');
+create type conversation_kind as enum ('swap', 'cargo', 'post', 'mezat');
 create type day_type          as enum ('weekday', 'weekend');
 create type route_type        as enum ('bus', 'tram', 'ring');
 
@@ -471,13 +471,40 @@ create table public.forum_comments (
 );
 create index forum_comments_topic_idx on public.forum_comments (topic_id, created_at asc);
 
+-- Öğrenciler arası Mezat (satılık / kiralık eşya; telefon gizli tutulur)
+create table public.mezat_items (
+  id             uuid primary key default gen_random_uuid(),
+  user_id        uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  dormitory_id   uuid references public.dormitories(id) on delete set null,
+  listing_type   text not null check (listing_type in ('satilik', 'kiralik')),
+  category       text not null default 'Diğer',
+  title          text not null check (char_length(trim(title)) between 3 and 120),
+  description    text not null check (char_length(trim(description)) between 5 and 1200),
+  price          numeric(10, 2) not null check (price >= 0),
+  rental_period  text check (rental_period is null or rental_period in ('gunluk', 'haftalik', 'aylik')),
+  photo_urls     text[] not null default '{}' check (cardinality(photo_urls) <= 3),
+  status         text not null default 'active' check (status in ('active', 'sold', 'removed')),
+  created_at     timestamptz not null default now(),
+  check (listing_type <> 'kiralik' or rental_period is not null)
+);
+create index mezat_items_active_idx on public.mezat_items (status, listing_type, created_at desc);
+
+-- Telefon numarası ilan açarken zorunludur ancak gizlilik gereği ayrı özel tabloda tutulur.
+-- Yalnızca ilan sahibi ve sistem yöneticisi okuyabilir; öğrenciler mesajlaşma üzerinden iletişim kurar.
+create table public.mezat_contacts (
+  item_id        uuid primary key references public.mezat_items(id) on delete cascade,
+  owner_id       uuid not null references public.profiles(id) on delete cascade,
+  contact_phone  text not null check (char_length(regexp_replace(contact_phone, '[^0-9]', '', 'g')) >= 10),
+  created_at     timestamptz not null default now()
+);
+
 -- ---------------------------------------------------------------------
 -- Moderasyon
 -- ---------------------------------------------------------------------
 create table public.reports (
   id           uuid primary key default gen_random_uuid(),
   reporter_id  uuid not null default auth.uid() references public.profiles(id) on delete cascade,
-  target_type  text not null check (target_type in ('swap_listing', 'community_post', 'forum_topic', 'forum_comment', 'message', 'place', 'user')),
+  target_type  text not null check (target_type in ('swap_listing', 'community_post', 'forum_topic', 'forum_comment', 'mezat_item', 'message', 'place', 'user')),
   target_id    uuid not null,
   reason       text not null,
   status       text not null default 'open' check (status in ('open', 'resolved', 'dismissed')),

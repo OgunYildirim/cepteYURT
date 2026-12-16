@@ -48,4 +48,11 @@
 - **Yorum & Cevap:** Diğer öğrenciler forma öneri/tavsiye/yorum yazabilir; her yorumun altındaki **`Cevapla`** butonuyla o yoruma doğrudan yanıt (`parent_comment_id`) verilebilir.
 - **Silme & Süre Dolumu:** Yazar kendi formunu ve yorumunu onay diyaloğuyla silebilir; süresi dolan formlar otomatik gizlenir ve `cleanup_expired()` tarafından silinir.
 - *Geliştiricinin Verdiği Ham Prompt (Prompt 24 bölümü):* `"yine sadece öğrencilerin görebileceği öğrencilerin kendileri arasında konuşabileceği bir form widgetı buraa öğrenciler bir form açabilir diğer kullanıcılar o forma öneri tavsiye yorum yazabilir veya bir kullanıcı yazılmış diğer formlara cevap yazabilir ve formlar maxsimum 3 gün kalabilir şekilde ayarlanmalı kullanıcı isterse silebilir"`
+
+### 5. Mezat — Satılık & Kiralık Kart Widget ve Modülü (`mezat_screens.dart`)
+- **Görünürlük:** Yalnızca öğrencilere açıktır (memura RLS `0` satır). `HomeScreen` üzerinde **`MezatCardWidget`**, `SquareScreen` içinde **`Mezat`** sekmesi ve `Hizmetler` kataloğunda yer alır.
+- **İlan Türleri:** `Satılık` veya `Kiralık` (`Günlük`, `Haftalık`, `Aylık` periyot seçimiyle). Kategori, başlık, açıklama, fiyat (`₺`), opsiyonel fotoğraf (≤3).
+- **Zorunlu Telefon + Gizlilik:** İlan açarken geçerli telefon numarası (`≥10` rakam) **zorunludur**; ancak telefon numarası diğer öğrencilere **gösterilmez**, ayrı `mezat_contacts` özel tablosunda saklanır (yalnızca sahibi/admin okur).
+- **Mesajlaşma:** İlan detayında **`Satıcıya Mesaj Gönder`** butonu `start_mezat_chat` RPC’si ile uygulama içi sohbet (`ChatScreen`) açar.
+- *Geliştiricinin Verdiği Ham Prompt (Prompt 25 bölümü):* `"Mezat diye bir card widget da yapalım eğer böyle bir şey yapmadıysak kullanıcılar kullanmadıkları eşyaları satıp kiralıyabilmeli kullanıcı ordaki ürünleri görebilmeli ve mesajlaşma yolu ile iletişme geçebilmeli ilanı açarken telno yazma gibi bi zorunluluğu olmalı"`
 ````

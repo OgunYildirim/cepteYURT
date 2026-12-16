@@ -47,6 +47,8 @@ class DemoBackend {
   final Map<String, List<PostResponse>> postResponses = {};
   late List<ForumTopic> forumTopics;
   final Map<String, List<ForumComment>> forumCommentsByTopic = {};
+  late List<MezatItem> mezatItems;
+  final Map<String, String> mezatPhones = {};
   late List<Conversation> conversations;
   final Map<String, List<ChatMessage>> messagesByConv = {};
   late List<Place> places;
@@ -1001,6 +1003,49 @@ class DemoBackend {
       ),
     ];
 
+    mezatItems = [
+      MezatItem(
+        id: 'mz-1',
+        userId: 'user-student-2',
+        dormitoryId: 'dorm-5',
+        listingType: 'satilik',
+        category: 'Elektronik',
+        title: 'Az Kullanılmış Kettle (1.7L)',
+        description: 'Yurttan ayrıldığım için satılık. Çelik gövde, çalışır durumda, kutusu duruyor.',
+        price: 350,
+        status: 'active',
+        createdAt: now.subtract(const Duration(hours: 5)),
+      ),
+      MezatItem(
+        id: 'mz-2',
+        userId: 'user-student-3',
+        dormitoryId: 'dorm-6',
+        listingType: 'kiralik',
+        category: 'Elektronik',
+        title: 'Bilimsel Hesap Makinesi (Casio fx-991EX)',
+        description: 'Vize ve final haftalarında sınavlık kiralayabilirim. Temiz teslim edip temiz alıyorum.',
+        price: 60,
+        rentalPeriod: 'haftalik',
+        status: 'active',
+        createdAt: now.subtract(const Duration(days: 1)),
+      ),
+      MezatItem(
+        id: 'mz-3',
+        userId: 'user-student-5',
+        dormitoryId: 'dorm-1',
+        listingType: 'satilik',
+        category: 'Ders Kitabı',
+        title: 'Temiz Diferansiyel Denklemler & Lineer Cebir Seti',
+        description: 'Not alınmamış, sıfır ayarında iki kitap birlikte uygun fiyata.',
+        price: 220,
+        status: 'active',
+        createdAt: now.subtract(const Duration(days: 1, hours: 6)),
+      ),
+    ];
+    mezatPhones['mz-1'] = '0532 000 00 11';
+    mezatPhones['mz-2'] = '0533 000 00 22';
+    mezatPhones['mz-3'] = '0535 000 00 33';
+
     reports = [
       {
         'id': 'rep-1',
@@ -1094,6 +1139,7 @@ class ModerationReport {
         'community_post' => 'Topluluk İlanı',
         'forum_topic' => 'Forum Başlığı',
         'forum_comment' => 'Forum Yorumu',
+        'mezat_item' => 'Mezat İlanı',
         'place' => 'Mekan Önerisi',
         'user' => 'Kullanıcı',
         _ => targetType,

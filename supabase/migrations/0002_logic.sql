@@ -697,6 +697,82 @@ create trigger trg_sync_forum_reply_count
   for each row execute function public.sync_forum_reply_count();
 
 -- ---------------------------------------------------------------------
+-- Mezat (Satılık / Kiralık): atomik ilan oluşturma (zorunlu gizli telefon) + sohbet başlatma
+-- ---------------------------------------------------------------------
+create or replace function public.create_mezat_item(
+  p_listing_type  text,
+  p_category      text,
+  p_title         text,
+  p_description   text,
+  p_price         numeric,
+  p_rental_period text,
+  p_phone         text,
+  p_photo_urls    text[] default '{}'
+) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_item_id uuid;
+  v_digits text := regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');
+begin
+  perform require_student();
+  if char_length(v_digits) < 10 then
+    raise exception 'İlan açmak için geçerli bir telefon numarası zorunludur.';
+  end if;
+  if p_listing_type = 'kiralik' and coalesce(p_rental_period, '') not in ('gunluk', 'haftalik', 'aylik') then
+    raise exception 'Kiralık ilanlarda kira periyodu seçilmelidir.';
+  end if;
+  insert into mezat_items (user_id, dormitory_id, listing_type, category, title, description, price, rental_period, photo_urls)
+  values (
+    auth.uid(),
+    my_dorm(),
+    p_listing_type,
+    coalesce(nullif(trim(p_category), ''), 'Diğer'),
+    trim(p_title),
+    trim(p_description),
+    p_price,
+    case when p_listing_type = 'kiralik' then p_rental_period else null end,
+    coalesce(p_photo_urls, '{}')
+  )
+  returning id into v_item_id;
+
+  insert into mezat_contacts (item_id, owner_id, contact_phone)
+  values (v_item_id, auth.uid(), trim(p_phone));
+  return v_item_id;
+end $$;
+grant execute on function public.create_mezat_item(text, text, text, text, numeric, text, text, text[]) to authenticated;
+
+create or replace function public.start_mezat_chat(p_item_id uuid) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_item mezat_items;
+  v_conv uuid;
+begin
+  perform require_student();
+  select * into v_item from mezat_items where id = p_item_id and status = 'active';
+  if not found then raise exception 'İlan bulunamadı veya artık aktif değil.'; end if;
+  if v_item.user_id = auth.uid() then raise exception 'Kendi ilanına mesaj gönderemezsin.'; end if;
+
+  select c.id into v_conv
+  from conversations c
+  where c.kind = 'mezat'
+    and c.ref_id = p_item_id
+    and exists (select 1 from conversation_members m where m.conversation_id = c.id and m.user_id = auth.uid())
+    and exists (select 1 from conversation_members m where m.conversation_id = c.id and m.user_id = v_item.user_id)
+  limit 1;
+
+  if v_conv is not null then return v_conv; end if;
+
+  insert into conversations (kind, ref_id, title, is_group)
+  values ('mezat', p_item_id, 'Mezat: ' || left(v_item.title, 60), false)
+  returning id into v_conv;
+
+  insert into conversation_members (conversation_id, user_id)
+  values (v_conv, auth.uid()), (v_conv, v_item.user_id);
+  return v_conv;
+end $$;
+grant execute on function public.start_mezat_chat(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------
 -- Süresi dolanları temizle (pg_cron: her 15 dk)
 -- ---------------------------------------------------------------------
 create or replace function public.cleanup_expired() returns void

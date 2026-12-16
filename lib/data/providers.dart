@@ -211,6 +211,12 @@ final forumTopicsProvider = FutureProvider.autoDispose<List<ForumTopic>>(
 final forumCommentsProvider = FutureProvider.autoDispose.family<List<ForumComment>, String>(
     (ref, topicId) => ref.watch(communityRepoProvider).forumComments(topicId));
 
+final mezatItemsProvider = FutureProvider.autoDispose<List<MezatItem>>(
+    (ref) => ref.watch(communityRepoProvider).mezatItems());
+
+final mezatPhoneProvider = FutureProvider.autoDispose.family<String?, String>(
+    (ref, itemId) => ref.watch(communityRepoProvider).myMezatPhone(itemId));
+
 final leaveProvider = FutureProvider.autoDispose<List<LeaveEntry>>(
     (ref) => ref.watch(communityRepoProvider).leaveEntries());
 final notesProvider = FutureProvider.autoDispose<List<PersonalNote>>(

@@ -24,7 +24,7 @@ class ConversationsScreen extends ConsumerWidget {
                     return ListTile(
                       leading: CircleAvatar(backgroundColor: AppColors.primary.withValues(alpha: 0.12), child: Icon(c.isGroup ? Icons.groups_outlined : Icons.person_outline, color: AppColors.primary)),
                       title: Text(c.title ?? 'Sohbet'),
-                      subtitle: Text(switch (c.kind) { 'swap' => 'Becayiş', 'cargo' => 'Kargo', _ => 'İlan' }),
+                      subtitle: Text(switch (c.kind) { 'swap' => 'Becayiş', 'cargo' => 'Kargo', 'mezat' => 'Mezat', _ => 'İlan' }),
                       trailing: Text(timeAgo(c.createdAt), style: const TextStyle(fontSize: 11, color: Colors.black45)),
                       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(conversationId: c.id, title: c.title))),
                     );

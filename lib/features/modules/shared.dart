@@ -49,8 +49,8 @@ Future<void> openChatByRef(BuildContext context, WidgetRef ref, String kind, Str
   }
 }
 
-void openChat(BuildContext context, String conversationId) =>
-    Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(conversationId: conversationId)));
+void openChat(BuildContext context, String conversationId, {String? title}) =>
+    Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(conversationId: conversationId, title: title)));
 
 /// İlan / kullanıcı şikayeti
 Future<void> reportDialog(BuildContext context, WidgetRef ref, String targetType, String targetId) async {

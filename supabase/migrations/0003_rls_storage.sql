@@ -229,6 +229,22 @@ create policy forum_comments_delete on public.forum_comments for delete to authe
   user_id = auth.uid() or is_admin()
 );
 
+-- ---- Mezat (Satılık & Kiralık — memurlara tamamen kapalı; telefon gizli) --------------
+create policy mezat_items_read on public.mezat_items for select to authenticated using (
+  is_admin() or (is_active_student() and status = 'active')
+);
+create policy mezat_items_insert on public.mezat_items for insert to authenticated with check (
+  is_active_student() and user_id = auth.uid()
+);
+create policy mezat_items_update on public.mezat_items for update to authenticated
+  using (user_id = auth.uid() or is_admin()) with check (user_id = auth.uid() or is_admin());
+create policy mezat_items_delete on public.mezat_items for delete to authenticated using (
+  user_id = auth.uid() or is_admin()
+);
+
+create policy mezat_contacts_owner_only on public.mezat_contacts for all to authenticated
+  using (owner_id = auth.uid() or is_admin()) with check (owner_id = auth.uid() or is_admin());
+
 -- ---- Mekanlar -------------------------------------------------------------------------
 create policy places_read on public.places for select to authenticated using (is_active_student() or is_admin());
 create policy places_insert on public.places for insert to authenticated
@@ -312,7 +328,7 @@ create policy "post images: public read" on storage.objects for select
 alter publication supabase_realtime add table
   public.laundry_machines, public.messages, public.notifications,
   public.community_posts, public.announcements, public.meal_comments,
-  public.forum_topics, public.forum_comments;
+  public.forum_topics, public.forum_comments, public.mezat_items;
 
 -- =====================================================================
 -- ZAMANLANMIŞ GÖREVLER (Supabase > Database > Extensions'dan pg_cron etkin olmalı)

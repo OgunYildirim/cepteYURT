@@ -8,6 +8,7 @@ import '../modules.dart';
 import '../modules/announcements_screen.dart';
 import '../modules/forum_screens.dart';
 import '../modules/laundry_screen.dart';
+import '../modules/mezat_screens.dart';
 import '../modules/meals_screen.dart';
 import '../modules/notifications_screen.dart';
 import '../modules/transport_screen.dart';
@@ -107,6 +108,10 @@ class HomeScreen extends ConsumerWidget {
                   // 3b. Öğrenciler Arası Toplu Forum Widget Kartı (maks. 3 gün)
                   const SizedBox(height: 12),
                   const _StudentForumQuickCard(),
+
+                  // 3c. Öğrenciler Arası Mezat Kart Widget'ı (Satılık & Kiralık)
+                  const SizedBox(height: 10),
+                  const MezatCardWidget(),
 
                   // 4. Sabitlenen Kısayollar (Doküman 2.2.4 — en fazla 4 modül)
                   SectionTitle(

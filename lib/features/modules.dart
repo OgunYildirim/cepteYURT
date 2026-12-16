@@ -6,6 +6,7 @@ import 'modules/canteen_screen.dart';
 import 'modules/dorm_locations_screen.dart';
 import 'modules/forum_screens.dart';
 import 'modules/laundry_screen.dart';
+import 'modules/mezat_screens.dart';
 import 'modules/leave_screen.dart';
 import 'modules/meals_screen.dart';
 import 'modules/places_screen.dart';
@@ -53,6 +54,7 @@ final List<ModuleDef> allModules = [
 
   // ---- Öğrenci Meydanı
   ModuleDef(id: 'forum', title: 'Toplu Forum', subtitle: '3 günlük öğrenci tartışma alanı', icon: Icons.forum_outlined, color: _violet, group: ModuleGroup.square, builder: () => const ForumScreen()),
+  ModuleDef(id: 'mezat', title: 'Mezat (Sat & Kirala)', subtitle: 'Satılık / kiralık eşya & sohbet', icon: Icons.storefront_outlined, color: Color(0xFFB45309), group: ModuleGroup.square, builder: () => const MezatScreen()),
   ModuleDef(id: 'swap', title: 'Becayiş (Nakil)', subtitle: 'Yurtlar arası yer değişimi', icon: Icons.swap_horiz_rounded, color: _violet, group: ModuleGroup.square, builder: () => const SwapScreen()),
   ModuleDef(id: 'second_hand', title: 'İkinci El & Eşya Devri', subtitle: 'Sat, devret, bul', icon: Icons.sell_outlined, color: const Color(0xFFDB2777), group: ModuleGroup.square, builder: () => const PostsScreen(kind: PostKind.secondHand)),
   ModuleDef(id: 'ride', title: 'Yol Arkadaşı', subtitle: 'Taksi ücretini böl', icon: Icons.local_taxi_outlined, color: const Color(0xFFCA8A04), group: ModuleGroup.square, builder: () => const PostsScreen(kind: PostKind.ride)),

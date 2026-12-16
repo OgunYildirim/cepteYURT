@@ -1,6 +1,6 @@
 # 04 — Veritabanı Tasarımı (Supabase / PostgreSQL)
 
-Veritabanı katmanı **37 ilişkisel tablo**, **13 ENUM tipi**, **7 güvenlik tanımlı görünüm**, **tetikleyiciler**, **atomik RPC fonksiyonları**, **3 Storage kovası**, **Realtime yayını** ve **2 `pg_cron` görevi** içerir. Kaynak dosyalar:
+Veritabanı katmanı **39 ilişkisel tablo**, **13 ENUM tipi**, **7 güvenlik tanımlı görünüm**, **tetikleyiciler**, **atomik RPC fonksiyonları**, **3 Storage kovası**, **Realtime yayını** ve **2 `pg_cron` görevi** içerir. Kaynak dosyalar:
 
 - [`supabase/migrations/0001_schema.sql`](../../supabase/migrations/0001_schema.sql)
 - [`supabase/migrations/0002_logic.sql`](../../supabase/migrations/0002_logic.sql)
@@ -57,13 +57,13 @@ erDiagram
 | `request_status` | `'pending'`, `'accepted'`, `'rejected'`, `'cancelled'`, `'completed'` |
 | `post_kind` | `'second_hand'`, `'ride'`, `'group_order'`, `'borrow'`, `'cargo'`, `'game'`, `'skill'` |
 | `post_status` | `'open'`, `'closed'`, `'removed'` |
-| `conversation_kind` | `'swap'`, `'cargo'`, `'post'` |
+| `conversation_kind` | `'swap'`, `'cargo'`, `'post'`, `'mezat'` |
 | `day_type` | `'weekday'`, `'weekend'` |
 | `route_type` | `'bus'`, `'tram'`, `'ring'` |
 
 ---
 
-## 3. Tablo Kataloğu (37 Tablo)
+## 3. Tablo Kataloğu (39 Tablo)
 
 ### A. Çekirdek, Kimlik ve Sistem (8 Tablo)
 
@@ -97,10 +97,12 @@ erDiagram
 | `transport_routes` | `id (uuid)` | `dormitory_id (nullable)`, `name`, `route_kind`, `direction`, `stop_name` | `bus`, `tram`, `ring` |
 | `transport_departures` | `id (uuid)` | `route_id → transport_routes`, `day_kind`, `departure_time` | `transport_dep_idx` |
 
-### C. Öğrenci Meydanı, Forum, Sohbet, Kişisel ve Moderasyon (15 Tablo)
+### C. Öğrenci Meydanı, Forum, Mezat, Sohbet, Kişisel ve Moderasyon (17 Tablo)
 
 | Tablo | PK | Temel Alanlar & FK | Önemli Kısıtlar / İndeksler |
 | --- | --- | --- | --- |
+| `mezat_items` | `id (uuid)` | `user_id`, `dormitory_id (nullable)`, `listing_type ('satilik'/'kiralik')`, `category`, `title`, `description`, `price`, `rental_period`, `photo_urls[]`, `status` | Memura 0 satır RLS; `kiralik` için `rental_period` zorunlu |
+| `mezat_contacts` | `item_id → mezat_items` | `owner_id`, `contact_phone`, `created_at` | Zorunlu tel no (≥10 rakam); **yalnızca sahibi & admin** okuyabilir |
 | `forum_topics` | `id (uuid)` | `user_id`, `dormitory_id (nullable)`, `category`, `title (3–120)`, `body (5–1500)`, `reply_count`, `created_at`, `expires_at` | `CHECK (expires_at <= created_at + interval '3 days')`, memurlara 0 satır RLS |
 | `forum_comments` | `id (uuid)` | `topic_id → forum_topics`, `parent_comment_id (nullable)`, `user_id`, `body (2–600)`, `created_at` | Süresi dolan başlığa yazılamaz; memurlara 0 satır RLS |
 | `swap_listings` | `id (uuid)` | `user_id`, `from_dorm_id`, `room_type`, `target_dorm_ids[]`, `reason`, `urgency`, `status`, `expires_at` | Kullanıcı başına **1 aktif ilan** (`partial unique index`) |
