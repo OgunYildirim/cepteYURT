@@ -105,16 +105,59 @@ language plpgsql as $$
 begin new.updated_at := now(); return new; end $$;
 
 -- ---------------------------------------------------------------------
--- Kayıt: yalnızca .edu.tr veya davetli personel e-postaları
+-- Personel / yönetici kullanıcı adı → e-posta çözümleme (giriş öncesi)
+-- NOT: Canlı ortamda kullanıcı adı taramasını önlemek için hız sınırlamalı
+-- bir Supabase Edge Function arkasından çağrılmalıdır.
+-- ---------------------------------------------------------------------
+create or replace function public.resolve_staff_email(p_identifier text) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_id text := lower(trim(coalesce(p_identifier, '')));
+  v_email text;
+begin
+  if v_id = '' then return null; end if;
+  if position('@' in v_id) > 0 then
+    return v_id;
+  end if;
+  select p.email into v_email
+  from profiles p
+  where lower(p.username) = v_id
+    and p.role in ('staff', 'admin')
+    and not p.is_blocked
+  limit 1;
+  if v_email is not null then return v_email; end if;
+  select s.email into v_email
+  from staff_invites s
+  where lower(s.username) = v_id
+  limit 1;
+  return v_email;
+end $$;
+grant execute on function public.resolve_staff_email(text) to anon, authenticated;
+
+-- ---------------------------------------------------------------------
+-- Kayıt: öğrenci için .edu.tr + GSB Wi-Fi; davetli personel için istisna
+-- NOT: İstemci SSID doğrulaması tek başına taklit edilebilir. Canlı ortamda
+-- ilk kayıt isteğini Supabase Edge Function üzerinden geçirerek istemcinin
+-- çıkış IP'sini `gsb_network_rules.allowed_cidrs` ile sunucuda doğrulayın.
 -- ---------------------------------------------------------------------
 create or replace function public.enforce_signup_domain() returns trigger
 language plpgsql security definer set search_path = public as $$
+declare
+  v_enforce_gsb boolean := true;
 begin
-  if lower(new.email) like '%.edu.tr'
-     or exists (select 1 from staff_invites where lower(email) = lower(new.email)) then
+  if exists (select 1 from staff_invites where lower(email) = lower(new.email)) then
     return new;
   end if;
-  raise exception 'Yalnızca .edu.tr uzantılı kurumsal e-posta ile kayıt olunabilir.';
+  if lower(new.email) not like '%.edu.tr' then
+    raise exception 'Yalnızca .edu.tr uzantılı kurumsal e-posta ile kayıt olunabilir.';
+  end if;
+  select coalesce((value)::boolean, true) into v_enforce_gsb
+  from app_settings where key = 'gsb_enforce_registration';
+  if v_enforce_gsb
+     and not coalesce((new.raw_user_meta_data ->> 'registered_via_gsb')::boolean, false) then
+    raise exception 'İlk öğrenci kaydı yalnızca GSB Wi-Fi ağına bağlıyken yapılabilir.';
+  end if;
+  return new;
 end $$;
 
 create trigger trg_enforce_signup_domain
@@ -127,11 +170,22 @@ declare inv staff_invites;
 begin
   select * into inv from staff_invites where lower(email) = lower(new.email);
   if found then
-    insert into profiles (id, email, role, dormitory_id, full_name, is_verified)
-    values (new.id, new.email, inv.role, inv.dormitory_id, inv.full_name, true);
+    insert into profiles (id, email, username, role, dormitory_id, full_name, is_verified)
+    values (new.id, new.email, nullif(lower(trim(inv.username)), ''), inv.role, inv.dormitory_id, inv.full_name, true);
   else
-    insert into profiles (id, email, role, is_verified)
-    values (new.id, new.email, 'student', true);   -- e-posta OTP ile doğrulandı
+    insert into profiles (
+      id, email, role, is_verified,
+      registered_via_gsb, registered_wifi_ssid, registered_ip
+    )
+    values (
+      new.id,
+      new.email,
+      'student',
+      (new.email_confirmed_at is not null),
+      coalesce((new.raw_user_meta_data ->> 'registered_via_gsb')::boolean, false),
+      nullif(trim(new.raw_user_meta_data ->> 'registered_wifi_ssid'), ''),
+      nullif(trim(new.raw_user_meta_data ->> 'registered_ip'), '')
+    );
   end if;
   return new;
 end $$;
@@ -140,7 +194,21 @@ create trigger trg_handle_new_user
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- Kullanıcılar rol / engel / doğrulama alanlarını değiştiremez
+-- Öğrenci e-posta OTP onaylandığında `is_verified` alanını aç
+create or replace function public.sync_email_verified() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.email_confirmed_at is not null and old.email_confirmed_at is null then
+    update profiles set is_verified = true where id = new.id;
+  end if;
+  return new;
+end $$;
+
+create trigger trg_sync_email_verified
+  after update of email_confirmed_at on auth.users
+  for each row execute function public.sync_email_verified();
+
+-- Kullanıcılar rol / engel / doğrulama / GSB kayıt kanıtı / kullanıcı adı alanlarını değiştiremez
 create or replace function public.protect_profile_columns() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
@@ -150,6 +218,10 @@ begin
     new.is_blocked := old.is_blocked;
     new.is_verified := old.is_verified;
     new.email := old.email;
+    new.username := old.username;
+    new.registered_via_gsb := old.registered_via_gsb;
+    new.registered_wifi_ssid := old.registered_wifi_ssid;
+    new.registered_ip := old.registered_ip;
     if old.role = 'staff' then new.dormitory_id := old.dormitory_id; end if;
   end if;
   -- blok, seçilen yurda ait olmalı

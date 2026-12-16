@@ -342,6 +342,7 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
 
   Future<void> _inviteDialog(BuildContext context, List<Dormitory> dorms) async {
     final email = TextEditingController();
+    final username = TextEditingController();
     final fullName = TextEditingController();
     String? dormId = dorms.firstOrNull?.id;
     String role = 'staff';
@@ -354,6 +355,8 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Kurumsal E-posta')),
+              const SizedBox(height: 10),
+              TextField(controller: username, decoration: const InputDecoration(labelText: 'Kullanıcı Adı (ör. memur.battalgazi)')),
               const SizedBox(height: 10),
               TextField(controller: fullName, decoration: const InputDecoration(labelText: 'Ad Soyad')),
               const SizedBox(height: 10),
@@ -389,6 +392,7 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
         context,
         () => ref.read(coreRepoProvider).inviteStaff(
               email: email.text.trim().toLowerCase(),
+              username: username.text.trim(),
               role: role,
               dormId: role == 'staff' ? dormId : null,
               fullName: fullName.text.trim(),
@@ -399,6 +403,7 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
       }
     }
     email.dispose();
+    username.dispose();
     fullName.dispose();
   }
 
@@ -515,7 +520,7 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
                           const SizedBox(width: 6),
                           Pill(u.roleLabel, color: switch (u.role) { UserRole.admin => AppColors.apricot, UserRole.staff => const Color(0xFF1E3A5F), UserRole.student => AppColors.primary }),
                         ]),
-                        subtitle: Text('${u.email}\n${dormMap[u.dormitoryId] ?? 'Yurt atanmamış'}${u.isBlocked ? ' • ENGELLİ' : ''}'),
+                        subtitle: Text('${u.username?.isNotEmpty == true ? '@${u.username} • ' : ''}${u.email}\n${dormMap[u.dormitoryId] ?? 'Yurt atanmamış'}${u.isBlocked ? ' • ENGELLİ' : ''}'),
                         isThreeLine: true,
                         trailing: IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () => _editUserDialog(context, u, dorms)),
                       ),
@@ -542,7 +547,7 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
                           child: ListTile(
                             leading: const CircleAvatar(backgroundColor: Color(0x1F1E3A5F), child: Icon(Icons.badge_outlined, color: Color(0xFF1E3A5F))),
                             title: Text(inv.fullName?.isNotEmpty == true ? inv.fullName! : inv.email, style: const TextStyle(fontWeight: FontWeight.w700)),
-                            subtitle: Text('${inv.email}\n${inv.role == UserRole.admin ? 'Sistem Yöneticisi' : 'Yurt Memuru • ${dormMap[inv.dormitoryId] ?? '-'}'}'),
+                            subtitle: Text('${inv.username?.isNotEmpty == true ? '@${inv.username} • ' : ''}${inv.email}\n${inv.role == UserRole.admin ? 'Sistem Yöneticisi' : 'Yurt Memuru • ${dormMap[inv.dormitoryId] ?? '-'}'}'),
                             isThreeLine: true,
                             trailing: IconButton(
                               icon: const Icon(Icons.delete_outline, color: AppColors.danger),

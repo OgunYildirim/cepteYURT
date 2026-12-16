@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/core.dart';
+import '../core/gsb_wifi_service.dart';
 import '../models/models.dart';
 import 'demo_backend.dart';
 import 'repos.dart';
@@ -56,6 +57,31 @@ class DemoRoleNotifier extends Notifier<UserRole> {
 
 final demoRoleProvider = NotifierProvider<DemoRoleNotifier, UserRole>(DemoRoleNotifier.new);
 
+/// Demo / önizleme modunda GSB Wi-Fi bağlantı simülasyonu.
+/// Varsayılan `false` olduğundan ilk açılışta kayıt engeli hemen görünür.
+class GsbDemoConnectedNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void setConnected(bool value) => state = value;
+  void toggle() => state = !state;
+}
+
+final gsbDemoConnectedProvider = NotifierProvider<GsbDemoConnectedNotifier, bool>(GsbDemoConnectedNotifier.new);
+
+final gsbAllowedSsidsProvider = FutureProvider<List<String>>(
+  (ref) => ref.watch(coreRepoProvider).gsbAllowedSsids(),
+);
+
+final gsbWifiStatusProvider = FutureProvider.autoDispose<GsbWifiStatus>((ref) async {
+  final demoConnected = ref.watch(gsbDemoConnectedProvider);
+  final patterns = await ref.watch(gsbAllowedSsidsProvider.future).catchError((_) => defaultGsbSsidPatterns);
+  return GsbWifiService.check(
+    patterns: patterns,
+    demoMode: !AppConfig.isConfigured,
+    demoConnected: demoConnected,
+  );
+});
+
 final supabaseProvider = Provider<SupabaseClient?>((ref) {
   if (!AppConfig.isConfigured) return null;
   return Supabase.instance.client;
@@ -105,8 +131,29 @@ final profileProvider = FutureProvider<Profile?>((ref) async {
   return ref.watch(coreRepoProvider).fetchProfile();
 });
 
-/// Giriş yapmış kullanıcı için profil (null olamaz)
-final meProvider = Provider<Profile>((ref) => ref.watch(profileProvider).requireValue!);
+/// Oturum açıkken en son doğrulanmış profili `ProviderScope` içinde saklar;
+/// çıkış anındaki tek karelik unmount geçişinde `meProvider`'ın çökmesini önler.
+class _MeCacheNotifier extends Notifier<Profile?> {
+  @override
+  Profile? build() {
+    ref.listen<AsyncValue<Profile?>>(profileProvider, (_, next) {
+      final nextProfile = next.value;
+      if (nextProfile != null) state = nextProfile;
+    });
+    return ref.read(profileProvider).value;
+  }
+}
+
+final _meCacheProvider = NotifierProvider<_MeCacheNotifier, Profile?>(_MeCacheNotifier.new);
+
+/// Giriş yapmış kullanıcı için profil (null olamaz; AuthGate yalnızca profil hazırken çizer).
+final meProvider = Provider<Profile>((ref) {
+  final cached = ref.watch(_meCacheProvider);
+  final current = ref.watch(profileProvider.select((v) => v.value));
+  if (current != null) return current;
+  if (cached != null) return cached;
+  return ref.watch(profileProvider).requireValue!;
+});
 
 final dormsProvider = FutureProvider<List<Dormitory>>((ref) => ref.watch(coreRepoProvider).dorms());
 final dormMapProvider = Provider<Map<String, Dormitory>>(

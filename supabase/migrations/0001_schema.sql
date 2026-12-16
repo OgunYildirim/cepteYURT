@@ -48,40 +48,55 @@ create table public.dorm_blocks (
   unique (dormitory_id, name)
 );
 
--- Personel / yönetici davetleri: yalnızca bu tabloda olan e-postalar .edu.tr
--- olmadan kayıt olabilir ve otomatik olarak ilgili rolü alır.
+-- Personel / yönetici davetleri: yalnızca bu tabloda olan hesaplar .edu.tr
+-- veya GSB Wi-Fi şartı olmadan atanmış kullanıcı adı / e-posta + şifre ile giriş yapabilir.
 create table public.staff_invites (
   email         text primary key,
+  username      text unique check (username is null or length(trim(username)) >= 3),
   role          user_role not null default 'staff' check (role in ('staff', 'admin')),
   dormitory_id  uuid references public.dormitories(id) on delete set null,
   full_name     text,
   created_at    timestamptz not null default now()
 );
 
+-- GSB Wi-Fi ağ kuralları (ilk öğrenci kaydında izinli SSID ve canlı IP/CIDR listesi)
+create table public.gsb_network_rules (
+  id             uuid primary key default gen_random_uuid(),
+  dormitory_id   uuid references public.dormitories(id) on delete cascade,
+  ssid_patterns  text[] not null default '{}',
+  allowed_cidrs  cidr[] not null default '{}',
+  is_active      boolean not null default true,
+  created_at     timestamptz not null default now()
+);
+
 -- ---------------------------------------------------------------------
 -- Profiller (auth.users ile 1-1)
 -- ---------------------------------------------------------------------
 create table public.profiles (
-  id                  uuid primary key references auth.users(id) on delete cascade,
-  email               text not null,
-  full_name           text,
-  department          text,
-  class_year          smallint check (class_year between 0 and 8),
-  dormitory_id        uuid references public.dormitories(id),
-  block_id            uuid references public.dorm_blocks(id),
-  room_type           text check (room_type in ('tek', 'cift', 'uc', 'dort', 'diger')),
-  room_no             text,
-  role                user_role not null default 'student',
-  is_verified         boolean not null default false,
-  is_blocked          boolean not null default false,
-  avatar_url          text,
-  pinned_modules      text[] not null default '{}' check (cardinality(pinned_modules) <= 4),
-  leave_quota_days    smallint not null default 30,
-  curfew_reminder     time,
-  notification_prefs  jsonb not null default
+  id                    uuid primary key references auth.users(id) on delete cascade,
+  email                 text not null,
+  username              text unique check (username is null or length(trim(username)) >= 3),
+  full_name             text,
+  department            text,
+  class_year            smallint check (class_year between 0 and 8),
+  dormitory_id          uuid references public.dormitories(id),
+  block_id              uuid references public.dorm_blocks(id),
+  room_type             text check (room_type in ('tek', 'cift', 'uc', 'dort', 'diger')),
+  room_no               text,
+  role                  user_role not null default 'student',
+  is_verified           boolean not null default false,
+  is_blocked            boolean not null default false,
+  registered_via_gsb    boolean not null default false,
+  registered_wifi_ssid  text,
+  registered_ip         text,
+  avatar_url            text,
+  pinned_modules        text[] not null default '{}' check (cardinality(pinned_modules) <= 4),
+  leave_quota_days      smallint not null default 30,
+  curfew_reminder       time,
+  notification_prefs    jsonb not null default
     '{"announcements": true, "tickets": true, "swaps": true, "meal_reminder": true}'::jsonb,
-  created_at          timestamptz not null default now(),
-  updated_at          timestamptz not null default now()
+  created_at            timestamptz not null default now(),
+  updated_at            timestamptz not null default now()
 );
 create index profiles_dorm_idx on public.profiles (dormitory_id, role);
 
@@ -428,4 +443,6 @@ create table public.reports (
 
 insert into public.app_settings (key, value) values
   ('laundry_max_per_user', '1'::jsonb),
-  ('laundry_grace_minutes', '10'::jsonb);
+  ('laundry_grace_minutes', '10'::jsonb),
+  ('gsb_enforce_registration', 'true'::jsonb),
+  ('gsb_allowed_ssids', '["GSBWIFI","GSB-WIFI","GSB_WIFI","GSB","KYKWIFI","KYK-WIFI","KYK_WIFI"]'::jsonb);

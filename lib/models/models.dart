@@ -64,6 +64,7 @@ class Profile {
     required this.id,
     required this.email,
     required this.role,
+    this.username,
     this.fullName,
     this.department,
     this.classYear,
@@ -77,16 +78,18 @@ class Profile {
     this.prefs = const {},
     this.isVerified = false,
     this.isBlocked = false,
+    this.registeredViaGsb = false,
+    this.registeredWifiSsid,
   });
 
   final String id, email;
   final UserRole role;
-  final String? fullName, department, dormitoryId, blockId, roomType, roomNo, curfewReminder;
+  final String? username, fullName, department, dormitoryId, blockId, roomType, roomNo, curfewReminder, registeredWifiSsid;
   final int? classYear;
   final List<String> pinned;
   final int leaveQuota;
   final Map<String, dynamic> prefs;
-  final bool isVerified, isBlocked;
+  final bool isVerified, isBlocked, registeredViaGsb;
 
   bool get isStaff => role == UserRole.staff || role == UserRole.admin;
   bool get needsSetup => role == UserRole.student && (dormitoryId == null || (fullName ?? '').isEmpty);
@@ -102,6 +105,7 @@ class Profile {
         id: j['id'],
         email: j['email'],
         role: roleFrom(j['role']),
+        username: j['username'],
         fullName: j['full_name'],
         department: j['department'],
         classYear: j['class_year'] as int?,
@@ -115,19 +119,22 @@ class Profile {
         prefs: Map<String, dynamic>.from(j['notification_prefs'] ?? {}),
         isVerified: j['is_verified'] == true,
         isBlocked: j['is_blocked'] == true,
+        registeredViaGsb: j['registered_via_gsb'] == true,
+        registeredWifiSsid: j['registered_wifi_ssid'],
       );
 }
 
 class StaffInvite {
-  StaffInvite({required this.email, required this.role, this.dormitoryId, this.fullName, this.createdAt});
+  StaffInvite({required this.email, required this.role, this.username, this.dormitoryId, this.fullName, this.createdAt});
   final String email;
   final UserRole role;
-  final String? dormitoryId, fullName;
+  final String? username, dormitoryId, fullName;
   final DateTime? createdAt;
 
   factory StaffInvite.fromJson(Map<String, dynamic> j) => StaffInvite(
         email: j['email'],
         role: roleFrom(j['role']),
+        username: j['username'],
         dormitoryId: j['dormitory_id'],
         fullName: j['full_name'],
         createdAt: _dtn(j['created_at']),

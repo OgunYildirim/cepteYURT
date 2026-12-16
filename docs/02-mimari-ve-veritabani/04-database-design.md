@@ -1,6 +1,6 @@
 # 04 — Veritabanı Tasarımı (Supabase / PostgreSQL)
 
-Veritabanı katmanı **33 ilişkisel tablo**, **13 ENUM tipi**, **7 güvenlik tanımlı görünüm**, **tetikleyiciler**, **atomik RPC fonksiyonları**, **3 Storage kovası**, **Realtime yayını** ve **2 `pg_cron` görevi** içerir. Kaynak dosyalar:
+Veritabanı katmanı **34 ilişkisel tablo**, **13 ENUM tipi**, **7 güvenlik tanımlı görünüm**, **tetikleyiciler**, **atomik RPC fonksiyonları**, **3 Storage kovası**, **Realtime yayını** ve **2 `pg_cron` görevi** içerir. Kaynak dosyalar:
 
 - [`supabase/migrations/0001_schema.sql`](../../supabase/migrations/0001_schema.sql)
 - [`supabase/migrations/0002_logic.sql`](../../supabase/migrations/0002_logic.sql)
@@ -63,18 +63,19 @@ erDiagram
 
 ---
 
-## 3. Tablo Kataloğu (33 Tablo)
+## 3. Tablo Kataloğu (34 Tablo)
 
-### A. Çekirdek, Kimlik ve Sistem (7 Tablo)
+### A. Çekirdek, Kimlik ve Sistem (8 Tablo)
 
 | Tablo | PK | Temel Alanlar & FK | Önemli Kısıtlar / İndeksler |
 | --- | --- | --- | --- |
 | `dormitories` | `id (uuid)` | `name`, `dorm_type`, `address`, `district`, `postal_code`, `lat`, `lng`, `phone`, `nearest_stop`, `laundry_machine_count`, `is_active` | `laundry_machine_count BETWEEN 0 AND 60` |
 | `dorm_blocks` | `id (uuid)` | `dormitory_id → dormitories`, `name` | `UNIQUE(dormitory_id, name)` |
-| `staff_invites` | `email (text)` | `role`, `dormitory_id → dormitories`, `full_name`, `created_at` | `CHECK (role IN ('staff','admin'))` |
-| `profiles` | `id → auth.users` | `email`, `full_name`, `department`, `class_year`, `dormitory_id`, `block_id`, `room_type`, `room_no`, `role`, `is_verified`, `is_blocked`, `pinned_modules[]`, `leave_quota_days`, `curfew_reminder`, `notification_prefs` | `cardinality(pinned_modules) <= 4`, `profiles_dorm_idx` |
+| `staff_invites` | `email (text)` | `username (unique)`, `role`, `dormitory_id → dormitories`, `full_name`, `created_at` | `CHECK (role IN ('staff','admin'))` |
+| `gsb_network_rules` | `id (uuid)` | `dormitory_id (nullable)`, `ssid_patterns text[]`, `allowed_cidrs cidr[]`, `is_active`, `created_at` | İlk öğrenci kaydı için izinli GSB Wi-Fi SSID/IP kuralları |
+| `profiles` | `id → auth.users` | `email`, `username (unique)`, `full_name`, `department`, `class_year`, `dormitory_id`, `block_id`, `room_type`, `room_no`, `role`, `is_verified`, `is_blocked`, `registered_via_gsb`, `registered_wifi_ssid`, `registered_ip`, `pinned_modules[]`, `leave_quota_days`, `curfew_reminder`, `notification_prefs` | `cardinality(pinned_modules) <= 4`, `profiles_dorm_idx` |
 | `device_tokens` | `token (text)` | `user_id → profiles`, `platform`, `updated_at` | `platform IN ('android','ios','web')` |
-| `app_settings` | `key (text)` | `value (jsonb)` | Varsayılan: `laundry_max_per_user=1`, `laundry_grace_minutes=10` |
+| `app_settings` | `key (text)` | `value (jsonb)` | `laundry_max_per_user=1`, `laundry_grace_minutes=10`, `gsb_enforce_registration=true`, `gsb_allowed_ssids` |
 | `notifications` | `id (uuid)` | `user_id → profiles`, `type`, `title`, `body`, `data (jsonb)`, `is_read`, `created_at` | `notifications_user_idx (user_id, created_at DESC)` |
 
 ### B. Resmi Yurt İşlemleri (13 Tablo)

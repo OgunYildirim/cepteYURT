@@ -52,11 +52,137 @@ class DemoBackend {
   late List<AppNotification> notifications;
   late List<Map<String, dynamic>> reports;
 
+  final Map<String, String> _demoPasswords = {};
+  final Map<String, String> _pendingSignupPasswords = {};
+  final Map<String, String> _pendingSignupSsids = {};
+
   Profile get currentProfile => switch (currentRole) {
         UserRole.student => studentProfile,
         UserRole.staff => staffProfile,
         UserRole.admin => adminProfile,
       };
+
+  // ---- Demo kimlik doğrulama akışları (Supabase bağlı değilken)
+  void registerStudentDemo({
+    required String email,
+    required String password,
+    required String wifiSsid,
+  }) {
+    final e = email.trim().toLowerCase();
+    _pendingSignupPasswords[e] = password;
+    _pendingSignupSsids[e] = wifiSsid;
+  }
+
+  void verifySignupOtpDemo({required String email, required String code}) {
+    final e = email.trim().toLowerCase();
+    final pendingPwd = _pendingSignupPasswords[e];
+    if (pendingPwd == null) {
+      throw Exception('Bekleyen kayıt bulunamadı. Lütfen GSB Wi-Fi ile tekrar kayıt başlatın.');
+    }
+    if (code.trim().length < 6) {
+      throw Exception('Lütfen 6 haneli doğrulama kodunu girin.');
+    }
+    _demoPasswords[e] = pendingPwd;
+    final ssid = _pendingSignupSsids.remove(e) ?? 'GSBWIFI';
+    _pendingSignupPasswords.remove(e);
+
+    final existingIdx = managedUsers.indexWhere((u) => u.email.toLowerCase() == e && u.role == UserRole.student);
+    final updated = Profile(
+      id: existingIdx != -1 ? managedUsers[existingIdx].id : studentProfile.id,
+      email: e,
+      role: UserRole.student,
+      fullName: existingIdx != -1 ? managedUsers[existingIdx].fullName : studentProfile.fullName,
+      department: studentProfile.department,
+      classYear: studentProfile.classYear,
+      dormitoryId: studentProfile.dormitoryId,
+      blockId: studentProfile.blockId,
+      roomType: studentProfile.roomType,
+      roomNo: studentProfile.roomNo,
+      pinned: studentProfile.pinned,
+      leaveQuota: studentProfile.leaveQuota,
+      curfewReminder: studentProfile.curfewReminder,
+      prefs: studentProfile.prefs,
+      isVerified: true,
+      registeredViaGsb: true,
+      registeredWifiSsid: ssid,
+    );
+    studentProfile = updated;
+    if (existingIdx != -1) {
+      managedUsers[existingIdx] = updated;
+    } else {
+      managedUsers.insert(0, updated);
+    }
+    currentRole = UserRole.student;
+  }
+
+  void signInStudentDemo({required String email, required String password}) {
+    final e = email.trim().toLowerCase();
+    if (password.isEmpty) throw Exception('Şifrenizi girin.');
+    final known = managedUsers.where((u) => u.role == UserRole.student && u.email.toLowerCase() == e).firstOrNull;
+    if (known == null) {
+      throw Exception(
+        'Bu e-posta ile kayıtlı öğrenci hesabı bulunamadı. İlk kayıt için GSB Wi-Fi ağına bağlanıp "İlk Kayıt" sekmesini kullanın.',
+      );
+    }
+    if (known.isBlocked) {
+      throw Exception('Hesabınız yönetici tarafından engellenmiştir.');
+    }
+    final storedPwd = _demoPasswords[e];
+    if (storedPwd != null && storedPwd != password) {
+      throw Exception('E-posta veya şifre hatalı.');
+    }
+    studentProfile = known;
+    currentRole = UserRole.student;
+  }
+
+  UserRole signInStaffDemo({required String identifier, required String password}) {
+    final id = identifier.trim().toLowerCase();
+    if (id.isEmpty) throw Exception('Kullanıcı adı veya kurumsal e-posta girin.');
+    if (password.isEmpty) throw Exception('Şifrenizi girin.');
+
+    final matchedUser = managedUsers.where((u) {
+      if (u.role == UserRole.student) return false;
+      return u.email.toLowerCase() == id || (u.username?.toLowerCase() == id);
+    }).firstOrNull;
+
+    if (matchedUser != null) {
+      if (matchedUser.isBlocked) {
+        throw Exception('Personel hesabınız engellenmiştir.');
+      }
+      if (matchedUser.role == UserRole.admin) {
+        adminProfile = matchedUser;
+      } else {
+        staffProfile = matchedUser;
+      }
+      currentRole = matchedUser.role;
+      return matchedUser.role;
+    }
+
+    final matchedInvite = staffInvites.where((inv) {
+      return inv.email.toLowerCase() == id || (inv.username?.toLowerCase() == id);
+    }).firstOrNull;
+
+    if (matchedInvite != null) {
+      final p = Profile(
+        id: 'user-${matchedInvite.role.name}-invite',
+        email: matchedInvite.email,
+        username: matchedInvite.username,
+        role: matchedInvite.role,
+        fullName: matchedInvite.fullName ?? matchedInvite.email,
+        dormitoryId: matchedInvite.dormitoryId ?? 'dorm-4',
+        isVerified: true,
+      );
+      if (matchedInvite.role == UserRole.admin) {
+        adminProfile = p;
+      } else {
+        staffProfile = p;
+      }
+      currentRole = matchedInvite.role;
+      return matchedInvite.role;
+    }
+
+    throw Exception('Kullanıcı adı veya e-posta tanımlı değil. (Demo: yonetici, memur.ilhanakinci)');
+  }
 
   set currentProfile(Profile p) {
     switch (currentRole) {
@@ -192,11 +318,14 @@ class DemoBackend {
       curfewReminder: '23:00',
       prefs: const {'announcements': true, 'tickets': true, 'swaps': true, 'meal_reminder': true},
       isVerified: true,
+      registeredViaGsb: true,
+      registeredWifiSsid: 'GSBWIFI',
     );
 
     staffProfile = Profile(
       id: 'user-staff-1',
       email: 'memur.ilhanakinci@kyk.gov.tr',
+      username: 'memur.ilhanakinci',
       role: UserRole.staff,
       fullName: 'Ahmet Kaya',
       dormitoryId: 'dorm-4',
@@ -206,6 +335,7 @@ class DemoBackend {
     adminProfile = Profile(
       id: 'user-admin-1',
       email: 'yonetici@cepteyurt.gov.tr',
+      username: 'yonetici',
       role: UserRole.admin,
       fullName: 'Sistem Yöneticisi',
       dormitoryId: 'dorm-4',
@@ -223,6 +353,8 @@ class DemoBackend {
         classYear: 3,
         dormitoryId: 'dorm-5',
         isVerified: true,
+        registeredViaGsb: true,
+        registeredWifiSsid: 'GSBWIFI',
       ),
       Profile(
         id: 'user-student-3',
@@ -233,6 +365,8 @@ class DemoBackend {
         classYear: 2,
         dormitoryId: 'dorm-6',
         isVerified: true,
+        registeredViaGsb: true,
+        registeredWifiSsid: 'GSBWIFI',
       ),
       Profile(
         id: 'user-student-5',
@@ -243,11 +377,14 @@ class DemoBackend {
         classYear: 3,
         dormitoryId: 'dorm-1',
         isVerified: true,
+        registeredViaGsb: true,
+        registeredWifiSsid: 'GSBWIFI',
       ),
       staffProfile,
       Profile(
         id: 'user-staff-2',
         email: 'memur.esrefbitlis@kyk.gov.tr',
+        username: 'memur.esrefbitlis',
         role: UserRole.staff,
         fullName: 'Elif Yılmaz',
         dormitoryId: 'dorm-1',
@@ -259,6 +396,7 @@ class DemoBackend {
     staffInvites = [
       StaffInvite(
         email: 'memur.ilhanakinci@kyk.gov.tr',
+        username: 'memur.ilhanakinci',
         role: UserRole.staff,
         dormitoryId: 'dorm-4',
         fullName: 'Ahmet Kaya',
@@ -266,6 +404,7 @@ class DemoBackend {
       ),
       StaffInvite(
         email: 'memur.esrefbitlis@kyk.gov.tr',
+        username: 'memur.esrefbitlis',
         role: UserRole.staff,
         dormitoryId: 'dorm-1',
         fullName: 'Elif Yılmaz',
@@ -273,6 +412,7 @@ class DemoBackend {
       ),
       StaffInvite(
         email: 'yonetici@cepteyurt.gov.tr',
+        username: 'yonetici',
         role: UserRole.admin,
         fullName: 'Sistem Yöneticisi',
         createdAt: now.subtract(const Duration(days: 30)),

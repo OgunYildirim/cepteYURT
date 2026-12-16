@@ -60,7 +60,19 @@ insert into public.places (name, tags, description, address, lat, lng, transport
   ('Kampüs Ev Yemekleri Lokantası', array['uygun_yemek'], '3 çeşit sulu yemek + ayran öğrenciye özel indirimli.', 'Üniversite Mah. Kampüs Karşısı', 38.3380, 38.4260, 'Yurttan yürüyerek 10 dk veya 17B otobüsü', true),
   ('7/24 Vize-Final Çalışma Kafe', array['sessiz_ders','gece_acik'], 'Sınav dönemlerinde sabaha kadar açık, çay ikramı var.', 'Fahri Kayahan Blv. Yeşilyurt / Malatya', 38.3401, 38.2910, '17B otobüsü doğrudan önünden geçiyor', false);
 
+-- Varsayılan GSB Wi-Fi ağı kuralı (ilk öğrenci kaydı kontrolü)
+insert into public.gsb_network_rules (id, dormitory_id, ssid_patterns, allowed_cidrs, is_active) values
+  (
+    '00000000-0000-0000-0000-000000000201',
+    null,
+    array['GSBWIFI', 'GSB-WIFI', 'GSB_WIFI', 'GSB', 'KYKWIFI', 'KYK-WIFI', 'KYK_WIFI'],
+    '{}'::cidr[],
+    true
+  )
+on conflict (id) do nothing;
+
 -- İlk sistem yöneticisi ve yurt memuru daveti örnekleri:
--- insert into public.staff_invites (email, role, full_name) values ('yonetici@cepteyurt.gov.tr', 'admin', 'Sistem Yöneticisi');
--- insert into public.staff_invites (email, role, dormitory_id, full_name)
--- values ('memur.ilhanakinci@kyk.gov.tr', 'staff', '00000000-0000-0000-0000-000000000004', 'Yurt Memuru');
+-- insert into public.staff_invites (email, username, role, full_name)
+-- values ('yonetici@cepteyurt.gov.tr', 'yonetici', 'admin', 'Sistem Yöneticisi');
+-- insert into public.staff_invites (email, username, role, dormitory_id, full_name)
+-- values ('memur.ilhanakinci@kyk.gov.tr', 'memur.ilhanakinci', 'staff', '00000000-0000-0000-0000-000000000004', 'Yurt Memuru');

@@ -13,11 +13,13 @@
 
 ### 1. Widget ve Navigasyon Testi (`test/widget_test.dart`)
 `ProviderScope(retry: (_, _) => null, child: CepteYurtApp())` üzerinde:
-1. Başlangıç ekranında `cepteYURT`, `Öğrenci Kaydı ve Girişi` ve `Personel / Yönetici Girişi` görünmeli.
-2. `Personel / Yönetici Girişi` tıklandığında `cepteYURT Yönetim` (`StaffLoginScreen`) açılmalı.
-3. Demo `Öğrenci Paneli` açıldığında `Hoş geldin` ve 4 sekme (`Ana Sayfa`, `Hizmetler`, `Meydan`, `Profil`) görünmeli.
-4. Demo `Yurt Memuru` açıldığında `Gelen Talepler` ve 3 sekme (`Talepler`, `Duyuru & Tesis`, `Yemek & Kantin`) görünmeli; `Yetki & Rol` **görünmemeli**.
-5. Demo `Yönetici` açıldığında `Genel Bakış & İstatistik` ve 4 sekme görünmeli; `Yurtlar` sekmesinde 7 güncel Malatya yurdu (`Eşref Bitlis Kız Öğrenci Yurdu`, `Malatya Kız Öğrenci Yurdu`, `Gözde Kız Öğrenci Yurdu`, `İlhan Akıncı Erkek Öğrenci Yurdu`, `Beydağı A Blok Erkek Öğrenci Yurdu`, `Beydağı B Blok Erkek Öğrenci Yurdu`, `Battalgazi Erkek Öğrenci Yurdu`) eksiksiz görünmeli.
+1. Başlangıç ekranında `cepteYURT`, `Giriş Yap`, `İlk Kayıt` ve `Personel / Yönetici Girişi` görünmeli.
+2. `İlk Kayıt` sekmesinde GSB Wi-Fi bağlı değilken kayıt **engellenmeli** ve uyarı gösterilmeli; Demo’da *"GSB Wi-Fi bağlı"* açıldığında `.edu.tr` + şifre + şifre tekrar ile **6 haneli tek kullanımlık kod (OTP)** adımı açılmalı.
+3. `Giriş Yap` sekmesinde GSB Wi-Fi kapalı olsa dahi e-posta + şifre ile giriş yapılabilmeli.
+4. `Personel / Yönetici Girişi` tıklandığında `cepteYURT Yönetim` (`StaffLoginScreen`) açılmalı; GSB Wi-Fi kontrolü **olmadan** kullanıcı adı (örn. `yonetici`, `memur.ilhanakinci`) + şifre ile giriş yapılabilmeli.
+5. Demo `Öğrenci Paneli` açıldığında `Hoş geldin` ve 4 sekme (`Ana Sayfa`, `Hizmetler`, `Meydan`, `Profil`) görünmeli.
+6. Demo `Yurt Memuru` açıldığında `Gelen Talepler` ve 3 sekme (`Talepler`, `Duyuru & Tesis`, `Yemek & Kantin`) görünmeli; `Yetki & Rol` **görünmemeli**.
+7. Demo `Yönetici` açıldığında `Genel Bakış & İstatistik` ve 4 sekme görünmeli; `Yurtlar` sekmesinde 7 güncel Malatya yurdu (`Eşref Bitlis Kız Öğrenci Yurdu`, `Malatya Kız Öğrenci Yurdu`, `Gözde Kız Öğrenci Yurdu`, `İlhan Akıncı Erkek Öğrenci Yurdu`, `Beydağı A Blok Erkek Öğrenci Yurdu`, `Beydağı B Blok Erkek Öğrenci Yurdu`, `Battalgazi Erkek Öğrenci Yurdu`) eksiksiz görünmeli.
 
 ### 2. Çalıştırılacak Komutlar
 - `dart analyze` → `No issues found!`

@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../core/gsb_wifi_service.dart';
 import '../models/models.dart';
 import 'demo_backend.dart';
 
@@ -43,9 +44,63 @@ class CoreRepo {
   String get uid => isDemo ? demo!.currentProfile.id : c.auth.currentUser!.id;
 
   // ---- Kimlik
+  Future<List<String>> gsbAllowedSsids() async {
+    if (isDemo || _c == null) return defaultGsbSsidPatterns;
+    try {
+      final r = await c.from('app_settings').select('value').eq('key', 'gsb_allowed_ssids').maybeSingle();
+      final val = r?['value'];
+      if (val is List) {
+        final list = val.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
+        if (list.isNotEmpty) return list;
+      }
+    } catch (_) {}
+    return defaultGsbSsidPatterns;
+  }
+
+  /// İlk öğrenci kaydı (GSB Wi-Fi doğrulaması sonrasında çağrılır).
+  /// `signUp` sonrasında kullanıcının `.edu.tr` e-postasına 6 haneli OTP kodu gönderilir.
+  Future<void> studentRegister({
+    required String email,
+    required String password,
+    required String wifiSsid,
+  }) async {
+    final e = email.trim().toLowerCase();
+    if (isDemo) {
+      demo!.registerStudentDemo(email: e, password: password, wifiSsid: wifiSsid);
+      return;
+    }
+    await c.auth.signUp(
+      email: e,
+      password: password,
+      data: {
+        'registered_via_gsb': true,
+        'registered_wifi_ssid': wifiSsid,
+      },
+    );
+  }
+
+  Future<void> verifySignupOtp(String email, String code) async {
+    final e = email.trim().toLowerCase();
+    if (isDemo) {
+      demo!.verifySignupOtpDemo(email: e, code: code);
+      return;
+    }
+    await c.auth.verifyOTP(email: e, token: code.trim(), type: OtpType.signup);
+  }
+
+  /// Kayıtlı öğrenci girişi (herhangi bir ağdan çalışır, GSB Wi-Fi zorunlu değildir).
+  Future<void> studentSignIn(String email, String password) async {
+    final e = email.trim().toLowerCase();
+    if (isDemo) {
+      demo!.signInStudentDemo(email: e, password: password);
+      return;
+    }
+    await c.auth.signInWithPassword(email: e, password: password);
+  }
+
   Future<void> sendOtp(String email) async {
     if (isDemo) return;
-    await c.auth.signInWithOtp(email: email.trim().toLowerCase(), shouldCreateUser: true);
+    await c.auth.signInWithOtp(email: email.trim().toLowerCase(), shouldCreateUser: false);
   }
 
   Future<void> verifyOtp(String email, String code) async {
@@ -53,9 +108,24 @@ class CoreRepo {
     await c.auth.verifyOTP(email: email.trim().toLowerCase(), token: code.trim(), type: OtpType.email);
   }
 
-  Future<void> staffSignIn(String email, String password) async {
-    if (isDemo) return;
-    await c.auth.signInWithPassword(email: email.trim().toLowerCase(), password: password);
+  /// Admin ve yurt memuru girişi: kullanıcı adı veya kurumsal e-posta + şifre.
+  /// GSB Wi-Fi veya `.edu.tr` kontrolü yapılmaz.
+  Future<UserRole?> staffSignIn(String identifier, String password) async {
+    final id = identifier.trim().toLowerCase();
+    if (isDemo) {
+      return demo!.signInStaffDemo(identifier: id, password: password);
+    }
+    String email = id;
+    if (!id.contains('@')) {
+      final resolved = await c.rpc('resolve_staff_email', params: {'p_identifier': id});
+      if (resolved == null || resolved.toString().trim().isEmpty) {
+        throw Exception('Bu kullanıcı adı ile tanımlı personel veya yönetici bulunamadı.');
+      }
+      email = resolved.toString().trim().toLowerCase();
+    }
+    await c.auth.signInWithPassword(email: email, password: password);
+    final p = await fetchProfile();
+    return p?.role;
   }
 
   Future<void> signOut() async {
@@ -78,6 +148,7 @@ class CoreRepo {
       demo!.currentProfile = Profile(
         id: p.id,
         email: p.email,
+        username: p.username,
         role: p.role,
         fullName: (values['full_name'] as String?) ?? p.fullName,
         department: (values['department'] as String?) ?? p.department,
@@ -91,6 +162,9 @@ class CoreRepo {
         curfewReminder: values.containsKey('curfew_reminder') ? values['curfew_reminder'] as String? : p.curfewReminder,
         prefs: (values['notification_prefs'] as Map?)?.cast<String, dynamic>() ?? p.prefs,
         isVerified: p.isVerified,
+        isBlocked: p.isBlocked,
+        registeredViaGsb: p.registeredViaGsb,
+        registeredWifiSsid: p.registeredWifiSsid,
       );
       demo!.publicProfiles[p.id] = PublicProfile(
         id: p.id,
@@ -247,17 +321,33 @@ class CoreRepo {
     });
   }
 
-  Future<void> inviteStaff({required String email, required String role, String? dormId, String? fullName}) async {
+  Future<void> inviteStaff({
+    required String email,
+    required String role,
+    String? username,
+    String? dormId,
+    String? fullName,
+  }) async {
+    final normUser = username?.trim().toLowerCase();
+    final cleanUser = (normUser == null || normUser.isEmpty) ? null : normUser;
     if (isDemo) {
       demo!.staffInvites.removeWhere((i) => i.email.toLowerCase() == email.toLowerCase());
       demo!.staffInvites.insert(
         0,
-        StaffInvite(email: email, role: roleFrom(role), dormitoryId: dormId, fullName: fullName, createdAt: DateTime.now()),
+        StaffInvite(
+          email: email,
+          username: cleanUser,
+          role: roleFrom(role),
+          dormitoryId: dormId,
+          fullName: fullName,
+          createdAt: DateTime.now(),
+        ),
       );
       return;
     }
     await c.from('staff_invites').upsert({
       'email': email,
+      'username': cleanUser,
       'role': role,
       'dormitory_id': dormId,
       'full_name': fullName,
@@ -297,6 +387,7 @@ class CoreRepo {
         demo!.managedUsers[idx] = Profile(
           id: u.id,
           email: u.email,
+          username: u.username,
           role: role,
           fullName: u.fullName,
           department: u.department,
@@ -311,6 +402,8 @@ class CoreRepo {
           prefs: u.prefs,
           isVerified: u.isVerified,
           isBlocked: isBlocked,
+          registeredViaGsb: u.registeredViaGsb,
+          registeredWifiSsid: u.registeredWifiSsid,
         );
       }
       return;

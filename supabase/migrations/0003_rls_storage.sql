@@ -27,6 +27,11 @@ create policy blocks_admin on public.dorm_blocks for all to authenticated
 create policy invites_admin on public.staff_invites for all to authenticated
   using (is_admin()) with check (is_admin());
 
+-- gsb_network_rules `allowed_cidrs` içerdiği için yalnızca yönetici / service_role erişir.
+-- İstemciler hassas olmayan SSID desenlerini `app_settings` içinden okur.
+create policy gsb_rules_admin on public.gsb_network_rules for all to authenticated
+  using (is_admin()) with check (is_admin());
+
 -- ---- Profiller ----------------------------------------------------------
 create policy profiles_self_read   on public.profiles for select to authenticated using (id = auth.uid() or is_admin());
 create policy profiles_self_update on public.profiles for update to authenticated
@@ -36,6 +41,8 @@ create policy tokens_own on public.device_tokens for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 create policy settings_read  on public.app_settings for select to authenticated using (true);
+create policy settings_anon_gsb_read on public.app_settings for select to anon
+  using (key in ('gsb_enforce_registration', 'gsb_allowed_ssids'));
 create policy settings_admin on public.app_settings for all to authenticated
   using (is_admin()) with check (is_admin());
 

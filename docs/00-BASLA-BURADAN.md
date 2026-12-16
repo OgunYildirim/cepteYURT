@@ -63,10 +63,10 @@ docs/
 | --- | --- | --- | --- |
 | Platform | Flutter & Dart | Android, iOS, Web (Flutter 3.47+ / Dart 3.13+) | [03-technical-architecture.md](02-mimari-ve-veritabani/03-technical-architecture.md) |
 | Kapsanan Yurtlar | Malatya yurtları | **7 Yurt** (3 Kız, 4 Erkek) | [01-project-overview.md](01-analiz-ve-gereksinimler/01-project-overview.md) |
-| Veri Modeli | En az 15 tablo | **33 PostgreSQL tablosu**, 13 ENUM, 7 görünüm, 10+ RPC | [04-database-design.md](02-mimari-ve-veritabani/04-database-design.md) |
+| Veri Modeli | En az 15 tablo | **34 PostgreSQL tablosu**, 13 ENUM, 7 görünüm, 10+ RPC | [04-database-design.md](02-mimari-ve-veritabani/04-database-design.md) |
 | Mobil Ekran | En az 15 ekran | **28+ benzersiz ekran/alt görünüm** | [07-screen-map-and-navigation.md](01-analiz-ve-gereksinimler/07-screen-map-and-navigation.md) |
 | Backend & Canlılık | Remote backend | Supabase (PostgreSQL, Realtime, Storage, `pg_cron`) | `supabase/migrations/` |
-| Auth & Güvenlik | Auth + Backend RLS | `.edu.tr` OTP + `staff_invites` + 33 tabloda RLS | [06-authentication-authorization.md](02-mimari-ve-veritabani/06-authentication-authorization.md) |
+| Auth & Güvenlik | Auth + Backend RLS | İlk kayıtta **GSB Wi-Fi** + `.edu.tr` + şifre + OTP; sonrası her ağdan giriş; memur/admin kullanıcı adı + şifre; 34 tabloda RLS | [06-authentication-authorization.md](02-mimari-ve-veritabani/06-authentication-authorization.md) |
 | Çoklu Rol | Birden fazla rol | **3 ayrı rol & 3 ayrı Shell:** `StudentShell`, `StaffShell`, `AdminShell` | [staff-panel.md](04-moduller/yonetim-panelleri/staff-panel.md), [admin-panel.md](04-moduller/yonetim-panelleri/admin-panel.md) |
 
 ---
