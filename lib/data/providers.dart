@@ -57,29 +57,13 @@ class DemoRoleNotifier extends Notifier<UserRole> {
 
 final demoRoleProvider = NotifierProvider<DemoRoleNotifier, UserRole>(DemoRoleNotifier.new);
 
-/// Demo / önizleme modunda GSB Wi-Fi bağlantı simülasyonu.
-/// Varsayılan `false` olduğundan ilk açılışta kayıt engeli hemen görünür.
-class GsbDemoConnectedNotifier extends Notifier<bool> {
-  @override
-  bool build() => false;
-  void setConnected(bool value) => state = value;
-  void toggle() => state = !state;
-}
-
-final gsbDemoConnectedProvider = NotifierProvider<GsbDemoConnectedNotifier, bool>(GsbDemoConnectedNotifier.new);
-
 final gsbAllowedSsidsProvider = FutureProvider<List<String>>(
   (ref) => ref.watch(coreRepoProvider).gsbAllowedSsids(),
 );
 
 final gsbWifiStatusProvider = FutureProvider.autoDispose<GsbWifiStatus>((ref) async {
-  final demoConnected = ref.watch(gsbDemoConnectedProvider);
   final patterns = await ref.watch(gsbAllowedSsidsProvider.future).catchError((_) => defaultGsbSsidPatterns);
-  return GsbWifiService.check(
-    patterns: patterns,
-    demoMode: !AppConfig.isConfigured,
-    demoConnected: demoConnected,
-  );
+  return GsbWifiService.check(patterns: patterns);
 });
 
 final supabaseProvider = Provider<SupabaseClient?>((ref) {

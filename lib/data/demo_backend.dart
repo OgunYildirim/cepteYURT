@@ -181,7 +181,7 @@ class DemoBackend {
       return matchedInvite.role;
     }
 
-    throw Exception('Kullanıcı adı veya e-posta tanımlı değil. (Demo: yonetici, memur.ilhanakinci)');
+    throw Exception('Kullanıcı adı veya e-posta hatalı.');
   }
 
   set currentProfile(Profile p) {

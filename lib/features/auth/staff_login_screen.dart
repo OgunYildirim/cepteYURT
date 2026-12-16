@@ -130,31 +130,20 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
                       : const Text('Kurumsal Giriş Yap'),
                 ),
                 const SizedBox(height: 16),
-                Card(
-                  color: const Color(0xFF1E3A5F).withValues(alpha: 0.06),
+                const Card(
+                  color: Color(0x0F1E3A5F),
                   child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Icon(Icons.shield_outlined, size: 18, color: Color(0xFF1E3A5F)),
-                        SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Yönetici ve yurt memurları için GSB Wi-Fi veya .edu.tr kontrolü uygulanmaz. '
-                            'Yurt memurları 3 sekmeli görev paneline, yöneticiler ise 4 sekmeli merkezi yönetim paneline yönlendirilir.',
-                            style: TextStyle(fontSize: 12, color: Colors.black87, height: 1.35),
-                          ),
+                    padding: EdgeInsets.all(14),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(Icons.shield_outlined, size: 18, color: Color(0xFF1E3A5F)),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Yönetici ve yurt memurları için GSB Wi-Fi veya .edu.tr kontrolü uygulanmaz. '
+                          'Yurt memurları 3 sekmeli görev paneline, yöneticiler ise 4 sekmeli merkezi yönetim paneline yönlendirilir.',
+                          style: TextStyle(fontSize: 12, color: Colors.black87, height: 1.35),
                         ),
-                      ]),
-                      if (!AppConfig.isConfigured) ...[
-                        const Divider(height: 16),
-                        const Text(
-                          'Demo kullanıcı adları (herhangi bir şifre):\n'
-                          '• Yönetici: yonetici\n'
-                          '• Yurt Memuru: memur.ilhanakinci veya memur.esrefbitlis',
-                          style: TextStyle(fontSize: 11.5, color: Color(0xFF1E3A5F), fontWeight: FontWeight.w600, height: 1.4),
-                        ),
-                      ],
+                      ),
                     ]),
                   ),
                 ),

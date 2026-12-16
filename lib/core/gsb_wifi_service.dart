@@ -21,14 +21,12 @@ class GsbWifiStatus {
     this.isWifi = false,
     this.permissionMissing = false,
     this.isSupportedPlatform = true,
-    this.isSimulated = false,
   });
 
   final bool connected;
   final bool isWifi;
   final bool permissionMissing;
   final bool isSupportedPlatform;
-  final bool isSimulated;
   final String? ssid;
   final String message;
 }
@@ -69,27 +67,7 @@ class GsbWifiService {
 
   static Future<GsbWifiStatus> check({
     List<String> patterns = defaultGsbSsidPatterns,
-    bool demoMode = false,
-    bool demoConnected = false,
   }) async {
-    if (demoMode) {
-      if (demoConnected) {
-        return const GsbWifiStatus(
-          connected: true,
-          isWifi: true,
-          isSimulated: true,
-          ssid: 'GSBWIFI',
-          message: 'Demo simülasyonu: GSBWIFI ağına bağlı görünüyorsunuz.',
-        );
-      }
-      return const GsbWifiStatus(
-        connected: false,
-        isWifi: false,
-        isSimulated: true,
-        message: 'Demo simülasyonu: GSB Wi-Fi ağına bağlı değilsiniz. İlk kayıt kapalıdır.',
-      );
-    }
-
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return const GsbWifiStatus(
         connected: false,

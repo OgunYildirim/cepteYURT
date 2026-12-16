@@ -12,12 +12,12 @@ docs/
 ├── 00-BASLA-BURADAN.md                         # Ana rehber, kriter tablosu ve izlenebilirlik matrisi
 ├── 01-analiz-ve-gereksinimler/                 # "Ne yapıyoruz, hangi yurtlar/ekranlar var?"
 │   ├── 01-project-overview.md                  # Problem, çözüm, 7 Malatya yurdu ve faz planı
-│   ├── 02-functional-requirements.md           # FR-001..FR-048 + NFR-001..NFR-008
+│   ├── 02-functional-requirements.md           # FR-001..FR-050 + NFR-001..NFR-008
 │   └── 07-screen-map-and-navigation.md         # 28+ ekran envanteri ve rol yönlendirme diyagramı
 ├── 02-mimari-ve-veritabani/                    # "Nasıl kurguladık, veriler ve güvenlik nerede?"
 │   ├── 03-technical-architecture.md            # Klasör mimarisi, Riverpod, çift modlu repo
-│   ├── 04-database-design.md                   # ER diyagramı, 33 tablo, 7 view, RPC, pg_cron
-│   └── 06-authentication-authorization.md      # .edu.tr OTP, staff_invites, RBAC ve RLS
+│   ├── 04-database-design.md                   # ER diyagramı, 34 tablo, 7 view, RPC, pg_cron
+│   └── 06-authentication-authorization.md      # GSB Wi-Fi + .edu.tr OTP, staff_invites, RBAC ve RLS
 ├── 03-tasarim-ve-arayuz/                       # "Nasıl görünüyor?"
 │   └── 05-ui-ux-guidelines.md                  # 3 rolün renk ayrımı, tema ve responsive kurallar
 ├── 04-moduller/                                # "Her modülün kendi iş kuralı şartnamesi"
@@ -34,6 +34,7 @@ docs/
 │       ├── staff-panel.md
 │       └── admin-panel.md
 └── 05-promptlar/                               # "Yapay zekâya hangi sırayla hangi prompt verildi?"
+    ├── 00-kullanici-prompt-gunlugu.md          # Geliştiricinin verdiği TÜM gerçek (ham) prompt’lar
     ├── 01-kurulum-ve-veritabani/
     │   ├── 00-master-context.md                # Ortak bağlam (her prompttan önce verilir)
     │   ├── 01-project-setup.md                 # İskelet, tema, modeller, DemoBackend
@@ -93,8 +94,9 @@ docs/
 | Aşama | Yapılan Değişiklik | İlgili Klasör |
 | --- | --- | --- |
 | **1 — Analiz** | İki bölgeli mimari, gereksinimler ve ekran haritası çıkarıldı. | `01-analiz-ve-gereksinimler/` |
-| **2 — Mimari & DB** | 33 tablolu PostgreSQL şeması, tetikleyiciler, RPC’ler ve RLS oluşturuldu. | `02-mimari-ve-veritabani/` |
+| **2 — Mimari & DB** | 34 tablolu PostgreSQL şeması (`gsb_network_rules` dahil), tetikleyiciler, RPC’ler ve RLS oluşturuldu. | `02-mimari-ve-veritabani/` |
 | **3 — Tasarım & UI** | 3 rolün görsel ayrımı, açık/koyu tema ve ortak bileşenler tanımlandı. | `03-tasarim-ve-arayuz/` |
 | **4 — Modüller & Kodlama** | Öğrenci, Memur ve Yönetici panelleri modül şartnamelerine göre geliştirildi. | `04-moduller/`, `05-promptlar/01..04` |
 | **5 — Yurt Adları & Ayrım** | 7 Malatya yurdu (`Battalgazi Erkek Öğrenci Yurdu` dahil) ve `cepteYURT` markası eklendi; 3 panel ve 2 giriş ekranı kesin olarak ayrıldı. | `05-promptlar/05-iyilestirme-ve-test/` |
-| **6 — Canlıya Geçiş (Sıradaki)** | Canlı Supabase kurulumu, `.edu.tr` OTP, RLS negatif testleri ve APK yayını. | `05-promptlar/05-iyilestirme-ve-test/13-testing-and-verification.md` |
+| **6 — GSB Wi-Fi & Temiz Arayüz** | İlk kayıtta GSB Wi-Fi + `.edu.tr` + şifre + OTP, sonraki girişlerde ağ bağımsızlığı, personel kullanıcı adı girişi eklendi; ekrandaki tüm `Demo` yazı/bant/anahtarları kaldırıldı ve tüm gerçek prompt’lar günlüğe kaydedildi. | `05-promptlar/00-kullanici-prompt-gunlugu.md`, `02-kimlik-ve-roller/` |
+| **7 — Canlıya Geçiş (Sıradaki)** | Canlı Supabase kurulumu, Edge Function CIDR doğrulaması, RLS negatif testleri ve APK yayını. | `05-promptlar/05-iyilestirme-ve-test/13-testing-and-verification.md` |

@@ -53,7 +53,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
   }
 
-  void _enterDemo(UserRole role) {
+  void _enterLocalSession(UserRole role) {
     ref.read(demoModeProvider.notifier).enable(role);
     ref.read(demoRoleProvider.notifier).setRole(role);
     ref.invalidate(profileProvider);
@@ -88,7 +88,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (!_useLoginOtp) {
         if (!AppConfig.isConfigured) {
           DemoBackend.instance.signInStudentDemo(email: e, password: pwd);
-          if (mounted) _enterDemo(UserRole.student);
+          if (mounted) _enterLocalSession(UserRole.student);
         } else {
           await ref.read(coreRepoProvider).studentSignIn(e, pwd);
         }
@@ -98,17 +98,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         }
         if (mounted) {
           setState(() => _otpSent = true);
-          toast(
-            context,
-            AppConfig.isConfigured
-                ? '6 haneli giriş kodu e-posta adresinize gönderildi.'
-                : 'Demo modu: Herhangi bir 6 haneli kod (örn. 123456) ile giriş yapabilirsiniz.',
-          );
+          toast(context, '6 haneli giriş kodu e-posta adresinize gönderildi.');
         }
       } else {
         if (!AppConfig.isConfigured) {
           DemoBackend.instance.signInStudentDemo(email: e, password: 'otp');
-          if (mounted) _enterDemo(UserRole.student);
+          if (mounted) _enterLocalSession(UserRole.student);
         } else {
           await ref.read(coreRepoProvider).verifyOtp(e, _code.text);
         }
@@ -149,12 +144,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         }
         if (mounted) {
           setState(() => _otpSent = true);
-          toast(
-            context,
-            AppConfig.isConfigured
-                ? '6 haneli doğrulama kodu .edu.tr e-postanıza gönderildi.'
-                : 'Demo modu: E-posta gönderimi simüle edildi. 6 haneli kod (örn. 123456) girin.',
-          );
+          toast(context, '6 haneli doğrulama kodu .edu.tr e-postanıza gönderildi.');
         }
       } catch (err) {
         if (mounted) toast(context, errorMessage(err), error: true);
@@ -175,7 +165,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         DemoBackend.instance.verifySignupOtpDemo(email: e, code: _code.text);
         if (mounted) {
           toast(context, 'GSB Wi-Fi ilk kaydınız ve e-posta doğrulamanız tamamlandı.');
-          _enterDemo(UserRole.student);
+          _enterLocalSession(UserRole.student);
         }
       } else {
         await ref.read(coreRepoProvider).verifySignupOtp(e, _code.text);
@@ -197,7 +187,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           connected: false,
           message: 'GSB Wi-Fi bağlantısı kontrol ediliyor...',
         );
-    final demoConnected = ref.watch(gsbDemoConnectedProvider);
 
     final registerBlocked = isRegister && !_otpSent && !wifi.connected;
     final buttonLabel = isRegister
@@ -263,9 +252,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   _GsbWifiCard(
                     status: wifi,
                     loading: wifiAsync.isLoading,
-                    showDemoToggle: !AppConfig.isConfigured,
-                    demoConnected: demoConnected,
-                    onToggleDemo: (v) => ref.read(gsbDemoConnectedProvider.notifier).setConnected(v),
                     onRetry: () => ref.invalidate(gsbWifiStatusProvider),
                     onRequestPermission: () async {
                       await GsbWifiService.requestLocationPermission();
@@ -351,11 +337,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     maxLength: 6,
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 24, letterSpacing: 8, fontWeight: FontWeight.w700),
-                    decoration: InputDecoration(
+                    decoration: const InputDecoration(
                       labelText: '6 haneli doğrulama kodu',
-                      helperText: AppConfig.isConfigured
-                          ? 'E-posta gelen kutunuzu (ve spam klasörünü) kontrol edin.'
-                          : 'Demo doğrulama kodu: herhangi 6 hane (örn. 123456)',
+                      helperText: 'E-posta gelen kutunuzu (ve spam klasörünü) kontrol edin.',
                       counterText: '',
                     ),
                     onSubmitted: (_) => isRegister ? _submitRegister(wifi) : _submitLogin(),
@@ -402,15 +386,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     }),
                     child: Text(_useLoginOtp ? 'Şifre ile giriş yap' : 'Şifremi unuttum / E-posta koduyla giriş'),
                   ),
-                if (!AppConfig.isConfigured && !isRegister)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      'Demo öğrenci hesabı: ogun.yildirim@inonu.edu.tr (herhangi bir şifre)',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(color: Colors.black54),
-                    ),
-                  ),
                 const SizedBox(height: 18),
                 const Divider(),
                 OutlinedButton.icon(
@@ -419,45 +394,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   label: const Text('Personel / Yönetici Girişi'),
                   style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
                 ),
-                if (!AppConfig.isConfigured) ...[
-                  const SizedBox(height: 16),
-                  Card(
-                    color: AppColors.primary.withValues(alpha: 0.06),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        const Row(children: [
-                          Icon(Icons.science_outlined, size: 18, color: AppColors.primary),
-                          SizedBox(width: 6),
-                          Expanded(child: Text('Canlı Önizleme / Demo Modu', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
-                        ]),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Supabase bağlantısı henüz aktif değil. Üç ayrı rol arayüzünü tek tıkla inceleyin:',
-                          style: TextStyle(fontSize: 11.5, color: Colors.black54),
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(spacing: 8, runSpacing: 8, children: [
-                          ActionChip(
-                            avatar: const Icon(Icons.school_outlined, size: 16),
-                            label: const Text('Öğrenci Paneli'),
-                            onPressed: () => _enterDemo(UserRole.student),
-                          ),
-                          ActionChip(
-                            avatar: const Icon(Icons.support_agent, size: 16),
-                            label: const Text('Yurt Memuru'),
-                            onPressed: () => _enterDemo(UserRole.staff),
-                          ),
-                          ActionChip(
-                            avatar: const Icon(Icons.admin_panel_settings_outlined, size: 16),
-                            label: const Text('Sistem Yöneticisi'),
-                            onPressed: () => _enterDemo(UserRole.admin),
-                          ),
-                        ]),
-                      ]),
-                    ),
-                  ),
-                ],
               ]),
             ),
           ),
@@ -471,18 +407,12 @@ class _GsbWifiCard extends StatelessWidget {
   const _GsbWifiCard({
     required this.status,
     required this.loading,
-    required this.showDemoToggle,
-    required this.demoConnected,
-    required this.onToggleDemo,
     required this.onRetry,
     required this.onRequestPermission,
   });
 
   final GsbWifiStatus status;
   final bool loading;
-  final bool showDemoToggle;
-  final bool demoConnected;
-  final ValueChanged<bool> onToggleDemo;
   final VoidCallback onRetry;
   final VoidCallback onRequestPermission;
 
@@ -545,23 +475,6 @@ class _GsbWifiCard extends StatelessWidget {
                 ),
               ),
           ]),
-          if (showDemoToggle) ...[
-            const Divider(height: 16),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: const Text(
-                'GSB Wi-Fi Bağlantı Simülasyonu (Demo)',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-              ),
-              subtitle: const Text(
-                'Kayıt engelini ve doğrulama akışını canlı sunucusuz test edin.',
-                style: TextStyle(fontSize: 11),
-              ),
-              value: demoConnected,
-              onChanged: onToggleDemo,
-            ),
-          ],
         ]),
       ),
     );

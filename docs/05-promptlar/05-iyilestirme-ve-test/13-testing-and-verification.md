@@ -14,12 +14,13 @@
 ### 1. Widget ve Navigasyon Testi (`test/widget_test.dart`)
 `ProviderScope(retry: (_, _) => null, child: CepteYurtApp())` üzerinde:
 1. Başlangıç ekranında `cepteYURT`, `Giriş Yap`, `İlk Kayıt` ve `Personel / Yönetici Girişi` görünmeli.
-2. `İlk Kayıt` sekmesinde GSB Wi-Fi bağlı değilken kayıt **engellenmeli** ve uyarı gösterilmeli; Demo’da *"GSB Wi-Fi bağlı"* açıldığında `.edu.tr` + şifre + şifre tekrar ile **6 haneli tek kullanımlık kod (OTP)** adımı açılmalı.
+2. `İlk Kayıt` sekmesinde GSB Wi-Fi bağlı değilken kayıt **engellenmeli** ve uyarı gösterilmeli; `gsbWifiStatusProvider` bağlı olarak override edildiğinde `.edu.tr` + şifre + şifre tekrar ile **6 haneli tek kullanımlık kod (OTP)** adımı açılmalı.
 3. `Giriş Yap` sekmesinde GSB Wi-Fi kapalı olsa dahi e-posta + şifre ile giriş yapılabilmeli.
 4. `Personel / Yönetici Girişi` tıklandığında `cepteYURT Yönetim` (`StaffLoginScreen`) açılmalı; GSB Wi-Fi kontrolü **olmadan** kullanıcı adı (örn. `yonetici`, `memur.ilhanakinci`) + şifre ile giriş yapılabilmeli.
-5. Demo `Öğrenci Paneli` açıldığında `Hoş geldin` ve 4 sekme (`Ana Sayfa`, `Hizmetler`, `Meydan`, `Profil`) görünmeli.
-6. Demo `Yurt Memuru` açıldığında `Gelen Talepler` ve 3 sekme (`Talepler`, `Duyuru & Tesis`, `Yemek & Kantin`) görünmeli; `Yetki & Rol` **görünmemeli**.
-7. Demo `Yönetici` açıldığında `Genel Bakış & İstatistik` ve 4 sekme görünmeli; `Yurtlar` sekmesinde 7 güncel Malatya yurdu (`Eşref Bitlis Kız Öğrenci Yurdu`, `Malatya Kız Öğrenci Yurdu`, `Gözde Kız Öğrenci Yurdu`, `İlhan Akıncı Erkek Öğrenci Yurdu`, `Beydağı A Blok Erkek Öğrenci Yurdu`, `Beydağı B Blok Erkek Öğrenci Yurdu`, `Battalgazi Erkek Öğrenci Yurdu`) eksiksiz görünmeli.
+5. Hiçbir ekranda `DEMO:`, `Demo`, `Önizleme` veya `Simülasyon` etiketi görünmemeli.
+6. `StudentShell` açıldığında `Hoş geldin` ve 4 sekme (`Ana Sayfa`, `Hizmetler`, `Meydan`, `Profil`) görünmeli.
+7. `StaffShell` açıldığında `Gelen Talepler` ve 3 sekme (`Talepler`, `Duyuru & Tesis`, `Yemek & Kantin`) görünmeli; `Yetki & Rol` **görünmemeli**.
+8. `AdminShell` açıldığında `Genel Bakış & İstatistik` ve 4 sekme görünmeli; `Yurtlar` sekmesinde 7 güncel Malatya yurdu (`Eşref Bitlis Kız Öğrenci Yurdu`, `Malatya Kız Öğrenci Yurdu`, `Gözde Kız Öğrenci Yurdu`, `İlhan Akıncı Erkek Öğrenci Yurdu`, `Beydağı A Blok Erkek Öğrenci Yurdu`, `Beydağı B Blok Erkek Öğrenci Yurdu`, `Battalgazi Erkek Öğrenci Yurdu`) eksiksiz görünmeli.
 
 ### 2. Çalıştırılacak Komutlar
 - `dart analyze` → `No issues found!`
@@ -27,7 +28,7 @@
 
 ### 3. Canlı Supabase Geçiş & Güvenlik Kontrol Listesi
 Canlıya geçişte sırayla doğrulanacak maddeler:
-1. **Proje & Şema:** Yeni Supabase projesinde `0001_schema.sql` → `0002_logic.sql` → `0003_rls_storage.sql` → `seed.sql` hatasız çalışmalı (33 tablo oluşmalı).
+1. **Proje & Şema:** Yeni Supabase projesinde `0001_schema.sql` → `0002_logic.sql` → `0003_rls_storage.sql` → `seed.sql` hatasız çalışmalı (34 tablo, 13 ENUM oluşmalı).
 2. **SMTP & OTP:** Supabase Auth → Email Templates 6 haneli `{{ .Token }}` OTP kodunu göndermeli; `.edu.tr` dışı e-posta ile kayıt denemesi `enforce_signup_domain` tarafından reddedilmeli.
 3. **Personel Daveti:** `staff_invites` tablosuna ilk `admin` ve `staff` e-postaları eklenmeli; girişte doğru panel (`AdminShell` / `StaffShell`) açılmalı.
 4. **RLS Negatif Testleri (Zorunlu):**

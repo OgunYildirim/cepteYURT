@@ -80,13 +80,9 @@ class AuthGate extends ConsumerWidget {
         'admin' => const AdminShell(initialIndex: 0),
         _ => const StudentShell(initialIndex: 0),
       };
-      return Column(children: [
-        const _DemoRoleBanner(),
-        Expanded(child: preview),
-      ]);
+      return preview;
     }
 
-    final isDemo = ref.watch(demoModeProvider);
     final uid = ref.watch(userIdProvider);
     if (uid.isLoading) return const _Splash();
     if (uid.value == null) return const LoginScreen();
@@ -103,99 +99,14 @@ class AuthGate extends ConsumerWidget {
       ),
       data: (p) {
         if (p == null) return const LoginScreen();
-        final child = switch (p.role) {
+        return switch (p.role) {
           UserRole.admin => const AdminShell(),
           UserRole.staff => const StaffShell(),
           UserRole.student => p.needsSetup ? const ProfileSetupScreen() : const StudentShell(),
         };
-        if (!isDemo) return child;
-        return Column(children: [
-          const _DemoRoleBanner(),
-          Expanded(child: child),
-        ]);
       },
     );
   }
-}
-
-/// Yalnızca Demo / Önizleme modundayken Öğrenci / Yurt Memuru / Sistem Yöneticisi
-/// panelleri arasında geçiş yapılmasını sağlayan üst şerit.
-class _DemoRoleBanner extends ConsumerWidget {
-  const _DemoRoleBanner();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final role = ref.watch(demoRoleProvider);
-    void switchRole(UserRole r) {
-      ref.read(demoRoleProvider.notifier).setRole(r);
-      ref.invalidate(profileProvider);
-      ref.invalidate(staffTicketsProvider);
-      ref.invalidate(myTicketsProvider);
-      ref.invalidate(swapListingsProvider);
-    }
-
-    return Material(
-      color: const Color(0xFF134E4A),
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Row(children: [
-            const Icon(Icons.visibility_outlined, color: Colors.white70, size: 16),
-            const SizedBox(width: 6),
-            const Text('DEMO:', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(children: [
-                  _RolePill(label: 'Öğrenci', selected: role == UserRole.student, onTap: () => switchRole(UserRole.student)),
-                  const SizedBox(width: 6),
-                  _RolePill(label: 'Yurt Memuru', selected: role == UserRole.staff, onTap: () => switchRole(UserRole.staff)),
-                  const SizedBox(width: 6),
-                  _RolePill(label: 'Yönetici', selected: role == UserRole.admin, onTap: () => switchRole(UserRole.admin)),
-                ]),
-              ),
-            ),
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              tooltip: 'Demo modundan çık',
-              onPressed: () => ref.read(demoModeProvider.notifier).disable(),
-              icon: const Icon(Icons.close, color: Colors.white70, size: 18),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-class _RolePill extends StatelessWidget {
-  const _RolePill({required this.label, required this.selected, required this.onTap});
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.apricot : Colors.white.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: selected ? Colors.black : Colors.white,
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-      );
 }
 
 class _Splash extends StatelessWidget {

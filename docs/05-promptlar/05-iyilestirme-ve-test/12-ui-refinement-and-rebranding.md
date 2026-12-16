@@ -6,6 +6,14 @@
 
 ---
 
+## Geliştiricinin Verdiği Gerçek Prompt’lar (Ham)
+
+- **Prompt 18 (`2026-12-16`):** Yurt adlarının gerçek Malatya yurtlarıyla güncellenmesi, öğrenci/memur/yönetici panellerinin ayrılması ve profesyonel PDD dokümantasyonu (`docs/05-promptlar/00-kullanici-prompt-gunlugu.md`).
+- **Prompt 20 (`2026-12-16`):** PDD klasörlerinin anlamına göre bölünmesi ve `Battalgazi Erkek Öğrenci Yurdu` eklenmesi.
+- **Prompt 23 (`2026-12-16`):** *"ekranda demo yazılı hiçbir şey kalmasın bak bu yazdığım her şeyi pdd ye ekle yani ben bu projeyi yaparken buralara hangi promtları yazdım bunlar bilinmeli anladın mı ."*
+
+---
+
 ## Kopyala-Yapıştır AI Prompt’u
 
 ````markdown
@@ -32,7 +40,8 @@ Eski 4 yurdu kaldırıp hem `supabase/seed.sql` hem `lib/data/demo_backend.dart`
 - `StaffTicketsTab` içine `dormId` parametresi ekle ve biletleri `t.dormitoryId == widget.dormId` ile sıkı filtrele.
 - `UserRole.admin` için tamamen ayrı `lib/features/admin/admin_shell.dart` (`AdminShell`) oluştur: 4 sekme (`Genel Bakış`, `Yurtlar`, `Yetki & Rol`, `Moderasyon`), `#1C1917` antrasit kimlik, yeni yurt ekleme ve kullanıcı rol/engel/davet yönetimi ekle.
 - Artık kullanılmayan `lib/features/staff/staff_admin.dart` dosyasını sil.
-- Uygulama Supabase yapılandırılmamış olsa da doğrudan gerçek `LoginScreen` ile açılsın; Demo/Önizleme geçişi ekranın altındaki kompakt kartta yer alsın.
+- Uygulama doğrudan gerçek `LoginScreen` ile açılır; ekranların hiçbirinde `DEMO:`, `Demo Modu`, `Canlı Önizleme`, `Demo doğrulama kodu`, `Demo öğrenci/personel hesabı` veya `Simülasyon` yazısı/şeridi yer almaz.
+- Üstte rol değiştirme bandı (`_DemoRoleBanner`) gösterilmez; her rol paneli (`StudentShell`, `StaffShell`, `AdminShell`) kendi `Çıkış Yap` düğmesiyle kapanır.
 
 ### 4. Doğrulama
 - Tüm kaynak kodlarda eski marka/yurt adı veya ölü import kalmadığını grep ile doğrula.
