@@ -80,6 +80,9 @@
 ### L. Canlı Malatya Nöbetçi Eczane
 - **FR-054:** Ana sayfada ve Hizmetler kataloğunda yer alan **`Malatya Nöbetçi Eczane`** kart widget’ı ve detay ekranı, internetten **canlı** olarak (`malatyaeczaciodasi.org.tr/nobetci-eczaneler` birincil, `malatya.eczaneleri.org` yedek; sahte/statik veri olmadan) güncel nöbetçi eczaneleri çekip ad, ilçe, adres, telefon ve saat bilgisiyle listelemeli; tek tıkla arama, Google Maps konum/yol tarifi, kopyalama ve paylaşma aksiyonları sunmalıdır.
 
+### M. Otomatik GSB Wi-Fi Bağlantı Widget’ı
+- **FR-055:** Ana sayfada ve Hizmetler kataloğunda yer alan **`Otomatik GSB Wi-Fi`** widget’ı, kullanıcıyı gecikmeden resmi `https://wifi.gsb.gov.tr/` giriş sayfasına yönlendirmeli; ilk girişte alınan T.C. Kimlik No ve şifre yalnızca cihaz içinde **Android KeyStore (`AES/GCM`)** ile şifrelenerek saklanmalı (sunucuya asla gönderilmemeli), bekleme aşamasında akan bilgilendirici mesajlar gösterilmeli ve kullanıcı dilediğinde kayıtlı bilgileri silebilmelidir.
+
 ---
 
 ## 2. Fonksiyonel Olmayan Gereksinimler (NFR)

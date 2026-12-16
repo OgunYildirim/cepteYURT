@@ -47,6 +47,32 @@ class MainActivity : FlutterActivity() {
                         startActivity(intent)
                         result.success(true)
                     }
+                    "openWifiSettings" -> {
+                        startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        result.success(true)
+                    }
+                    "hasGsbPortalCreds" -> result.success(GsbCredentialVault.hasCreds(this))
+                    "saveGsbPortalCreds" -> {
+                        val tc = call.argument<String>("tc")?.trim().orEmpty()
+                        val pwd = call.argument<String>("password").orEmpty()
+                        if (tc.length != 11 || pwd.isEmpty()) {
+                            result.success(false)
+                        } else {
+                            result.success(GsbCredentialVault.save(this, tc, pwd))
+                        }
+                    }
+                    "clearGsbPortalCreds" -> {
+                        GsbCredentialVault.clear(this)
+                        result.success(true)
+                    }
+                    "openGsbPortal" -> {
+                        val autoFill = call.argument<Boolean>("autoFill") ?: false
+                        val intent = Intent(this, GsbPortalActivity::class.java).apply {
+                            putExtra(GsbPortalActivity.EXTRA_AUTO_FILL, autoFill)
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }

@@ -12,7 +12,7 @@ docs/
 ├── 00-BASLA-BURADAN.md                         # Ana rehber, kriter tablosu ve izlenebilirlik matrisi
 ├── 01-analiz-ve-gereksinimler/                 # "Ne yapıyoruz, hangi yurtlar/ekranlar var?"
 │   ├── 01-project-overview.md                  # Problem, çözüm, 7 Malatya yurdu ve faz planı
-│   ├── 02-functional-requirements.md           # FR-001..FR-054 + NFR-001..NFR-008
+│   ├── 02-functional-requirements.md           # FR-001..FR-055 + NFR-001..NFR-008
 │   └── 07-screen-map-and-navigation.md         # 28+ ekran envanteri ve rol yönlendirme diyagramı
 ├── 02-mimari-ve-veritabani/                    # "Nasıl kurguladık, veriler ve güvenlik nerede?"
 │   ├── 03-technical-architecture.md            # Klasör mimarisi, Riverpod, çift modlu repo

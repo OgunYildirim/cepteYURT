@@ -8,6 +8,7 @@ import '../modules.dart';
 import '../modules/announcements_screen.dart';
 import '../modules/duty_pharmacies_screen.dart';
 import '../modules/forum_screens.dart';
+import '../modules/gsb_wifi_connect_screen.dart';
 import '../modules/laundry_screen.dart';
 import '../modules/mezat_screens.dart';
 import '../modules/meals_screen.dart';
@@ -117,6 +118,10 @@ class HomeScreen extends ConsumerWidget {
                   // 3d. Canlı Malatya Nöbetçi Eczane Kart Widget'ı
                   const SizedBox(height: 10),
                   const DutyPharmacyCardWidget(),
+
+                  // 3e. Otomatik GSB Wi-Fi Bağlantı Kart Widget'ı
+                  const SizedBox(height: 10),
+                  const GsbWifiConnectCard(),
 
                   // 4. Sabitlenen Kısayollar (Doküman 2.2.4 — en fazla 4 modül)
                   SectionTitle(

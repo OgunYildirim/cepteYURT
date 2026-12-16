@@ -13,6 +13,9 @@ const List<String> defaultGsbSsidPatterns = [
   'KYK_WIFI',
 ];
 
+/// Resmi GSB Wi-Fi yetkilendirme sayfası.
+const String gsbPortalUrl = 'https://wifi.gsb.gov.tr/';
+
 /// Malatya ili coğrafi sınır kutusu (Battalgazi, Yeşilyurt, kampüs yurtları ve çevre ilçeler dahil).
 const double malatyaMinLat = 37.80;
 const double malatyaMaxLat = 39.20;
@@ -103,6 +106,59 @@ class GsbWifiService {
     try {
       await _channel.invokeMethod<void>('openAppSettings');
     } catch (_) {}
+  }
+
+  static Future<void> openWifiSettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<void>('openWifiSettings');
+    } catch (_) {}
+  }
+
+  /// T.C. Kimlik Numarası biçim doğrulaması (11 hane, 0 ile başlayamaz).
+  static bool isValidTcKimlikNo(String raw) {
+    final clean = raw.replaceAll(RegExp(r'[^0-9]'), '');
+    return RegExp(r'^[1-9]\d{10}$').hasMatch(clean);
+  }
+
+  static Future<bool> hasPortalCreds() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      final res = await _channel.invokeMethod<bool>('hasGsbPortalCreds');
+      return res == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> savePortalCreds({required String tc, required String password}) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      final res = await _channel.invokeMethod<bool>('saveGsbPortalCreds', {
+        'tc': tc.replaceAll(RegExp(r'[^0-9]'), ''),
+        'password': password,
+      });
+      return res == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> clearPortalCreds() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<void>('clearGsbPortalCreds');
+    } catch (_) {}
+  }
+
+  static Future<bool> openGsbPortal({required bool autoFill}) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      final res = await _channel.invokeMethod<bool>('openGsbPortal', {'autoFill': autoFill});
+      return res == true;
+    } catch (_) {
+      return false;
+    }
   }
 
   static Future<GsbWifiStatus> check({
