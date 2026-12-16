@@ -57,4 +57,11 @@
 ### 6. Kantin Fiyat Listesi (`canteen_screen.dart`)
 - Salt-okunur `CanteenList(items, itemTrailing)` (memur paneli `itemTrailing` ile düzenle/sil menüsü ekler).
 - Üstte `"Son güncelleme: [Tarih]"`; kategori başlıkları altında ürün ve `₺` fiyatı.
+
+### 7. Malatya Nöbetçi Eczane — Canlı (`duty_pharmacies_screen.dart`, `duty_pharmacy_service.dart`)
+- **Canlı Kaynak:** API anahtarı gerektirmeyen resmi `https://www.malatyaeczaciodasi.org.tr/nobetci-eczaneler` (birincil) ve `https://malatya.eczaneleri.org/` (canlı yedek) HTML ayrıştırıcılarını kullanır. **Sahte/statik eczane listesi içermez.**
+- **Ana Sayfa Widget’ı:** `DutyPharmacyCardWidget` (`CANLI` rozeti + günün ilk eczanesi + toplam sayı).
+- **Ekran Aksiyonları:** İlçe filtresi, metin araması, yenileme, tek tıkla `Ara` (`tel:`), `Konum / Yol Tarifi` (Google Maps), `Kopyala`, `Paylaş`, `Resmi Sayfayı Aç`.
+- **Web Notu:** Tarayıcı CORS kısıtı nedeniyle doğrudan Web’de çekim yapılamadığında sahte veri gösterilmez; kullanıcıya açıklayıcı hata + `Resmi Sayfayı Aç` butonu sunulur (canlı Supabase geçişinde Edge Function proxy ile Web’de de çekilebilir).
+- *Geliştiricinin Verdiği Ham Prompt (Prompt 26):* `"malatya nöbetçi eczane diye de bir cardwidgett yapıp intrenetten bu bilgileri çekip kullanıcıya vereblmemi zlazım kulllanıcı ordan rahatlıkla iletişime geçip konumunu görebilmeli adını vs vs listelenmeli güzelce nöbetçi eczaneler bunu da yap ama CANLI demo değil  ve bunu da nöbetçieczane widgetı eklendi diye belli et."`
 ````

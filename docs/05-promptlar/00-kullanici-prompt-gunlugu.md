@@ -30,6 +30,7 @@
 | 23 | 2026-12-16 | Ekranda `Demo` yazılı hiçbir şeyin kalmaması + tüm ham prompt’ların PDD’ye işlenmesi | Bu dosya + `12-ui-refinement-and-rebranding.md` + `lib/` UI temizliği |
 | 24 | 2026-12-16 | Öğrenciler arası 3 günlük toplu forum + saat pencereli günlük yemekhane yorumları (06–16 / 16–23) + iki ayrı commit | `05-official-modules.md`, `07-swap-and-community-modules.md`, `meals_screen.dart`, `forum_screens.dart` |
 | 25 | 2026-12-16 | Native GSB Wi-Fi + Malatya konum servisi denetimi, `.edu.tr` isteğe bağlı doğrulama (v2), zorunlu tel no’lu & mesajlaşmalı **Mezat** modülü (3 ayrı commit) | `MainActivity.kt`, `gsb_wifi_service.dart`, `03-authentication-and-roles.md`, `07-swap-and-community-modules.md`, `mezat_screens.dart` |
+| 26 | 2026-12-16 | İnternetten canlı çalışan **Malatya Nöbetçi Eczane** kart widget’ı ve ekranı (`nöbetçieczane widgetı eklendi`) | `duty_pharmacy_service.dart`, `http_text_fetcher*.dart`, `duty_pharmacies_screen.dart` |
 
 ---
 
@@ -171,3 +172,9 @@
   - Commit `gsb wifi native servis eklendi`: `MainActivity.kt` (sistem konum servisi kontrolü, `getCurrentLocation` + `lastKnownLocation` koordinat okuma, `openLocationSettings` / `openAppSettings`) ve `GsbWifiService.isInMalatya(...)` Malatya sınır kutusu kontrolü.
   - Commit `gsb wifi kontrolü v2`: Öğrenci ilk kaydında `.edu.tr` zorunluluğunun kaldırılması (GSB Wi-Fi + Malatya konumu yeterli), profilde isteğe bağlı `.edu.tr` doğrulama rozeti (`edu_email`, `is_edu_verified`).
   - Commit `Öğrenciler için mezat widget eklendi`: `mezat_items` & `mezat_contacts` (telefon gizli, RLS korumalı) tabloları, Ana Sayfa `Mezat` kart widget’ı, satılık/kiralık ilan açma (zorunlu telefon no) ve mesajlaşma ile iletişim.
+
+### Prompt 26 — `2026-12-16T12:09:10Z`
+> şimdi ek oolarak yani canlı çalışacak bir şeye ihtiyacımız var malatya da ki öğrenciler için olduğu için malatya nöbetçi eczane diye de bir cardwidgett yapıp intrenetten bu bilgileri çekip kullanıcıya vereblmemi zlazım kulllanıcı ordan rahatlıkla iletişime geçip konumunu görebilmeli adını vs vs listelenmeli güzelce nöbetçi eczaneler bunu da yap ama CANLI demo değil  ve bunu da nöbetçieczane widgetı eklendi diye belli et.
+
+- **Etkisi:**
+  - Commit `nöbetçieczane widgetı eklendi`: Resmi `malatyaeczaciodasi.org.tr/nobetci-eczaneler` (ve canlı yedek `malatya.eczaneleri.org`) üzerinden sahte veri olmadan canlı çekim (`DutyPharmacyService`, `dart:io` `HttpClient`), Ana Sayfa `DutyPharmacyCardWidget`, arama/ilçe filtresi/ara/konum/kopyala/paylaş aksiyonlu `DutyPharmaciesScreen` ve HTML ayrıştırıcı testleri.

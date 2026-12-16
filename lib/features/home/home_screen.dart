@@ -6,6 +6,7 @@ import '../../data/providers.dart';
 import '../../models/models.dart';
 import '../modules.dart';
 import '../modules/announcements_screen.dart';
+import '../modules/duty_pharmacies_screen.dart';
 import '../modules/forum_screens.dart';
 import '../modules/laundry_screen.dart';
 import '../modules/mezat_screens.dart';
@@ -112,6 +113,10 @@ class HomeScreen extends ConsumerWidget {
                   // 3c. Öğrenciler Arası Mezat Kart Widget'ı (Satılık & Kiralık)
                   const SizedBox(height: 10),
                   const MezatCardWidget(),
+
+                  // 3d. Canlı Malatya Nöbetçi Eczane Kart Widget'ı
+                  const SizedBox(height: 10),
+                  const DutyPharmacyCardWidget(),
 
                   // 4. Sabitlenen Kısayollar (Doküman 2.2.4 — en fazla 4 modül)
                   SectionTitle(

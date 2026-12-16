@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:malatya_yurt/core/duty_pharmacy_service.dart';
 import 'package:malatya_yurt/core/gsb_wifi_service.dart';
 import 'package:malatya_yurt/data/demo_backend.dart';
 import 'package:malatya_yurt/data/providers.dart';
+import 'package:malatya_yurt/features/modules/duty_pharmacies_screen.dart';
 import 'package:malatya_yurt/features/modules/forum_screens.dart';
 import 'package:malatya_yurt/features/modules/meals_screen.dart';
 import 'package:malatya_yurt/features/modules/mezat_screens.dart';
@@ -469,6 +471,91 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Sil'));
     await tester.pumpAndSettle();
     expect(find.text('Kiralık Ütü'), findsNothing);
+  });
+
+  test('Malatya Eczacı Odası ve yedek kaynak HTML ayrıştırıcıları canlı şemayı doğru okur', () {
+    const chamberSample = '''
+      <h1 id="title" class="pagetitle main-color">MERKEZ NÖBETÇİ ECZANELER</h1>
+      <div class="row nobetciecz "><div class="col-md-10">
+      <h4 class="red border"><strong>ÖRNEK ECZANESİ</strong></h4>
+      <p><i class="fa fa-home main-color"></i> Kışla Cad. No: 12 Battalgazi Malatya<br>
+      <a href="tel:04223210000">04223210000</a><br>
+      <span class="red"><strong><i class="fa fa-clock-o"></i> 24 SAAT AÇIK!</strong></span></p>
+      </div></div>
+      <h1 class="pagetitle main-color">ESKİ MALATYA NÖBETÇİ ECZANELER</h1>
+      <div class="row nobetciecz "><div class="col-md-10">
+      <h4><strong>KALE ECZANESİ</strong></h4>
+      <p><i class="fa fa-home main-color"></i> Alacakapı Mah. Battalgazi<br>
+      <a href="tel:05060000000">05060000000</a><br>
+      <i class="fa fa-clock-o"></i> 24 SAAT AÇIK!</p>
+      </div></div>
+    ''';
+    final parsed = parseMalatyaChamberHtml(chamberSample);
+    expect(parsed.length, 2);
+    expect(parsed[0].name, 'ÖRNEK ECZANESİ');
+    expect(parsed[0].district, 'Battalgazi');
+    expect(parsed[0].displayPhone, '0422 321 00 00');
+    expect(parsed[0].mapsUri.toString(), contains('google.com/maps/search'));
+    expect(parsed[1].name, 'KALE ECZANESİ');
+    expect(parsed[1].hoursNote, '24 SAAT AÇIK!');
+
+    const fallbackSample = '''
+      <li class="media"><div class="media-body">
+        <h3><a href="yesilyurt-test.html">Test Eczanesi <span class="label label-info">Yeşilyurt</span></a></h3>
+        <span class="list-pharmacy-address">Fahri Kayahan Blv.</span>
+        <a href="tel:+904225550000">0422 555 00 00</a>
+        <span class="date">24 SAAT AÇIK!</span>
+      </div></li>
+    ''';
+    final fb = parseEczaneleriOrgHtml(fallbackSample);
+    expect(fb.length, 1);
+    expect(fb.first.name, 'Test Eczanesi');
+    expect(fb.first.district, 'Yeşilyurt');
+  });
+
+  testWidgets('DutyPharmaciesScreen canlı sonuçları, arama/filtreyi ve aksiyonları gösterir', (WidgetTester tester) async {
+    final mockResult = DutyPharmacyResult(
+      items: const [
+        DutyPharmacy(
+          name: 'MERKEZ ECZANESİ',
+          district: 'Battalgazi',
+          address: 'Kışla Cad. No: 10 Battalgazi',
+          phone: '04223211360',
+          hoursNote: '24 SAAT AÇIK!',
+        ),
+        DutyPharmacy(
+          name: 'KAYAHAN ECZANESİ',
+          district: 'Yeşilyurt',
+          address: 'Fahri Kayahan Blv. Yeşilyurt',
+          phone: '04223256282',
+          hoursNote: '24 SAAT AÇIK!',
+        ),
+      ],
+      sourceName: 'Malatya Eczacı Odası (Resmi)',
+      sourceUrl: officialMalatyaPharmacyUrl,
+      fetchedAt: DateTime(2026, 12, 16, 15, 10),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: [dutyPharmaciesProvider.overrideWith((ref) async => mockResult)],
+        child: const MaterialApp(home: DutyPharmaciesScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Malatya Nöbetçi Eczane'), findsOneWidget);
+    expect(find.text('MERKEZ ECZANESİ'), findsOneWidget);
+    expect(find.text('KAYAHAN ECZANESİ'), findsOneWidget);
+    expect(find.text('Ara'), findsWidgets);
+    expect(find.text('Konum / Yol Tarifi'), findsWidgets);
+
+    await tester.tap(find.text('Yeşilyurt').first);
+    await tester.pumpAndSettle();
+    expect(find.text('KAYAHAN ECZANESİ'), findsOneWidget);
+    expect(find.text('MERKEZ ECZANESİ'), findsNothing);
+    _expectNoDemoLabels();
   });
 }
 

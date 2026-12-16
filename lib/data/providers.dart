@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/core.dart';
+import '../core/duty_pharmacy_service.dart';
 import '../core/gsb_wifi_service.dart';
 import '../models/models.dart';
 import 'demo_backend.dart';
@@ -216,6 +217,10 @@ final mezatItemsProvider = FutureProvider.autoDispose<List<MezatItem>>(
 
 final mezatPhoneProvider = FutureProvider.autoDispose.family<String?, String>(
     (ref, itemId) => ref.watch(communityRepoProvider).myMezatPhone(itemId));
+
+/// Canlı Malatya nöbetçi eczane listesi (sahte/demo veri kullanmaz).
+final dutyPharmaciesProvider = FutureProvider.autoDispose<DutyPharmacyResult>(
+    (ref) => DutyPharmacyService.fetchLive());
 
 final leaveProvider = FutureProvider.autoDispose<List<LeaveEntry>>(
     (ref) => ref.watch(communityRepoProvider).leaveEntries());

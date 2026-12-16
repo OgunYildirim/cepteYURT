@@ -77,6 +77,9 @@
 ### K. Öğrenciler Arası Mezat (Satılık & Kiralık)
 - **FR-053:** Ana sayfada `Mezat` kart widget’ı ve Öğrenci Meydanı’nda yalnızca öğrencilere açık Mezat sekmesi bulunmalıdır. Öğrenciler eşyalarını **Satılık** veya **Kiralık** olarak listeleyebilmeli; ilan açarken **telefon numarası zorunlu** olmalı ancak gizlilik gereği `mezat_contacts` özel tablosunda tutulup herkese açık listelenmemelidir. Diğer öğrenciler ilanları inceleyip uygulama içi **mesajlaşma** ile satıcı/kiralayanla iletişime geçebilmelidir.
 
+### L. Canlı Malatya Nöbetçi Eczane
+- **FR-054:** Ana sayfada ve Hizmetler kataloğunda yer alan **`Malatya Nöbetçi Eczane`** kart widget’ı ve detay ekranı, internetten **canlı** olarak (`malatyaeczaciodasi.org.tr/nobetci-eczaneler` birincil, `malatya.eczaneleri.org` yedek; sahte/statik veri olmadan) güncel nöbetçi eczaneleri çekip ad, ilçe, adres, telefon ve saat bilgisiyle listelemeli; tek tıkla arama, Google Maps konum/yol tarifi, kopyalama ve paylaşma aksiyonları sunmalıdır.
+
 ---
 
 ## 2. Fonksiyonel Olmayan Gereksinimler (NFR)

@@ -4,6 +4,7 @@ import '../models/models.dart';
 import 'modules/announcements_screen.dart';
 import 'modules/canteen_screen.dart';
 import 'modules/dorm_locations_screen.dart';
+import 'modules/duty_pharmacies_screen.dart';
 import 'modules/forum_screens.dart';
 import 'modules/laundry_screen.dart';
 import 'modules/mezat_screens.dart';
@@ -51,6 +52,7 @@ final List<ModuleDef> allModules = [
   ModuleDef(id: 'announcements', title: 'Resmi Duyurular', subtitle: 'Yurt müdürlüğü duyuruları', icon: Icons.notifications_active_outlined, color: const Color(0xFF2563EB), group: ModuleGroup.official, builder: () => const AnnouncementsScreen()),
   ModuleDef(id: 'transport', title: 'Ulaşım & Ring Saatleri', subtitle: 'Sonraki sefere kalan süre', icon: Icons.directions_bus_outlined, color: const Color(0xFF0891B2), group: ModuleGroup.official, builder: () => const TransportScreen()),
   ModuleDef(id: 'canteen', title: 'Kantin Fiyat Listesi', subtitle: 'Güncel fiyatlar', icon: Icons.local_cafe_outlined, color: const Color(0xFF65A30D), group: ModuleGroup.official, builder: () => const CanteenScreen()),
+  ModuleDef(id: 'duty_pharmacy', title: 'Malatya Nöbetçi Eczane', subtitle: 'Canlı liste, ara & konum aç', icon: Icons.local_pharmacy_outlined, color: const Color(0xFFDC2626), group: ModuleGroup.official, builder: () => const DutyPharmaciesScreen()),
 
   // ---- Öğrenci Meydanı
   ModuleDef(id: 'forum', title: 'Toplu Forum', subtitle: '3 günlük öğrenci tartışma alanı', icon: Icons.forum_outlined, color: _violet, group: ModuleGroup.square, builder: () => const ForumScreen()),
