@@ -441,13 +441,38 @@ create table public.personal_notes (
   created_at  timestamptz not null default now()
 );
 
+-- Öğrenciler arası toplu forum (yalnızca aktif öğrenciler, maks. 3 gün ömürlü)
+create table public.forum_topics (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  dormitory_id  uuid references public.dormitories(id) on delete set null,
+  category      text not null default 'Genel',
+  title         text not null check (char_length(trim(title)) between 3 and 120),
+  body          text not null check (char_length(trim(body)) between 5 and 1500),
+  reply_count   integer not null default 0 check (reply_count >= 0),
+  created_at    timestamptz not null default now(),
+  expires_at    timestamptz not null default (now() + interval '3 days'),
+  check (expires_at > created_at and expires_at <= created_at + interval '3 days')
+);
+create index forum_topics_active_idx on public.forum_topics (expires_at desc, created_at desc);
+
+create table public.forum_comments (
+  id                 uuid primary key default gen_random_uuid(),
+  topic_id           uuid not null references public.forum_topics(id) on delete cascade,
+  parent_comment_id  uuid references public.forum_comments(id) on delete cascade,
+  user_id            uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  body               text not null check (char_length(trim(body)) between 2 and 600),
+  created_at         timestamptz not null default now()
+);
+create index forum_comments_topic_idx on public.forum_comments (topic_id, created_at asc);
+
 -- ---------------------------------------------------------------------
 -- Moderasyon
 -- ---------------------------------------------------------------------
 create table public.reports (
   id           uuid primary key default gen_random_uuid(),
   reporter_id  uuid not null default auth.uid() references public.profiles(id) on delete cascade,
-  target_type  text not null check (target_type in ('swap_listing', 'community_post', 'message', 'place', 'user')),
+  target_type  text not null check (target_type in ('swap_listing', 'community_post', 'forum_topic', 'forum_comment', 'message', 'place', 'user')),
   target_id    uuid not null,
   reason       text not null,
   status       text not null default 'open' check (status in ('open', 'resolved', 'dismissed')),

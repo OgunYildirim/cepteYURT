@@ -199,6 +199,36 @@ create policy msg_read on public.messages for select to authenticated using (is_
 create policy msg_insert on public.messages for insert to authenticated
   with check (sender_id = auth.uid() and is_conversation_member(conversation_id));
 
+-- ---- Öğrenci Toplu Forumu (memurlara tamamen kapalı: 0 satır) --------------------------
+create policy forum_topics_read on public.forum_topics for select to authenticated using (
+  is_admin() or (is_active_student() and expires_at > now())
+);
+create policy forum_topics_insert on public.forum_topics for insert to authenticated with check (
+  is_active_student()
+  and user_id = auth.uid()
+  and expires_at > now()
+  and expires_at <= now() + interval '3 days'
+);
+create policy forum_topics_delete on public.forum_topics for delete to authenticated using (
+  user_id = auth.uid() or is_admin()
+);
+
+create policy forum_comments_read on public.forum_comments for select to authenticated using (
+  is_admin()
+  or (
+    is_active_student()
+    and exists (select 1 from public.forum_topics t where t.id = topic_id and t.expires_at > now())
+  )
+);
+create policy forum_comments_insert on public.forum_comments for insert to authenticated with check (
+  is_active_student()
+  and user_id = auth.uid()
+  and exists (select 1 from public.forum_topics t where t.id = topic_id and t.expires_at > now())
+);
+create policy forum_comments_delete on public.forum_comments for delete to authenticated using (
+  user_id = auth.uid() or is_admin()
+);
+
 -- ---- Mekanlar -------------------------------------------------------------------------
 create policy places_read on public.places for select to authenticated using (is_active_student() or is_admin());
 create policy places_insert on public.places for insert to authenticated
@@ -281,7 +311,8 @@ create policy "post images: public read" on storage.objects for select
 -- =====================================================================
 alter publication supabase_realtime add table
   public.laundry_machines, public.messages, public.notifications,
-  public.community_posts, public.announcements, public.meal_comments;
+  public.community_posts, public.announcements, public.meal_comments,
+  public.forum_topics, public.forum_comments;
 
 -- =====================================================================
 -- ZAMANLANMIŞ GÖREVLER (Supabase > Database > Extensions'dan pg_cron etkin olmalı)

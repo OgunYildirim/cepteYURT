@@ -627,6 +627,56 @@ language sql stable set search_path = public as $$
 $$;
 
 -- ---------------------------------------------------------------------
+-- Öğrenci toplu forumu: maks. 3 gün ömür, yorum süresi ve sayaç bakımı
+-- ---------------------------------------------------------------------
+create or replace function public.enforce_forum_topic_expiry() returns trigger
+language plpgsql as $$
+begin
+  if new.expires_at is null or new.expires_at > new.created_at + interval '3 days' then
+    new.expires_at := new.created_at + interval '3 days';
+  end if;
+  return new;
+end $$;
+
+create trigger trg_enforce_forum_topic_expiry
+  before insert on public.forum_topics
+  for each row execute function public.enforce_forum_topic_expiry();
+
+create or replace function public.check_forum_comment_insert() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.user_id := auth.uid();
+  if not exists (select 1 from forum_topics where id = new.topic_id and expires_at > now()) then
+    raise exception 'Bu forum başlığının süresi dolmuş.';
+  end if;
+  if new.parent_comment_id is not null and not exists (
+    select 1 from forum_comments where id = new.parent_comment_id and topic_id = new.topic_id
+  ) then
+    raise exception 'Yanıtlanan yorum bu başlığa ait değil.';
+  end if;
+  return new;
+end $$;
+
+create trigger trg_check_forum_comment_insert
+  before insert on public.forum_comments
+  for each row execute function public.check_forum_comment_insert();
+
+create or replace function public.sync_forum_reply_count() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_topic uuid := coalesce(new.topic_id, old.topic_id);
+begin
+  update forum_topics
+  set reply_count = (select count(*) from forum_comments where topic_id = v_topic)
+  where id = v_topic;
+  return null;
+end $$;
+
+create trigger trg_sync_forum_reply_count
+  after insert or delete on public.forum_comments
+  for each row execute function public.sync_forum_reply_count();
+
+-- ---------------------------------------------------------------------
 -- Süresi dolanları temizle (pg_cron: her 15 dk)
 -- ---------------------------------------------------------------------
 create or replace function public.cleanup_expired() returns void
@@ -635,6 +685,7 @@ begin
   update community_posts set status = 'closed' where status = 'open' and expires_at < now();
   delete from community_posts where kind in ('game', 'borrow') and expires_at < now() - interval '1 day';
   update swap_listings set status = 'archived' where status = 'active' and expires_at < now();
+  delete from forum_topics where expires_at <= now();
   delete from meal_comments where meal_date < (now() at time zone 'Europe/Istanbul')::date - 7;
   delete from notifications where created_at < now() - interval '60 days';
 end $$;

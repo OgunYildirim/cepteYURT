@@ -45,6 +45,8 @@ class DemoBackend {
   late List<SwapRequest> swapRequests;
   late List<Post> posts;
   final Map<String, List<PostResponse>> postResponses = {};
+  late List<ForumTopic> forumTopics;
+  final Map<String, List<ForumComment>> forumCommentsByTopic = {};
   late List<Conversation> conversations;
   final Map<String, List<ChatMessage>> messagesByConv = {};
   late List<Place> places;
@@ -893,6 +895,59 @@ class DemoBackend {
       ),
     ];
 
+    forumTopics = [
+      ForumTopic(
+        id: 'ft-1',
+        userId: 'user-student-2',
+        dormitoryId: 'dorm-5',
+        category: 'Tavsiye',
+        title: 'Final haftasında kampüste en sakin çalışma alanı neresi?',
+        body: 'Kütüphane akşam 19:00’dan sonra çok doluyor. Priz ve Wi-Fi sıkıntısı olmayan, gece geç saate kadar açık sessiz yer öneriniz var mı?',
+        replyCount: 2,
+        createdAt: now.subtract(const Duration(hours: 6)),
+        expiresAt: now.add(const Duration(days: 2, hours: 18)),
+      ),
+      ForumTopic(
+        id: 'ft-2',
+        userId: 'user-student-5',
+        dormitoryId: 'dorm-1',
+        category: 'Yurt Yaşamı',
+        title: 'Trambüs ve 17B en yoğun hangi saatlerde oluyor?',
+        body: 'Sabah 08:30 dersi için yurttan kaçta çıkmamı önerirsiniz? Tecrübeli arkadaşlar yazabilir mi?',
+        replyCount: 1,
+        createdAt: now.subtract(const Duration(hours: 14)),
+        expiresAt: now.add(const Duration(days: 2, hours: 10)),
+      ),
+    ];
+
+    forumCommentsByTopic['ft-1'] = [
+      ForumComment(
+        id: 'fc-1',
+        topicId: 'ft-1',
+        userId: 'user-student-3',
+        body: 'Kanalboyu Kitap & Kahve Evi’nin üst katı tamamen sessiz, her masada priz var.',
+        createdAt: now.subtract(const Duration(hours: 4)),
+      ),
+      ForumComment(
+        id: 'fc-2',
+        topicId: 'ft-1',
+        parentCommentId: 'fc-1',
+        userId: 'user-student-1',
+        body: 'Katılıyorum, sınav dönemi saat 18:00’den önce gidersen rahat yer bulursun.',
+        createdAt: now.subtract(const Duration(hours: 2)),
+      ),
+    ];
+
+    forumCommentsByTopic['ft-2'] = [
+      ForumComment(
+        id: 'fc-3',
+        topicId: 'ft-2',
+        userId: 'user-student-2',
+        body: '07:45 ringi veya 07:50 trambüsü en rahatı, 08:05 sonrası ayakta kalıyor.',
+        createdAt: now.subtract(const Duration(hours: 9)),
+      ),
+    ];
+
     reports = [
       {
         'id': 'rep-1',
@@ -984,6 +1039,8 @@ class ModerationReport {
   String get targetLabel => switch (targetType) {
         'swap_listing' => 'Becayiş İlanı',
         'community_post' => 'Topluluk İlanı',
+        'forum_topic' => 'Forum Başlığı',
+        'forum_comment' => 'Forum Yorumu',
         'place' => 'Mekan Önerisi',
         'user' => 'Kullanıcı',
         _ => targetType,

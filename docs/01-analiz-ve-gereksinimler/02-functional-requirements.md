@@ -71,6 +71,9 @@
 ### I. Günlük Yemekhane Yorumları
 - **FR-051:** Yemek menüsü ekranının en altında yalnızca öğrencilere açık günlük yemekhane yorum bölümü bulunmalıdır. Sabah kahvaltısı yorumları **06:00–16:00**, akşam yemeği yorumları **16:00–23:00** (`Europe/Istanbul`) saatleri arasında görünmeli ve yoruma açık olmalıdır. Diğer saatlerde yorumlar gizlenmeli ve yazmaya kapatılmalıdır; ertesi gün yeni tarihle otomatik açılmalıdır. Öğrenci kendi yorumunu silebilmelidir.
 
+### J. Öğrenciler Arası Toplu Forum
+- **FR-052:** Yalnızca aktif öğrencilerin görebildiği (memura RLS ile `0` satır dönen) toplu forum alanı bulunmalıdır. Öğrenciler kategori, başlık, açıklama ve süre (`1–3 gün`, **maksimum 3 gün**) belirleyerek form açabilmeli; diğer öğrenciler öneri/tavsiye/yorum yazabilmeli veya mevcut yorumlara doğrudan cevap verebilmelidir (`parent_comment_id`). Süresi dolan formlar otomatik kapanıp gizlenmeli ve silinmelidir; kullanıcı kendi formunu ve yorumunu istediği zaman silebilmelidir.
+
 ---
 
 ## 2. Fonksiyonel Olmayan Gereksinimler (NFR)

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/core.dart';
 import '../../models/models.dart';
 import '../modules/chat_screens.dart';
+import '../modules/forum_screens.dart';
 import '../modules/places_screen.dart';
 import '../modules/posts_screens.dart';
 import '../modules/swap_screens.dart';
@@ -14,7 +15,7 @@ class SquareScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: 8,
+        length: 9,
         child: Scaffold(
           appBar: AppBar(
             title: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -33,6 +34,7 @@ class SquareScreen extends StatelessWidget {
               ),
             ],
             bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
+              Tab(text: 'Toplu Forum'),
               Tab(text: 'Becayiş (Nakil)'),
               Tab(text: 'İkinci El'),
               Tab(text: 'Yol Arkadaşı'),
@@ -44,6 +46,7 @@ class SquareScreen extends StatelessWidget {
             ]),
           ),
           body: const TabBarView(children: [
+            ForumScreen(embedded: true),
             SwapScreen(embedded: true),
             PostsScreen(kind: PostKind.secondHand, embedded: true),
             PostsScreen(kind: PostKind.ride, embedded: true),

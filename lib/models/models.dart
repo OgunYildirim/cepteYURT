@@ -633,6 +633,77 @@ class Place {
       );
 }
 
+// --------------------------------------------------------------- Öğrenci Toplu Forumu
+const List<String> forumCategories = ['Genel', 'Tavsiye', 'Ders & Sınav', 'Yurt Yaşamı', 'Etkinlik'];
+const int maxForumDurationDays = 3;
+
+class ForumTopic {
+  ForumTopic({
+    required this.id,
+    required this.userId,
+    required this.category,
+    required this.title,
+    required this.body,
+    required this.replyCount,
+    required this.createdAt,
+    required this.expiresAt,
+    this.dormitoryId,
+  });
+
+  final String id, userId, category, title, body;
+  final String? dormitoryId;
+  final int replyCount;
+  final DateTime createdAt, expiresAt;
+
+  bool isExpired(DateTime now) => !expiresAt.isAfter(now);
+
+  String remainingLabel(DateTime now) {
+    final diff = expiresAt.difference(now);
+    if (diff.isNegative || diff.inMinutes <= 0) return 'Süresi doldu';
+    final days = diff.inDays;
+    final hours = diff.inHours.remainder(24);
+    if (days > 0) return hours > 0 ? '$days gün $hours sa kaldı' : '$days gün kaldı';
+    if (diff.inHours > 0) return '${diff.inHours} sa kaldı';
+    return '${diff.inMinutes} dk kaldı';
+  }
+
+  factory ForumTopic.fromJson(Map<String, dynamic> j) => ForumTopic(
+        id: j['id'],
+        userId: j['user_id'],
+        dormitoryId: j['dormitory_id'],
+        category: j['category'] ?? 'Genel',
+        title: j['title'],
+        body: j['body'],
+        replyCount: _int(j['reply_count']),
+        createdAt: _dt(j['created_at']),
+        expiresAt: _dt(j['expires_at']),
+      );
+}
+
+class ForumComment {
+  ForumComment({
+    required this.id,
+    required this.topicId,
+    required this.userId,
+    required this.body,
+    required this.createdAt,
+    this.parentCommentId,
+  });
+
+  final String id, topicId, userId, body;
+  final String? parentCommentId;
+  final DateTime createdAt;
+
+  factory ForumComment.fromJson(Map<String, dynamic> j) => ForumComment(
+        id: j['id'],
+        topicId: j['topic_id'],
+        parentCommentId: j['parent_comment_id'],
+        userId: j['user_id'],
+        body: j['body'],
+        createdAt: _dt(j['created_at']),
+      );
+}
+
 // --------------------------------------------------------------- Kişisel
 class LeaveEntry {
   LeaveEntry({required this.id, required this.start, required this.end, this.note});

@@ -1597,6 +1597,154 @@ class CommunityRepo {
     await c.from('personal_notes').delete().eq('id', id);
   }
 
+  // ---- Öğrenciler Arası Toplu Forum (maks. 3 gün ömürlü, memura kapalı)
+  Future<List<ForumTopic>> forumTopics({String? category}) async {
+    final now = DateTime.now();
+    if (isDemo) {
+      return demo!.forumTopics
+          .where((t) => !t.isExpired(now) && (category == null || t.category == category))
+          .toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    }
+    var q = c.from('forum_topics').select().gt('expires_at', now.toUtc().toIso8601String());
+    if (category != null) q = q.eq('category', category);
+    final r = await q.order('created_at', ascending: false);
+    return _rows(r).map(ForumTopic.fromJson).toList();
+  }
+
+  Future<ForumTopic> createForumTopic({
+    required String category,
+    required String title,
+    required String body,
+    required int durationDays,
+    String? dormId,
+  }) async {
+    final days = durationDays.clamp(1, maxForumDurationDays);
+    final now = DateTime.now();
+    final expiresAt = now.add(Duration(days: days));
+    if (isDemo) {
+      final t = ForumTopic(
+        id: 'ft-${_uuid.v4()}',
+        userId: uid,
+        dormitoryId: dormId,
+        category: category,
+        title: title.trim(),
+        body: body.trim(),
+        replyCount: 0,
+        createdAt: now,
+        expiresAt: expiresAt,
+      );
+      demo!.forumTopics.insert(0, t);
+      demo!.forumCommentsByTopic[t.id] = [];
+      return t;
+    }
+    final r = await c
+        .from('forum_topics')
+        .insert({
+          'user_id': uid,
+          'dormitory_id': ?dormId,
+          'category': category,
+          'title': title.trim(),
+          'body': body.trim(),
+          'expires_at': expiresAt.toUtc().toIso8601String(),
+        })
+        .select()
+        .single();
+    return ForumTopic.fromJson(r);
+  }
+
+  Future<void> deleteForumTopic(String topicId) async {
+    if (isDemo) {
+      demo!.forumTopics.removeWhere((t) => t.id == topicId);
+      demo!.forumCommentsByTopic.remove(topicId);
+      return;
+    }
+    await c.from('forum_topics').delete().eq('id', topicId);
+  }
+
+  Future<List<ForumComment>> forumComments(String topicId) async {
+    final now = DateTime.now();
+    if (isDemo) {
+      final topic = demo!.forumTopics.where((t) => t.id == topicId).firstOrNull;
+      if (topic == null || topic.isExpired(now)) return const [];
+      return List<ForumComment>.from(demo!.forumCommentsByTopic[topicId] ?? const [])
+        ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    }
+    final r = await c.from('forum_comments').select().eq('topic_id', topicId).order('created_at', ascending: true);
+    return _rows(r).map(ForumComment.fromJson).toList();
+  }
+
+  Future<void> addForumComment({
+    required String topicId,
+    required String body,
+    String? parentCommentId,
+  }) async {
+    final clean = body.trim();
+    if (clean.length < 2) throw Exception('Yorum en az 2 karakter olmalıdır.');
+    if (isDemo) {
+      final idx = demo!.forumTopics.indexWhere((t) => t.id == topicId);
+      if (idx == -1 || demo!.forumTopics[idx].isExpired(DateTime.now())) {
+        throw Exception('Bu forum başlığının süresi dolmuş.');
+      }
+      final list = demo!.forumCommentsByTopic.putIfAbsent(topicId, () => []);
+      list.add(
+        ForumComment(
+          id: 'fc-${_uuid.v4()}',
+          topicId: topicId,
+          parentCommentId: parentCommentId,
+          userId: uid,
+          body: clean,
+          createdAt: DateTime.now(),
+        ),
+      );
+      final t = demo!.forumTopics[idx];
+      demo!.forumTopics[idx] = ForumTopic(
+        id: t.id,
+        userId: t.userId,
+        dormitoryId: t.dormitoryId,
+        category: t.category,
+        title: t.title,
+        body: t.body,
+        replyCount: list.length,
+        createdAt: t.createdAt,
+        expiresAt: t.expiresAt,
+      );
+      return;
+    }
+    await c.from('forum_comments').insert({
+      'topic_id': topicId,
+      'parent_comment_id': ?parentCommentId,
+      'user_id': uid,
+      'body': clean,
+    });
+  }
+
+  Future<void> deleteForumComment({required String topicId, required String commentId}) async {
+    if (isDemo) {
+      final list = demo!.forumCommentsByTopic[topicId];
+      if (list != null) {
+        list.removeWhere((c) => c.id == commentId || c.parentCommentId == commentId);
+        final idx = demo!.forumTopics.indexWhere((t) => t.id == topicId);
+        if (idx != -1) {
+          final t = demo!.forumTopics[idx];
+          demo!.forumTopics[idx] = ForumTopic(
+            id: t.id,
+            userId: t.userId,
+            dormitoryId: t.dormitoryId,
+            category: t.category,
+            title: t.title,
+            body: t.body,
+            replyCount: list.length,
+            createdAt: t.createdAt,
+            expiresAt: t.expiresAt,
+          );
+        }
+      }
+      return;
+    }
+    await c.from('forum_comments').delete().eq('id', commentId);
+  }
+
   // ---- Moderasyon
   Future<void> report(String targetType, String targetId, String reason) async {
     if (isDemo) {
@@ -1628,6 +1776,15 @@ class CommunityRepo {
       if (removeTarget) {
         if (r.targetType == 'community_post') demo!.posts.removeWhere((p) => p.id == r.targetId);
         if (r.targetType == 'swap_listing') demo!.swapListings.removeWhere((l) => l.id == r.targetId);
+        if (r.targetType == 'forum_topic') {
+          demo!.forumTopics.removeWhere((t) => t.id == r.targetId);
+          demo!.forumCommentsByTopic.remove(r.targetId);
+        }
+        if (r.targetType == 'forum_comment') {
+          for (final entry in demo!.forumCommentsByTopic.entries) {
+            entry.value.removeWhere((c) => c.id == r.targetId || c.parentCommentId == r.targetId);
+          }
+        }
         if (r.targetType == 'place') demo!.places.removeWhere((p) => p.id == r.targetId);
       }
       return;
@@ -1637,6 +1794,10 @@ class CommunityRepo {
         await c.from('community_posts').update({'status': 'removed'}).eq('id', r.targetId);
       } else if (r.targetType == 'swap_listing') {
         await c.from('swap_listings').update({'status': 'removed'}).eq('id', r.targetId);
+      } else if (r.targetType == 'forum_topic') {
+        await c.from('forum_topics').delete().eq('id', r.targetId);
+      } else if (r.targetType == 'forum_comment') {
+        await c.from('forum_comments').delete().eq('id', r.targetId);
       } else if (r.targetType == 'place') {
         await c.from('places').delete().eq('id', r.targetId);
       } else if (r.targetType == 'user') {

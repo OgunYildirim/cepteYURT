@@ -5,6 +5,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:malatya_yurt/core/gsb_wifi_service.dart';
 import 'package:malatya_yurt/data/demo_backend.dart';
 import 'package:malatya_yurt/data/providers.dart';
+import 'package:malatya_yurt/features/modules/forum_screens.dart';
 import 'package:malatya_yurt/features/modules/meals_screen.dart';
 import 'package:malatya_yurt/main.dart';
 import 'package:malatya_yurt/models/models.dart';
@@ -259,6 +260,106 @@ void main() {
     expect(find.text('Kapalı'), findsOneWidget);
     expect(find.textContaining('menemen ve çay'), findsNothing);
     expect(find.textContaining('Akşam çorbası çok iyiydi'), findsNothing);
+  });
+
+  test('ForumTopic süre sınırı en fazla 3 gündür ve süresi dolanları gizler', () {
+    final now = DateTime(2026, 12, 16, 12, 0);
+    final active = ForumTopic(
+      id: 't1',
+      userId: 'u1',
+      category: 'Genel',
+      title: 'Test',
+      body: 'Test içerik',
+      replyCount: 0,
+      createdAt: now,
+      expiresAt: now.add(const Duration(days: 2, hours: 5)),
+    );
+    final expired = ForumTopic(
+      id: 't2',
+      userId: 'u1',
+      category: 'Genel',
+      title: 'Eski',
+      body: 'Eski içerik',
+      replyCount: 0,
+      createdAt: now.subtract(const Duration(days: 4)),
+      expiresAt: now.subtract(const Duration(days: 1)),
+    );
+    expect(active.isExpired(now), isFalse);
+    expect(active.remainingLabel(now), '2 gün 5 sa kaldı');
+    expect(expired.isExpired(now), isTrue);
+    expect(expired.remainingLabel(now), 'Süresi doldu');
+  });
+
+  testWidgets('Toplu Forum memura kapalıdır; öğrenci form açar, yorum/cevap yazar ve silebilir', (WidgetTester tester) async {
+    // 1. Yurt Memuru erişimi engelli
+    DemoBackend.instance.currentRole = UserRole.staff;
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('staff-forum'),
+        retry: (_, _) => null,
+        overrides: [
+          demoModeProvider.overrideWith(() => _FixedBoolNotifier(true)),
+          meProvider.overrideWithValue(DemoBackend.instance.staffProfile),
+        ],
+        child: const MaterialApp(home: ForumScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Bu topluluk forumu yalnızca öğrencilere açıktır.'), findsOneWidget);
+    expect(find.textContaining('Final haftasında kampüste'), findsNothing);
+
+    // 2. Öğrenci: form aç → yorum yaz → cevapla → sil
+    DemoBackend.instance.currentRole = UserRole.student;
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('student-forum'),
+        retry: (_, _) => null,
+        overrides: [
+          demoModeProvider.overrideWith(() => _FixedBoolNotifier(true)),
+          meProvider.overrideWithValue(DemoBackend.instance.studentProfile),
+        ],
+        child: const MaterialApp(home: ForumScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Final haftasında kampüste'), findsOneWidget);
+    _expectNoDemoLabels();
+
+    await tester.tap(find.text('Yeni Form Aç'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'Deneme Tavsiye Başlığı');
+    await tester.enterText(find.byType(TextField).at(1), 'Kampüste uygun fotokopici öneriniz var mı?');
+    await tester.tap(find.text('Formu Yayınla'));
+    await tester.pumpAndSettle();
+    expect(find.text('Deneme Tavsiye Başlığı'), findsOneWidget);
+
+    await tester.tap(find.text('Deneme Tavsiye Başlığı'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    // Ana yorum ekle
+    await tester.enterText(find.byType(TextField).last, 'Çarşıdaki ozalit çok uygun.');
+    await tester.tap(find.byIcon(Icons.send));
+    await tester.pumpAndSettle();
+    expect(find.text('Çarşıdaki ozalit çok uygun.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    // Yoruma cevap yaz
+    await tester.tap(find.text('Cevapla').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Teşekkürler, yarın bakacağım!');
+    await tester.tap(find.byIcon(Icons.send));
+    await tester.pumpAndSettle();
+    expect(find.text('Teşekkürler, yarın bakacağım!'), findsOneWidget);
+
+    // Formu sil
+    await tester.tap(find.byTooltip('Formu sil'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Sil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Deneme Tavsiye Başlığı'), findsNothing);
   });
 }
 

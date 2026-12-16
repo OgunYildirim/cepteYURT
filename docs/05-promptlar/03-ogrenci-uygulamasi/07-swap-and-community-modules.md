@@ -41,4 +41,11 @@
 
 - `PostsScreen` içinde arama çubuğu ve kategori `ChipBar` bulunur.
 - `PostDetailScreen` ilan sahibi için `_OwnerPanel` (gelen talepler, Onayla/Reddet, Sohbeti Aç, Kapat, Sil), diğer öğrenciler için `_JoinPanel` (Katıl / Talep Gönder / Sohbeti Aç) gösterir.
+
+### 4. Öğrenciler Arası Toplu Forum (`forum_screens.dart`)
+- **Görünürlük:** Yalnızca `UserRole.student` görebilir (memur panelinde yoktur; RLS memura `0` satır döner). `SquareScreen` ilk sekmesi (`Toplu Forum`), `HomeScreen` kompakt kartı ve `Hizmetler` kataloğunda yer alır.
+- **Form Açma:** Kategori (`Genel`, `Tavsiye`, `Ders & Sınav`, `Yurt Yaşamı`, `Etkinlik`), başlık (3–120), açıklama (5–1500) ve süre (`1 / 2 / 3 gün`) seçilir. Maksimum yayın süresi **3 gündür**.
+- **Yorum & Cevap:** Diğer öğrenciler forma öneri/tavsiye/yorum yazabilir; her yorumun altındaki **`Cevapla`** butonuyla o yoruma doğrudan yanıt (`parent_comment_id`) verilebilir.
+- **Silme & Süre Dolumu:** Yazar kendi formunu ve yorumunu onay diyaloğuyla silebilir; süresi dolan formlar otomatik gizlenir ve `cleanup_expired()` tarafından silinir.
+- *Geliştiricinin Verdiği Ham Prompt (Prompt 24 bölümü):* `"yine sadece öğrencilerin görebileceği öğrencilerin kendileri arasında konuşabileceği bir form widgetı buraa öğrenciler bir form açabilir diğer kullanıcılar o forma öneri tavsiye yorum yazabilir veya bir kullanıcı yazılmış diğer formlara cevap yazabilir ve formlar maxsimum 3 gün kalabilir şekilde ayarlanmalı kullanıcı isterse silebilir"`
 ````

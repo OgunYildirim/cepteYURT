@@ -205,6 +205,12 @@ final conversationsProvider = FutureProvider.autoDispose<List<Conversation>>(
 final placesProvider = FutureProvider.autoDispose<List<Place>>(
     (ref) => ref.watch(communityRepoProvider).places());
 
+final forumTopicsProvider = FutureProvider.autoDispose<List<ForumTopic>>(
+    (ref) => ref.watch(communityRepoProvider).forumTopics());
+
+final forumCommentsProvider = FutureProvider.autoDispose.family<List<ForumComment>, String>(
+    (ref, topicId) => ref.watch(communityRepoProvider).forumComments(topicId));
+
 final leaveProvider = FutureProvider.autoDispose<List<LeaveEntry>>(
     (ref) => ref.watch(communityRepoProvider).leaveEntries());
 final notesProvider = FutureProvider.autoDispose<List<PersonalNote>>(

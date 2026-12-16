@@ -1,6 +1,6 @@
 # 04 — Veritabanı Tasarımı (Supabase / PostgreSQL)
 
-Veritabanı katmanı **35 ilişkisel tablo**, **13 ENUM tipi**, **7 güvenlik tanımlı görünüm**, **tetikleyiciler**, **atomik RPC fonksiyonları**, **3 Storage kovası**, **Realtime yayını** ve **2 `pg_cron` görevi** içerir. Kaynak dosyalar:
+Veritabanı katmanı **37 ilişkisel tablo**, **13 ENUM tipi**, **7 güvenlik tanımlı görünüm**, **tetikleyiciler**, **atomik RPC fonksiyonları**, **3 Storage kovası**, **Realtime yayını** ve **2 `pg_cron` görevi** içerir. Kaynak dosyalar:
 
 - [`supabase/migrations/0001_schema.sql`](../../supabase/migrations/0001_schema.sql)
 - [`supabase/migrations/0002_logic.sql`](../../supabase/migrations/0002_logic.sql)
@@ -63,7 +63,7 @@ erDiagram
 
 ---
 
-## 3. Tablo Kataloğu (35 Tablo)
+## 3. Tablo Kataloğu (37 Tablo)
 
 ### A. Çekirdek, Kimlik ve Sistem (8 Tablo)
 
@@ -97,10 +97,12 @@ erDiagram
 | `transport_routes` | `id (uuid)` | `dormitory_id (nullable)`, `name`, `route_kind`, `direction`, `stop_name` | `bus`, `tram`, `ring` |
 | `transport_departures` | `id (uuid)` | `route_id → transport_routes`, `day_kind`, `departure_time` | `transport_dep_idx` |
 
-### C. Öğrenci Meydanı, Sohbet, Kişisel ve Moderasyon (13 Tablo)
+### C. Öğrenci Meydanı, Forum, Sohbet, Kişisel ve Moderasyon (15 Tablo)
 
 | Tablo | PK | Temel Alanlar & FK | Önemli Kısıtlar / İndeksler |
 | --- | --- | --- | --- |
+| `forum_topics` | `id (uuid)` | `user_id`, `dormitory_id (nullable)`, `category`, `title (3–120)`, `body (5–1500)`, `reply_count`, `created_at`, `expires_at` | `CHECK (expires_at <= created_at + interval '3 days')`, memurlara 0 satır RLS |
+| `forum_comments` | `id (uuid)` | `topic_id → forum_topics`, `parent_comment_id (nullable)`, `user_id`, `body (2–600)`, `created_at` | Süresi dolan başlığa yazılamaz; memurlara 0 satır RLS |
 | `swap_listings` | `id (uuid)` | `user_id`, `from_dorm_id`, `room_type`, `target_dorm_ids[]`, `reason`, `urgency`, `status`, `expires_at` | Kullanıcı başına **1 aktif ilan** (`partial unique index`) |
 | `swap_matches` | `id (uuid)` | `listing_a`, `listing_b`, `created_at` | `CHECK (listing_a < listing_b)`, `UNIQUE(listing_a, listing_b)` |
 | `swap_requests` | `id (uuid)` | `listing_id`, `requester_id`, `message`, `status` | `UNIQUE(listing_id, requester_id)` |

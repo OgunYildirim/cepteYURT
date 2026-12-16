@@ -6,6 +6,7 @@ import '../../data/providers.dart';
 import '../../models/models.dart';
 import '../modules.dart';
 import '../modules/announcements_screen.dart';
+import '../modules/forum_screens.dart';
 import '../modules/laundry_screen.dart';
 import '../modules/meals_screen.dart';
 import '../modules/notifications_screen.dart';
@@ -103,6 +104,10 @@ class HomeScreen extends ConsumerWidget {
                   const SizedBox(height: 12),
                   _TodayMealStrip(dormId: dormId),
 
+                  // 3b. Öğrenciler Arası Toplu Forum Widget Kartı (maks. 3 gün)
+                  const SizedBox(height: 12),
+                  const _StudentForumQuickCard(),
+
                   // 4. Sabitlenen Kısayollar (Doküman 2.2.4 — en fazla 4 modül)
                   SectionTitle(
                     'Sabitlenen Kısayollar',
@@ -139,6 +144,64 @@ class HomeScreen extends ConsumerWidget {
               },
             ),
           ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _StudentForumQuickCard extends ConsumerWidget {
+  const _StudentForumQuickCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final topics = ref.watch(forumTopicsProvider).value ?? [];
+    final latest = topics.firstOrNull;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Card(
+        color: AppColors.community.withValues(alpha: 0.06),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: AppColors.community.withValues(alpha: 0.2)),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ForumScreen())),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: AppColors.community.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.forum_outlined, color: AppColors.community),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const Flexible(
+                      child: Text('Öğrenci Toplu Forumu', overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                    ),
+                    const SizedBox(width: 6),
+                    Pill('${topics.length} aktif', color: AppColors.community),
+                  ]),
+                  const SizedBox(height: 2),
+                  Text(
+                    latest?.title ?? 'Öneri, tavsiye ve sorularını diğer öğrencilerle paylaş (maks. 3 gün).',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                ]),
+              ),
+              const Icon(Icons.chevron_right, color: AppColors.community),
+            ]),
+          ),
         ),
       ),
     );
