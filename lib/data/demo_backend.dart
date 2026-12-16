@@ -23,6 +23,8 @@ class DemoBackend {
   late Profile studentProfile;
   late Profile staffProfile;
   late Profile adminProfile;
+  late List<Profile> managedUsers;
+  late List<StaffInvite> staffInvites;
   late Map<String, PublicProfile> publicProfiles;
   late List<Announcement> announcements;
   late List<Meal> meals;
@@ -74,55 +76,94 @@ class DemoBackend {
     dorms = [
       Dormitory(
         id: 'dorm-1',
-        name: 'Battalgazi Kız Yurdu',
+        name: 'Eşref Bitlis Kız Öğrenci Yurdu',
         type: 'kiz',
-        address: 'Bulgurlu Mah. İnönü Üniversitesi Kampüsü Küme Evleri No: 12',
+        address: 'Bulgurlu Mah. Cuma Sok. No: 12-14',
         district: 'Battalgazi / Malatya',
         postalCode: '44210',
         lat: 38.3325,
         lng: 38.4361,
-        phone: '0422 341 00 10',
+        phone: '0422 502 09 94',
         nearestStop: 'Kampüs Doğu Durağı (Trambüs & 17B)',
         laundryCount: 17,
       ),
       Dormitory(
         id: 'dorm-2',
-        name: 'Beydağı Kız Yurdu',
+        name: 'Malatya Kız Öğrenci Yurdu',
         type: 'kiz',
-        address: 'Üniversite Mah. Elazığ Yolu 10. Km No: 4',
+        address: 'Üniversite Mah. Kampüs Cad. Sosyal Tesisler No: 6/7',
         district: 'Battalgazi / Malatya',
         postalCode: '44210',
         lat: 38.3362,
         lng: 38.4290,
-        phone: '0422 341 00 22',
+        phone: '0422 341 05 08',
         nearestStop: 'Üniversite Ana Giriş Durağı',
         laundryCount: 15,
       ),
       Dormitory(
         id: 'dorm-3',
-        name: 'Eşref Bitlis Erkek Yurdu',
-        type: 'erkek',
-        address: 'Bulgurlu Mah. Kanyon Cad. No: 8',
+        name: 'Gözde Kız Öğrenci Yurdu',
+        type: 'kiz',
+        address: 'Orduzu Mah. Kanyon Cad. Beydağı Öğrenci Yurdu Müdürlüğü Blok No: 17/1',
         district: 'Battalgazi / Malatya',
         postalCode: '44210',
-        lat: 38.3298,
-        lng: 38.4410,
-        phone: '0422 341 00 35',
+        lat: 38.3390,
+        lng: 38.4420,
+        phone: null,
         nearestStop: 'Teknopark / Yurtlar Durağı',
-        laundryCount: 17,
+        laundryCount: 14,
       ),
       Dormitory(
         id: 'dorm-4',
-        name: 'İlhan Akıncı Erkek Yurdu',
+        name: 'İlhan Akıncı Erkek Öğrenci Yurdu',
         type: 'erkek',
-        address: 'Çilesiz Mah. Fahri Kayahan Blv. No: 64',
-        district: 'Yeşilyurt / Malatya',
-        postalCode: '44090',
-        lat: 38.3415,
-        lng: 38.2882,
-        phone: '0422 212 44 50',
-        nearestStop: 'Fahri Kayahan / Nikah Sarayı Durağı',
-        laundryCount: 14,
+        address: 'Üniversite Mah. Üniversite Bulvarı No: 5',
+        district: 'Battalgazi / Malatya',
+        postalCode: '44210',
+        lat: 38.3340,
+        lng: 38.4320,
+        phone: '0422 503 00 71',
+        nearestStop: 'Üniversite Merkez Durağı',
+        laundryCount: 17,
+      ),
+      Dormitory(
+        id: 'dorm-5',
+        name: 'Beydağı A Blok Erkek Öğrenci Yurdu',
+        type: 'erkek',
+        address: 'Orduzu Mah. Elazığ Bulvarı No: 7 (A Blok)',
+        district: 'Battalgazi / Malatya',
+        postalCode: '44210',
+        lat: 38.3408,
+        lng: 38.4455,
+        phone: '0422 371 16 71',
+        nearestStop: 'Elazığ Yolu / Beydağı Durağı',
+        laundryCount: 17,
+      ),
+      Dormitory(
+        id: 'dorm-6',
+        name: 'Beydağı B Blok Erkek Öğrenci Yurdu',
+        type: 'erkek',
+        address: 'Orduzu Mah. Elazığ Bulvarı No: 7 (B Blok)',
+        district: 'Battalgazi / Malatya',
+        postalCode: '44210',
+        lat: 38.3412,
+        lng: 38.4465,
+        phone: '0422 371 16 71',
+        nearestStop: 'Elazığ Yolu / Beydağı Durağı',
+        laundryCount: 17,
+      ),
+      Dormitory(
+        id: 'dorm-7',
+        name: 'Battalgazi Erkek Öğrenci Yurdu',
+        type: 'erkek',
+        address: 'Bulgurlu Mah. Elazığ Bulvarı No: 83',
+        district: 'Battalgazi / Malatya',
+        postalCode: '44210',
+        lat: 38.3385,
+        lng: 38.4395,
+        phone: '0422 311 11 45',
+        nearestStop: 'Battalgazi / Elazığ Yolu Durağı (Trambüs & 17B)',
+        laundryCount: 17,
       ),
     ];
 
@@ -142,8 +183,8 @@ class DemoBackend {
       fullName: 'Ogün Yıldırım',
       department: 'Bilgisayar Mühendisliği',
       classYear: 4,
-      dormitoryId: 'dorm-3',
-      blockId: 'dorm-3-a',
+      dormitoryId: 'dorm-4',
+      blockId: 'dorm-4-a',
       roomType: 'uc',
       roomNo: '304',
       pinned: const ['meals', 'laundry', 'swap', 'fault'],
@@ -155,21 +196,88 @@ class DemoBackend {
 
     staffProfile = Profile(
       id: 'user-staff-1',
-      email: 'memur.esrefbitlis@kyk.gov.tr',
+      email: 'memur.ilhanakinci@kyk.gov.tr',
       role: UserRole.staff,
-      fullName: 'Ahmet Kaya (Yurt Memuru)',
-      dormitoryId: 'dorm-3',
+      fullName: 'Ahmet Kaya',
+      dormitoryId: 'dorm-4',
       isVerified: true,
     );
 
     adminProfile = Profile(
       id: 'user-admin-1',
-      email: 'yonetici@malatyayurt.gov.tr',
+      email: 'yonetici@cepteyurt.gov.tr',
       role: UserRole.admin,
       fullName: 'Sistem Yöneticisi',
-      dormitoryId: 'dorm-3',
+      dormitoryId: 'dorm-4',
       isVerified: true,
     );
+
+    managedUsers = [
+      studentProfile,
+      Profile(
+        id: 'user-student-2',
+        email: 'emre.demir@inonu.edu.tr',
+        role: UserRole.student,
+        fullName: 'Emre Demir',
+        department: 'Elektrik-Elektronik Müh.',
+        classYear: 3,
+        dormitoryId: 'dorm-5',
+        isVerified: true,
+      ),
+      Profile(
+        id: 'user-student-3',
+        email: 'burak.sahin@inonu.edu.tr',
+        role: UserRole.student,
+        fullName: 'Burak Şahin',
+        department: 'Tıp Fakültesi',
+        classYear: 2,
+        dormitoryId: 'dorm-6',
+        isVerified: true,
+      ),
+      Profile(
+        id: 'user-student-5',
+        email: 'zeynep.arslan@inonu.edu.tr',
+        role: UserRole.student,
+        fullName: 'Zeynep Arslan',
+        department: 'Hukuk Fakültesi',
+        classYear: 3,
+        dormitoryId: 'dorm-1',
+        isVerified: true,
+      ),
+      staffProfile,
+      Profile(
+        id: 'user-staff-2',
+        email: 'memur.esrefbitlis@kyk.gov.tr',
+        role: UserRole.staff,
+        fullName: 'Elif Yılmaz',
+        dormitoryId: 'dorm-1',
+        isVerified: true,
+      ),
+      adminProfile,
+    ];
+
+    staffInvites = [
+      StaffInvite(
+        email: 'memur.ilhanakinci@kyk.gov.tr',
+        role: UserRole.staff,
+        dormitoryId: 'dorm-4',
+        fullName: 'Ahmet Kaya',
+        createdAt: now.subtract(const Duration(days: 14)),
+      ),
+      StaffInvite(
+        email: 'memur.esrefbitlis@kyk.gov.tr',
+        role: UserRole.staff,
+        dormitoryId: 'dorm-1',
+        fullName: 'Elif Yılmaz',
+        createdAt: now.subtract(const Duration(days: 10)),
+      ),
+      StaffInvite(
+        email: 'yonetici@cepteyurt.gov.tr',
+        role: UserRole.admin,
+        fullName: 'Sistem Yöneticisi',
+        createdAt: now.subtract(const Duration(days: 30)),
+      ),
+    ];
 
     publicProfiles = {
       'user-student-1': PublicProfile(id: 'user-student-1', fullName: 'Ogün Yıldırım', department: 'Bilgisayar Mühendisliği', classYear: 4, isVerified: true),
@@ -177,6 +285,7 @@ class DemoBackend {
       'user-student-3': PublicProfile(id: 'user-student-3', fullName: 'Burak Şahin', department: 'Tıp Fakültesi', classYear: 2, isVerified: true),
       'user-student-4': PublicProfile(id: 'user-student-4', fullName: 'Mert Çelik', department: 'Makine Mühendisliği', classYear: 4, isVerified: true),
       'user-student-5': PublicProfile(id: 'user-student-5', fullName: 'Zeynep Arslan', department: 'Hukuk Fakültesi', classYear: 3, isVerified: true),
+      'user-student-6': PublicProfile(id: 'user-student-6', fullName: 'Ayşe Karataş', department: 'Mimarlık', classYear: 2, isVerified: true),
     };
 
     announcements = [
@@ -246,6 +355,7 @@ class DemoBackend {
     tickets = [
       Ticket(
         id: 't-1',
+        dormitoryId: 'dorm-4',
         kind: 'ariza',
         category: 'İnternet / Wi-Fi',
         description: '3. kat koridor sonundaki Wi-Fi erişim noktası akşam saatlerinde sık sık kopuyor.',
@@ -258,6 +368,7 @@ class DemoBackend {
       ),
       Ticket(
         id: 't-2',
+        dormitoryId: 'dorm-4',
         kind: 'sikayet',
         category: 'Ortak Alanlar',
         description: 'Etüt odasındaki priz çoklayıcıların yarısı çalışmıyor, yenilenmesini rica ederiz.',
@@ -267,6 +378,32 @@ class DemoBackend {
         blockName: 'A Blok',
         isAnonymous: true,
       ),
+      Ticket(
+        id: 't-3',
+        dormitoryId: 'dorm-1',
+        kind: 'ariza',
+        category: 'Sıcak Su',
+        description: 'B Blok 2. katta sabah saatlerinde sıcak su basıncı düşüyor.',
+        status: TicketStatus.iletildi,
+        createdAt: now.subtract(const Duration(hours: 4)),
+        updatedAt: now.subtract(const Duration(hours: 4)),
+        blockName: 'B Blok',
+        roomNo: '214',
+        requesterName: 'Zeynep Arslan',
+      ),
+      Ticket(
+        id: 't-4',
+        dormitoryId: 'dorm-5',
+        kind: 'ariza',
+        category: 'Isınma',
+        description: 'Oda peteğinin alt kısmı ısınmıyor, hava yapılması gerekebilir.',
+        status: TicketStatus.islemeAlindi,
+        createdAt: now.subtract(const Duration(days: 1)),
+        updatedAt: now.subtract(const Duration(hours: 5)),
+        blockName: 'A Blok',
+        roomNo: '112',
+        requesterName: 'Emre Demir',
+      ),
     ];
     ticketEvents['t-1'] = [
       TicketEvent(id: 'te-1', status: TicketStatus.iletildi, isStaff: false, message: 'Talebiniz iletildi.', createdAt: now.subtract(const Duration(hours: 6))),
@@ -275,6 +412,13 @@ class DemoBackend {
     ticketEvents['t-2'] = [
       TicketEvent(id: 'te-3', status: TicketStatus.iletildi, isStaff: false, message: 'Talebiniz iletildi.', createdAt: now.subtract(const Duration(days: 3))),
       TicketEvent(id: 'te-4', status: TicketStatus.cozuldu, isStaff: true, message: 'Etüt salonuna 6 adet yeni grup priz takıldı.', createdAt: now.subtract(const Duration(days: 1))),
+    ];
+    ticketEvents['t-3'] = [
+      TicketEvent(id: 'te-5', status: TicketStatus.iletildi, isStaff: false, message: 'Talebiniz iletildi.', createdAt: now.subtract(const Duration(hours: 4))),
+    ];
+    ticketEvents['t-4'] = [
+      TicketEvent(id: 'te-6', status: TicketStatus.iletildi, isStaff: false, message: 'Talebiniz iletildi.', createdAt: now.subtract(const Duration(days: 1))),
+      TicketEvent(id: 'te-7', status: TicketStatus.islemeAlindi, isStaff: true, message: 'Isıtma teknisyeni gün içinde odayı kontrol edecek.', createdAt: now.subtract(const Duration(hours: 5))),
     ];
 
     for (final d in dorms) {
@@ -338,13 +482,14 @@ class DemoBackend {
     ];
 
     swapListings = [
+      // Erkek yurtları arası ilanlar (öğrenci varsayılan: İlhan Akıncı Erkek Yurdu - dorm-4)
       SwapListing(
         id: 'swap-1',
         userId: 'user-student-2',
-        fromDormId: 'dorm-4',
-        targetDormIds: const ['dorm-3'],
+        fromDormId: 'dorm-5',
+        targetDormIds: const ['dorm-4'],
         roomType: 'uc',
-        reason: 'Fakültem kampüs içinde olduğu için Eşref Bitlis Erkek Yurdu’na geçmek istiyorum.',
+        reason: 'Fakülteme daha yakın olmak için İlhan Akıncı Erkek Öğrenci Yurdu’na geçmek istiyorum.',
         urgency: 'acil',
         status: 'active',
         createdAt: now.subtract(const Duration(hours: 5)),
@@ -353,14 +498,27 @@ class DemoBackend {
       SwapListing(
         id: 'swap-2',
         userId: 'user-student-3',
-        fromDormId: 'dorm-3',
-        targetDormIds: const ['dorm-4'],
+        fromDormId: 'dorm-6',
+        targetDormIds: const ['dorm-4', 'dorm-5'],
         roomType: 'dort',
-        reason: 'Şehir merkezine daha yakın olmak için İlhan Akıncı Yurdu’na nakil arıyorum.',
+        reason: 'Arkadaşımla aynı yurtta kalmak için İlhan Akıncı veya Beydağı A Blok arıyorum.',
         urgency: 'normal',
         status: 'active',
         createdAt: now.subtract(const Duration(days: 1)),
         expiresAt: now.add(const Duration(days: 20)),
+      ),
+      // Kız yurtları arası ilanlar (erkek öğrenci hesabında RLS kuralı gereği gizlenir)
+      SwapListing(
+        id: 'swap-3',
+        userId: 'user-student-5',
+        fromDormId: 'dorm-1',
+        targetDormIds: const ['dorm-2', 'dorm-3'],
+        roomType: 'cift',
+        reason: 'Malatya Kız veya Gözde Kız Öğrenci Yurdu’na geçiş yapmak istiyorum.',
+        urgency: 'normal',
+        status: 'active',
+        createdAt: now.subtract(const Duration(hours: 9)),
+        expiresAt: now.add(const Duration(days: 25)),
       ),
     ];
 
@@ -371,7 +529,7 @@ class DemoBackend {
         id: 'p-1',
         userId: 'user-student-2',
         kind: PostKind.secondHand,
-        dormitoryId: 'dorm-3',
+        dormitoryId: 'dorm-4',
         blockName: 'B Blok',
         title: 'Mezuniyet nedeniyle temiz çalışma masası lambası & kettle',
         description: 'İkisi de sorunsuz çalışıyor. Ayrı ayrı veya birlikte verebilirim.',
@@ -385,7 +543,7 @@ class DemoBackend {
         id: 'p-2',
         userId: 'user-student-4',
         kind: PostKind.secondHand,
-        dormitoryId: 'dorm-3',
+        dormitoryId: 'dorm-4',
         blockName: 'A Blok',
         title: 'Veri Yapıları ve Algoritmalar Ders Notları + Kitap',
         description: 'Ücretsiz devrediyorum, alt dönem arkadaşların işine yarasın.',
@@ -399,7 +557,7 @@ class DemoBackend {
         id: 'p-3',
         userId: 'user-student-3',
         kind: PostKind.ride,
-        dormitoryId: 'dorm-3',
+        dormitoryId: 'dorm-4',
         blockName: 'A Blok',
         title: 'Cuma 17:30 MAŞTİ Otogar taksi paylaşımı',
         description: 'Yurt önünden MAŞTİ’ye taksiyle geçeceğim, 2 kişi daha katılabilir.',
@@ -415,7 +573,7 @@ class DemoBackend {
         id: 'p-4',
         userId: 'user-student-2',
         kind: PostKind.groupOrder,
-        dormitoryId: 'dorm-3',
+        dormitoryId: 'dorm-4',
         blockName: 'A Blok',
         title: 'Getir / Migros Hemen ortak market siparişi (A Blok)',
         description: 'Minimum sepet için 180 ₺ eksik, teslimat ücretini bölüşelim.',
@@ -431,7 +589,7 @@ class DemoBackend {
         id: 'p-5',
         userId: 'user-student-4',
         kind: PostKind.borrow,
-        dormitoryId: 'dorm-3',
+        dormitoryId: 'dorm-4',
         blockName: 'A Blok',
         title: 'Bu akşamlık buharlı ütü lazım (1 saatliğine)',
         description: 'Yarın sunumum var, gömlek ütüleyip hemen teslim edeceğim.',
@@ -445,7 +603,7 @@ class DemoBackend {
         id: 'p-6',
         userId: 'user-student-2',
         kind: PostKind.cargo,
-        dormitoryId: 'dorm-3',
+        dormitoryId: 'dorm-4',
         blockName: 'B Blok',
         title: '14:00–16:00 arası gelecek Trendyol kargomu teslim alabilecek var mı?',
         description: 'Derste olacağım, danışmadan teslim alıp akşam bana verebilecek arkadaş arıyorum.',
@@ -459,7 +617,7 @@ class DemoBackend {
         id: 'p-7',
         userId: 'user-student-3',
         kind: PostKind.game,
-        dormitoryId: 'dorm-3',
+        dormitoryId: 'dorm-4',
         blockName: 'C Blok',
         title: 'Akşam 21:00 Kampüs Halı Saha — Kaleci ve 1 Defans Aranıyor!',
         description: 'Saha kiralandı, eksik 2 kişi tamamlanınca kadro tamamdır.',
@@ -476,7 +634,7 @@ class DemoBackend {
         id: 'p-8',
         userId: 'user-student-4',
         kind: PostKind.skill,
-        dormitoryId: 'dorm-3',
+        dormitoryId: 'dorm-4',
         blockName: 'A Blok',
         title: 'Laptop Termal Macun Değişimi & Fan Temizliği / Format',
         description: 'Bilgisayar mühendisliği 4. sınıf öğrencisiyim, termal macun elimde mevcut.',
@@ -552,7 +710,7 @@ class DemoBackend {
     notifications = [
       AppNotification(id: 'n-1', type: 'announcement', title: '🚨 Planlı Sıcak Su Bakım Çalışması', body: 'Yarın 10:00 – 13:00 saatleri arasında sıcak su kesintisi yaşanacaktır.', isRead: false, createdAt: now.subtract(const Duration(hours: 3))),
       AppNotification(id: 'n-2', type: 'ticket', title: 'Talebiniz güncellendi', body: 'Teknik servis ekibine yönlendirildi, bugün kontrol edilecek.', isRead: false, createdAt: now.subtract(const Duration(hours: 2))),
-      AppNotification(id: 'n-3', type: 'swap', title: 'Birebir becayiş eşleşmesi bulundu!', body: 'İlhan Akıncı Yurdu → Eşref Bitlis Yurdu yönünde karşılıklı ilan mevcut.', isRead: true, createdAt: now.subtract(const Duration(hours: 5))),
+      AppNotification(id: 'n-3', type: 'swap', title: 'Birebir becayiş eşleşmesi bulundu!', body: 'Beydağı A Blok Erkek Yurdu → İlhan Akıncı Erkek Yurdu yönünde karşılıklı ilan mevcut.', isRead: true, createdAt: now.subtract(const Duration(hours: 5))),
     ];
 
     reports = [

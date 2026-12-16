@@ -4,9 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
+import 'staff_login_screen.dart';
 
-enum _Mode { student, staffPassword, staffOtp }
-
+/// Öğrenci Kayıt / Giriş Ekranı (.edu.tr + 6 haneli OTP).
+/// Yurt memuru ve sistem yöneticisi girişi ayrı `StaffLoginScreen` üzerinden yapılır.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
   @override
@@ -16,25 +17,20 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _email = TextEditingController();
   final _code = TextEditingController();
-  final _password = TextEditingController();
-  _Mode _mode = _Mode.student;
   bool _codeSent = false;
   bool _busy = false;
-
-  bool get _isStaff => _mode != _Mode.student;
 
   @override
   void dispose() {
     _email.dispose();
     _code.dispose();
-    _password.dispose();
     super.dispose();
   }
 
   String? _validateEmail() {
     final e = _email.text.trim().toLowerCase();
     if (!e.contains('@')) return 'Geçerli bir e-posta adresi girin.';
-    if (!_isStaff && !e.endsWith('.edu.tr')) {
+    if (!e.endsWith('.edu.tr')) {
       return 'Kayıt için üniversite e-postanız (.edu.tr uzantılı) gereklidir.';
     }
     return null;
@@ -43,16 +39,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Future<void> _submit() async {
     final err = _validateEmail();
     if (err != null) return toast(context, err, error: true);
+    if (!AppConfig.isConfigured) {
+      return toast(context, 'Canlı Supabase bağlantısı henüz yapılandırılmadı. Aşağıdaki Önizleme / Demo butonlarıyla tüm panelleri inceleyebilirsiniz.');
+    }
     final repo = ref.read(coreRepoProvider);
     setState(() => _busy = true);
     try {
-      if (_mode == _Mode.staffPassword) {
-        await repo.staffSignIn(_email.text, _password.text);
-      } else if (!_codeSent) {
+      if (!_codeSent) {
         await repo.sendOtp(_email.text);
         if (mounted) {
           setState(() => _codeSent = true);
-          toast(context, 'Doğrulama kodu e-posta adresinize gönderildi.');
+          toast(context, '6 haneli doğrulama kodu e-posta adresinize gönderildi.');
         }
       } else {
         if (_code.text.trim().length < 6) {
@@ -68,22 +65,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
-  void _switch(_Mode m) => setState(() {
-        _mode = m;
-        _codeSent = false;
-        _code.clear();
-        _password.clear();
-      });
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final otpStep = _mode != _Mode.staffPassword && _codeSent;
-    final buttonLabel = _mode == _Mode.staffPassword
-        ? 'Giriş Yap'
-        : otpStep
-            ? 'Doğrula ve Giriş Yap'
-            : 'Doğrulama Kodu Gönder';
+    final buttonLabel = _codeSent ? 'Doğrula ve Giriş Yap' : 'Doğrulama Kodu Gönder';
 
     return Scaffold(
       body: SafeArea(
@@ -104,36 +89,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     child: const Icon(Icons.apartment_rounded, color: Colors.white, size: 44),
                   ),
                 ),
-                const SizedBox(height: 20),
-                Text('Malatya Yurt', textAlign: TextAlign.center, style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 18),
+                Text('cepteYURT', textAlign: TextAlign.center, style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -0.5)),
                 const SizedBox(height: 4),
                 Text(
-                  _isStaff ? 'Personel Girişi' : 'Öğrenci kaydı / girişi',
+                  'Malatya Yurt Öğrencileri Platformu',
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyLarge?.copyWith(color: Colors.black54),
+                  style: theme.textTheme.bodyMedium?.copyWith(color: Colors.black54),
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 6),
+                Center(
+                  child: Pill('Öğrenci Kaydı ve Girişi', color: AppColors.primary, icon: Icons.school_outlined),
+                ),
+                const SizedBox(height: 24),
                 TextField(
                   controller: _email,
-                  enabled: !otpStep,
+                  enabled: !_codeSent,
                   keyboardType: TextInputType.emailAddress,
                   autofillHints: const [AutofillHints.email],
-                  decoration: InputDecoration(
-                    labelText: _isStaff ? 'Kurumsal e-posta' : 'Üniversite e-postası',
-                    hintText: _isStaff ? 'ad.soyad@kurum.gov.tr' : 'ogrenci@universite.edu.tr',
-                    prefixIcon: const Icon(Icons.mail_outline),
+                  decoration: const InputDecoration(
+                    labelText: 'Üniversite e-postası',
+                    hintText: 'ogrenci@inonu.edu.tr',
+                    prefixIcon: Icon(Icons.mail_outline),
                   ),
                 ),
-                if (_mode == _Mode.staffPassword) ...[
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _password,
-                    obscureText: true,
-                    onSubmitted: (_) => _submit(),
-                    decoration: const InputDecoration(labelText: 'Şifre', prefixIcon: Icon(Icons.lock_outline)),
-                  ),
-                ],
-                if (otpStep) ...[
+                if (_codeSent) ...[
                   const SizedBox(height: 12),
                   TextField(
                     controller: _code,
@@ -152,64 +132,76 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                       : Text(buttonLabel),
                 ),
-                if (otpStep)
-                  TextButton(onPressed: _busy ? null : () => setState(() => _codeSent = false), child: const Text('E-postayı değiştir / kodu tekrar gönder')),
-                if (!_isStaff)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(
-                      'Yalnızca .edu.tr uzantılı üniversite e-postası ile kayıt olunabilir. '
-                      'Adresinize gönderilen 6 haneli kod ile hesabınız “Doğrulanmış Öğrenci” olur.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(color: Colors.black54),
+                if (_codeSent)
+                  TextButton(
+                    onPressed: _busy ? null : () => setState(() => _codeSent = false),
+                    child: const Text('E-postayı değiştir / kodu tekrar gönder'),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    'Yalnızca .edu.tr uzantılı kurumsal üniversite e-postası ile kayıt olunabilir. '
+                    'Kod doğrulandığında hesabınız “Doğrulanmış Öğrenci” statüsü kazanır.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(color: Colors.black54),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const Divider(),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StaffLoginScreen())),
+                  icon: const Icon(Icons.admin_panel_settings_outlined),
+                  label: const Text('Personel / Yönetici Girişi'),
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                ),
+                if (!AppConfig.isConfigured) ...[
+                  const SizedBox(height: 16),
+                  Card(
+                    color: AppColors.primary.withValues(alpha: 0.06),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        const Row(children: [
+                          Icon(Icons.science_outlined, size: 18, color: AppColors.primary),
+                          SizedBox(width: 6),
+                          Expanded(child: Text('Canlı Önizleme / Demo Modu', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
+                        ]),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Supabase bağlantısı henüz aktif değil. Üç ayrı rol arayüzünü yerel verilerle inceleyin:',
+                          style: TextStyle(fontSize: 11.5, color: Colors.black54),
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(spacing: 8, runSpacing: 8, children: [
+                          ActionChip(
+                            avatar: const Icon(Icons.school_outlined, size: 16),
+                            label: const Text('Öğrenci Paneli'),
+                            onPressed: () {
+                              ref.read(demoModeProvider.notifier).enable(UserRole.student);
+                              ref.read(demoRoleProvider.notifier).setRole(UserRole.student);
+                            },
+                          ),
+                          ActionChip(
+                            avatar: const Icon(Icons.support_agent, size: 16),
+                            label: const Text('Yurt Memuru'),
+                            onPressed: () {
+                              ref.read(demoModeProvider.notifier).enable(UserRole.staff);
+                              ref.read(demoRoleProvider.notifier).setRole(UserRole.staff);
+                            },
+                          ),
+                          ActionChip(
+                            avatar: const Icon(Icons.admin_panel_settings_outlined, size: 16),
+                            label: const Text('Sistem Yöneticisi'),
+                            onPressed: () {
+                              ref.read(demoModeProvider.notifier).enable(UserRole.admin);
+                              ref.read(demoRoleProvider.notifier).setRole(UserRole.admin);
+                            },
+                          ),
+                        ]),
+                      ]),
                     ),
                   ),
-                if (_mode == _Mode.staffPassword)
-                  TextButton(onPressed: () => _switch(_Mode.staffOtp), child: const Text('Şifremi bilmiyorum, e-posta koduyla gir')),
-                const SizedBox(height: 24),
-                const Divider(),
-                TextButton.icon(
-                  onPressed: () => _switch(_isStaff ? _Mode.student : _Mode.staffPassword),
-                  icon: Icon(_isStaff ? Icons.school_outlined : Icons.badge_outlined),
-                  label: Text(_isStaff ? 'Öğrenci girişine dön' : 'Personel Girişi'),
-                ),
-                const SizedBox(height: 12),
-                Card(
-                  color: AppColors.primary.withValues(alpha: 0.06),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      const Row(children: [
-                        Icon(Icons.play_circle_outline, size: 18, color: AppColors.primary),
-                        SizedBox(width: 6),
-                        Text('Hızlı Demo / Sunum Modu', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                      ]),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Örnek Malatya yurt verileriyle tüm ekranları anında test edin:',
-                        style: TextStyle(fontSize: 12, color: Colors.black54),
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(spacing: 8, runSpacing: 8, children: [
-                        ActionChip(
-                          avatar: const Icon(Icons.school_outlined, size: 16),
-                          label: const Text('Öğrenci'),
-                          onPressed: () => ref.read(demoModeProvider.notifier).enable(UserRole.student),
-                        ),
-                        ActionChip(
-                          avatar: const Icon(Icons.support_agent, size: 16),
-                          label: const Text('Yurt Memuru'),
-                          onPressed: () => ref.read(demoModeProvider.notifier).enable(UserRole.staff),
-                        ),
-                        ActionChip(
-                          avatar: const Icon(Icons.admin_panel_settings_outlined, size: 16),
-                          label: const Text('Sistem Yöneticisi'),
-                          onPressed: () => ref.read(demoModeProvider.notifier).enable(UserRole.admin),
-                        ),
-                      ]),
-                    ]),
-                  ),
-                ),
+                ],
               ]),
             ),
           ),

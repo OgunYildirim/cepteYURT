@@ -6,21 +6,13 @@ import '../../data/providers.dart';
 import '../../models/models.dart';
 import '../modules/meals_screen.dart';
 import '../modules/notifications_screen.dart';
-import 'staff_admin.dart';
 import 'staff_announcements.dart';
 import 'staff_meals.dart';
 import 'staff_tickets.dart';
 
-/// Memurun (veya yöneticinin) çalıştığı yurt. Yönetici için seçilebilir.
-class StaffDormNotifier extends Notifier<String?> {
-  @override
-  String? build() => ref.watch(profileProvider.select((p) => p.value?.dormitoryId));
-  void set(String? id) => state = id;
-}
-
-final staffDormProvider = NotifierProvider<StaffDormNotifier, String?>(StaffDormNotifier.new);
-
-/// Personel Yönetim Paneli — 3 sekme (öğrenci sosyal alanları görünmez)
+/// Yurt Memuru Paneli — Öğrenci ve Sistem Yöneticisi arayüzlerinden tamamen ayrı.
+/// Tam 3 operasyonel sekme: Gelen Talepler, Duyuru & Tesis, Yemek & Kantin.
+/// Sosyal alanlara (Becayiş, İkinci El, Yol Arkadaşı, Sohbet) erişim yoktur.
 class StaffShell extends ConsumerStatefulWidget {
   const StaffShell({super.key, this.initialIndex = 0});
   final int initialIndex;
@@ -29,7 +21,8 @@ class StaffShell extends ConsumerStatefulWidget {
 }
 
 class _StaffShellState extends ConsumerState<StaffShell> {
-  late int _index = widget.initialIndex;
+  static const _brandColor = Color(0xFF1E3A5F);
+  late int _index = widget.initialIndex.clamp(0, 2);
 
   Future<void> _editContact(Dormitory d) async {
     final phone = TextEditingController(text: d.phone ?? '');
@@ -48,11 +41,14 @@ class _StaffShellState extends ConsumerState<StaffShell> {
             TextField(controller: stop, decoration: const InputDecoration(labelText: 'En yakın durak')),
           ]),
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')), FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(80, 40)), onPressed: () => Navigator.pop(c, true), child: const Text('Kaydet'))],
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(80, 40)), onPressed: () => Navigator.pop(c, true), child: const Text('Kaydet')),
+        ],
       ),
     );
     if (ok == true && mounted) {
-      if (await run(context, () => ref.read(coreRepoProvider).updateDormContact(d.id, phone: phone.text.trim(), address: address.text.trim(), nearestStop: stop.text.trim()), success: 'Güncellendi')) {
+      if (await run(context, () => ref.read(coreRepoProvider).updateDormContact(d.id, phone: phone.text.trim(), address: address.text.trim(), nearestStop: stop.text.trim()), success: 'İletişim bilgileri güncellendi')) {
         ref.invalidate(dormsProvider);
       }
     }
@@ -65,44 +61,39 @@ class _StaffShellState extends ConsumerState<StaffShell> {
   Widget build(BuildContext context) {
     final me = ref.watch(meProvider);
     final dorms = ref.watch(dormsProvider).value ?? [];
-    final dormId = ref.watch(staffDormProvider);
+    final dormId = me.dormitoryId;
     final dorm = dorms.where((d) => d.id == dormId).firstOrNull;
-    final isAdmin = me.role == UserRole.admin;
-    final titles = [
-      'Gelen Talepler',
-      'Duyuru & Tesis',
-      'Yemek & Kantin',
-      if (isAdmin) 'Yönetim & Moderasyon',
-    ];
-    final safeIndex = _index >= titles.length ? 0 : _index;
+    const titles = ['Gelen Talepler', 'Duyuru & Tesis', 'Yemek & Kantin'];
 
-    Widget body;
-    if (dormId == null) {
-      body = EmptyState(message: isAdmin ? 'Yönetmek için üstten bir yurt seçin.' : 'Hesabınıza henüz bir yurt atanmamış. Sistem yöneticisiyle iletişime geçin.', icon: Icons.apartment_outlined);
-    } else {
-      body = IndexedStack(index: safeIndex, children: [
-        StaffTicketsTab(isAdmin: isAdmin),
-        StaffAnnouncementsTab(dormId: dormId),
-        StaffMealsTab(dormId: dormId),
-        if (isAdmin) const StaffAdminTab(),
-      ]);
-    }
+    final body = dormId == null
+        ? const EmptyState(
+            message: 'Hesabınıza henüz bir yurt atanmamış. Sistem yöneticisiyle iletişime geçin.',
+            icon: Icons.apartment_outlined,
+          )
+        : IndexedStack(index: _index, children: [
+            StaffTicketsTab(dormId: dormId),
+            StaffAnnouncementsTab(dormId: dormId),
+            StaffMealsTab(dormId: dormId),
+          ]);
 
     return Scaffold(
       appBar: AppBar(
+        backgroundColor: _brandColor,
+        foregroundColor: Colors.white,
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(titles[safeIndex], style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-          Text(isAdmin ? 'Sistem Yöneticisi • ${dorm?.name ?? ''}' : (dorm?.name ?? 'Yurt Memuru'), style: const TextStyle(fontSize: 12, color: Colors.black54)),
+          Text(titles[_index], style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: Colors.white)),
+          Text(
+            'Yurt Memuru Paneli • ${dorm?.name ?? 'Atama Bekleniyor'}',
+            style: const TextStyle(fontSize: 11.5, color: Colors.white70),
+            overflow: TextOverflow.ellipsis,
+          ),
         ]),
         actions: [
-          if (isAdmin)
-            PopupMenuButton<String>(
-              icon: const Icon(Icons.apartment),
-              tooltip: 'Yurt seç',
-              onSelected: (v) => ref.read(staffDormProvider.notifier).set(v),
-              itemBuilder: (_) => [for (final d in dorms) CheckedPopupMenuItem(value: d.id, checked: d.id == dormId, child: Text(d.name))],
-            ),
-          IconButton(icon: const Icon(Icons.notifications_outlined), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen()))),
+          IconButton(
+            tooltip: 'Bildirimler',
+            icon: const Icon(Icons.notifications_outlined),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
+          ),
           PopupMenuButton<String>(
             onSelected: (v) async {
               if (v == 'contact' && dorm != null) await _editContact(dorm);
@@ -123,14 +114,12 @@ class _StaffShellState extends ConsumerState<StaffShell> {
       ),
       body: body,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: safeIndex,
+        selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: [
-          const NavigationDestination(icon: Icon(Icons.assignment_outlined), selectedIcon: Icon(Icons.assignment, color: AppColors.primary), label: 'Talepler'),
-          const NavigationDestination(icon: Icon(Icons.campaign_outlined), selectedIcon: Icon(Icons.campaign, color: AppColors.primary), label: 'Duyuru & Tesis'),
-          const NavigationDestination(icon: Icon(Icons.restaurant_outlined), selectedIcon: Icon(Icons.restaurant, color: AppColors.primary), label: 'Yemek & Kantin'),
-          if (isAdmin)
-            const NavigationDestination(icon: Icon(Icons.admin_panel_settings_outlined), selectedIcon: Icon(Icons.admin_panel_settings, color: AppColors.primary), label: 'Yönetim'),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.assignment_outlined), selectedIcon: Icon(Icons.assignment, color: _brandColor), label: 'Talepler'),
+          NavigationDestination(icon: Icon(Icons.campaign_outlined), selectedIcon: Icon(Icons.campaign, color: _brandColor), label: 'Duyuru & Tesis'),
+          NavigationDestination(icon: Icon(Icons.restaurant_outlined), selectedIcon: Icon(Icons.restaurant, color: _brandColor), label: 'Yemek & Kantin'),
         ],
       ),
     );
@@ -144,5 +133,5 @@ final recentMealsProvider = FutureProvider.autoDispose.family<List<Meal>, String
   return ref.watch(coreRepoProvider).meals(dormId, today.subtract(const Duration(days: 6)), today.add(const Duration(days: 6)));
 });
 
-// weekMealsProvider yeniden dışa aktarım (menü yönetimi sekmesi kullanır)
+// weekMealsProvider yeniden dışa aktarım
 final staffWeekMealsProvider = weekMealsProvider;

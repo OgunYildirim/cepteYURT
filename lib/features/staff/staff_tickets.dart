@@ -5,12 +5,11 @@ import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
 import '../modules/tickets_screens.dart';
-import 'staff_shell.dart';
 
-/// 1. Gelen Talepler — kategori, blok ve duruma göre filtreleme
+/// 1. Gelen Talepler — yalnızca memurun görevli olduğu yurdun arıza ve şikayetleri
 class StaffTicketsTab extends ConsumerStatefulWidget {
-  const StaffTicketsTab({super.key, required this.isAdmin});
-  final bool isAdmin;
+  const StaffTicketsTab({super.key, required this.dormId});
+  final String dormId;
   @override
   ConsumerState<StaffTicketsTab> createState() => _StaffTicketsTabState();
 }
@@ -31,14 +30,12 @@ class _StaffTicketsTabState extends ConsumerState<StaffTicketsTab> {
 
   @override
   Widget build(BuildContext context) {
-    final dormId = ref.watch(staffDormProvider);
     final q = _query.trim().toLowerCase();
     return AsyncView<List<Ticket>>(
       value: ref.watch(staffTicketsProvider),
       onRetry: () => ref.invalidate(staffTicketsProvider),
       builder: (all) {
-        // Yönetici seçili yurdun, memur zaten kendi yurdunun taleplerini görür
-        final scoped = widget.isAdmin ? all.where((t) => true).toList() : all;
+        final scoped = all.where((t) => t.dormitoryId == null || t.dormitoryId == widget.dormId).toList();
         final cats = {...scoped.map((t) => t.category)}.toList()..sort();
         final blocks = {...scoped.map((t) => t.blockName).whereType<String>()}.toList()..sort();
         final list = scoped
@@ -94,7 +91,6 @@ class _StaffTicketsTabState extends ConsumerState<StaffTicketsTab> {
                   ref.invalidate(staffTicketsProvider);
                 },
               ),
-            if (dormId == null) const SizedBox(),
           ]),
         );
       },

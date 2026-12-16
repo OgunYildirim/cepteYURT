@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/core.dart';
 import 'data/demo_backend.dart';
 import 'data/providers.dart';
+import 'features/admin/admin_shell.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/profile_setup_screen.dart';
 import 'features/modules/laundry_screen.dart';
@@ -22,17 +23,17 @@ Future<void> main() async {
     // ignore: deprecated_member_use
     await Supabase.initialize(url: AppConfig.url, anonKey: AppConfig.anonKey);
   }
-  runApp(ProviderScope(retry: (_, _) => null, child: const MalatyaYurtApp()));
+  runApp(ProviderScope(retry: (_, _) => null, child: const CepteYurtApp()));
 }
 
-class MalatyaYurtApp extends ConsumerWidget {
-  const MalatyaYurtApp({super.key});
+class CepteYurtApp extends ConsumerWidget {
+  const CepteYurtApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
     return MaterialApp(
-      title: 'Malatya Yurt',
+      title: 'cepteYURT',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(brightness: Brightness.light),
       darkTheme: buildTheme(brightness: Brightness.dark),
@@ -49,9 +50,11 @@ class MalatyaYurtApp extends ConsumerWidget {
   }
 }
 
-/// Oturum ve rol durumuna göre doğru arayüzü seçer:
-/// giriş yok → Login, öğrenci (profil eksik) → Kurulum, öğrenci → Öğrenci arayüzü,
-/// memur/yönetici → Personel paneli (öğrenci arayüzü gizlenir).
+/// Oturum ve rol durumuna göre 3 tamamen ayrı arayüzden birini açar:
+/// - Giriş yok → Öğrenci giriş/kayıt ekranı (Personel / Yönetici girişi ayrı ekrandadır)
+/// - `UserRole.student` → Profil eksikse Kurulum, tamsa Öğrenci Paneli (`StudentShell`)
+/// - `UserRole.staff` → 3 sekmeli Yurt Memuru Paneli (`StaffShell`)
+/// - `UserRole.admin` → 4 sekmeli Sistem Yöneticisi Paneli (`AdminShell`)
 class AuthGate extends ConsumerWidget {
   const AuthGate({super.key});
 
@@ -74,7 +77,7 @@ class AuthGate extends ConsumerWidget {
         'laundry' => const LaundryScreen(),
         'meals' => const MealsScreen(),
         'staff' => const StaffShell(initialIndex: 0),
-        'admin' => const StaffShell(initialIndex: 3),
+        'admin' => const AdminShell(initialIndex: 0),
         _ => const StudentShell(initialIndex: 0),
       };
       return Column(children: [
@@ -84,8 +87,6 @@ class AuthGate extends ConsumerWidget {
     }
 
     final isDemo = ref.watch(demoModeProvider);
-    if (!AppConfig.isConfigured && !isDemo) return const _ConfigMissingScreen();
-
     final uid = ref.watch(userIdProvider);
     if (uid.isLoading) return const _Splash();
     if (uid.value == null) return const LoginScreen();
@@ -102,11 +103,11 @@ class AuthGate extends ConsumerWidget {
       ),
       data: (p) {
         if (p == null) return const LoginScreen();
-        final child = p.isStaff
-            ? const StaffShell()
-            : p.needsSetup
-                ? const ProfileSetupScreen()
-                : const StudentShell();
+        final child = switch (p.role) {
+          UserRole.admin => const AdminShell(),
+          UserRole.staff => const StaffShell(),
+          UserRole.student => p.needsSetup ? const ProfileSetupScreen() : const StudentShell(),
+        };
         if (!isDemo) return child;
         return Column(children: [
           const _DemoRoleBanner(),
@@ -117,8 +118,8 @@ class AuthGate extends ConsumerWidget {
   }
 }
 
-/// Demo modundayken Öğrenci / Yurt Memuru / Sistem Yöneticisi
-/// rolleri arasında anında geçiş yapmayı sağlayan üst şerit.
+/// Yalnızca Demo / Önizleme modundayken Öğrenci / Yurt Memuru / Sistem Yöneticisi
+/// panelleri arasında geçiş yapılmasını sağlayan üst şerit.
 class _DemoRoleBanner extends ConsumerWidget {
   const _DemoRoleBanner();
 
@@ -128,7 +129,9 @@ class _DemoRoleBanner extends ConsumerWidget {
     void switchRole(UserRole r) {
       ref.read(demoRoleProvider.notifier).setRole(r);
       ref.invalidate(profileProvider);
-      ref.invalidate(staffDormProvider);
+      ref.invalidate(staffTicketsProvider);
+      ref.invalidate(myTicketsProvider);
+      ref.invalidate(swapListingsProvider);
     }
 
     return Material(
@@ -199,122 +202,4 @@ class _Splash extends StatelessWidget {
   const _Splash();
   @override
   Widget build(BuildContext context) => const Scaffold(body: Center(child: CircularProgressIndicator()));
-}
-
-class _ConfigMissingScreen extends ConsumerWidget {
-  const _ConfigMissingScreen();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    void startDemo(UserRole role) {
-      ref.read(demoModeProvider.notifier).enable(role);
-      ref.read(demoRoleProvider.notifier).setRole(role);
-    }
-
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Center(
-                  child: Container(
-                    width: 80,
-                    height: 80,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(colors: [AppColors.primary, Color(0xFF14B8A6)]),
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    child: const Icon(Icons.apartment_rounded, size: 42, color: Colors.white),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Malatya Yurt Mobil Platformu',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'İki Bölgeli (Resmi Yurt İşlemleri & Öğrenci Meydanı) Mimari',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.black54),
-                ),
-                const SizedBox(height: 24),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      const Row(children: [
-                        Icon(Icons.rocket_launch_outlined, color: AppColors.primary),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Canlı Demo / Sunum Modunda Başlat',
-                            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-                          ),
-                        ),
-                      ]),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Malatya’daki 4 yurt, 18 hizmet modülü, canlı çamaşırhane sayacı, arıza/şikayet biletleri, becayiş çapraz eşleşmesi ve personel/yönetici panellerini örnek verilerle hemen inceleyin:',
-                        style: TextStyle(color: Colors.black54, fontSize: 13),
-                      ),
-                      const SizedBox(height: 14),
-                      FilledButton.icon(
-                        onPressed: () => startDemo(UserRole.student),
-                        icon: const Icon(Icons.school_outlined),
-                        label: const Text('Öğrenci Arayüzü ile Başlat'),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () => startDemo(UserRole.staff),
-                            icon: const Icon(Icons.support_agent, size: 18),
-                            label: const Text('Yurt Memuru'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () => startDemo(UserRole.admin),
-                            icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
-                            label: const Text('Yönetici'),
-                          ),
-                        ),
-                      ]),
-                    ]),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Row(children: [
-                        Icon(Icons.storage_outlined, size: 18, color: Colors.black54),
-                        SizedBox(width: 6),
-                        Expanded(child: Text('Supabase Veritabanı Bağlantısı', style: TextStyle(fontWeight: FontWeight.w700))),
-                      ]),
-                      const SizedBox(height: 8),
-                      const SelectableText(
-                        'Gerçek Supabase arka ucuyla çalıştırmak için:\n'
-                        '1) supabase/migrations/ altındaki 0001, 0002, 0003 SQL dosyalarını ve supabase/seed.sql dosyasını çalıştırın.\n'
-                        '2) Uygulamayı şu parametrelerle başlatın:\n'
-                        'flutter run --dart-define=SUPABASE_URL=https://xxxx.supabase.co --dart-define=SUPABASE_ANON_KEY=eyJ...',
-                        style: TextStyle(fontSize: 12, color: Colors.black54),
-                      ),
-                    ]),
-                  ),
-                ),
-              ]),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

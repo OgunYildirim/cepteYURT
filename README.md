@@ -1,38 +1,62 @@
 # cepteYURT — Malatya Yurt Öğrencileri Mobil Platformu
 
-Malatya’daki 4 üniversite yurdunda barınan öğrenciler ile yurt yönetimi arasındaki süreçleri tek mobil istemcide toplayan, ancak **hem arayüz hem de veritabanı yetki düzeyinde** resmi işlemleri ve öğrenci topluluk alanlarını kesin çizgilerle ayıran **İki Bölgeli** Flutter & Supabase mobil uygulaması.
+Malatya’daki **7 üniversite yurdunda** barınan öğrenciler ile yurt yönetimi arasındaki süreçleri tek mobil istemcide toplayan, ancak **hem arayüz hem de veritabanı yetki düzeyinde** resmi işlemleri ve öğrenci topluluk alanlarını kesin çizgilerle ayıran **İki Bölgeli** Flutter & Supabase mobil platformu.
+
+> Bu proje **PDD (Prompt Driven Development)** yaklaşımıyla dokümante edilmiştir. Tüm gereksinimler, veri modeli, ekran envanteri, yetkilendirme kuralları ve tekrarlanabilir yapay zekâ prompt’ları anlamlı klasörlere ayrılmış olarak **[`docs/00-BASLA-BURADAN.md`](docs/00-BASLA-BURADAN.md)** altında yer almaktadır.
 
 ---
 
-## Temel Mimari: İki Bölgeli Tasarım
+## Kapsanan Yurtlar (7 Yurt — 3 Kız, 4 Erkek)
 
-1. **Resmi Yurt İşlemleri (Yönetim Entegreli)**
-   - **Duyurular & Acil Bildirimler:** Tüm yurda veya seçili bloklara hedefli resmi duyurular ve öne çıkan slider akışı.
-   - **Yemek Menüsü & Talep–İstek:** Günlük/haftalık kahvaltı ve akşam yemeği listesi, kalori bilgisi, öğün başına tekil 1–5 yıldız puanlama, canlı *Yemekhaneden / Dışarıdan Yedim* katılım oylaması ve `+1` destek sıralamalı yemek istek panosu.
-   - **Arıza & Anonim Şikayet Biletleri:** En fazla 3 fotoğraflı talep oluşturma, yalnızca şikayetlerde geçerli *"Kimliğimi memura gizle"* anonimlik seçeneği ve 4 aşamalı canlı durum zaman çizelgesi (`İletildi → İnceleniyor → İşleme Alındı → Çözüldü`).
-   - **Yurt Konum & Adres Rehberi:** Malatya’daki 4 yurdun açık adresi, tek tıkla adres kopyalama, haritada yol tarifi açma, paylaşma, danışma telefonu ve en yakın durak bilgisi.
-   - **Ulaşım & Ring Saatleri:** Hafta içi / hafta sonu ayrımı ve sonraki sefere kalan süre sayacı.
-   - **Kantin Fiyat Listesi:** Kategorili salt-okunur güncel fiyat rehberi.
+1. **Eşref Bitlis Kız Öğrenci Yurdu** (`kiz`)
+2. **Malatya Kız Öğrenci Yurdu** (`kiz`)
+3. **Gözde Kız Öğrenci Yurdu** (`kiz`)
+4. **İlhan Akıncı Erkek Öğrenci Yurdu** (`erkek`)
+5. **Beydağı A Blok Erkek Öğrenci Yurdu** (`erkek`)
+6. **Beydağı B Blok Erkek Öğrenci Yurdu** (`erkek`)
+7. **Battalgazi Erkek Öğrenci Yurdu** (`erkek`)
 
-2. **Öğrenci Meydanı (Yurt Memurlarına Tamamen Kapalı)**
-   - **Canlı Çamaşırhane Takibi (1–17):** Boş, Dolu (canlı geri sayım) ve Arızalı makine ızgarası, *"Bittiğinde Bildir"* hatırlatıcısı ve aynı anda tek makine kilitleme koruması.
-   - **Becayiş (Yurtlar Arası Nakil):** Kız/Erkek yurt tipine göre otomatik filtreleme, **Otomatik Çapraz Eşleşme**, onaylı uygulama içi sohbet ve tamamlanan ilanların otomatik arşivlenmesi.
-   - **İkinci El & Eşya Devri, Yol Arkadaşı, Ortak Sipariş:** Kategorili/fotoğraflı ilanlar ve katılımcı grup sohbetleri.
-   - **Ödünç & Acil İhtiyaç:** 24 saat sonunda otomatik yayından kalkan blok içi yardımlaşma panosu.
-   - **Kargo Yardımlaşma:** Teslimat kodu ilanda gizlenir; yalnızca ilan sahibi talebi onayladığında özel sohbetten iletilir.
-   - **Oyun & Spor (4. Aranıyor), Yurt İçi Yetenek & Destek, Malatya Mekan Önerileri:** Süreli etkinlik odaları, ücretsiz/sembolik ücretli öğrenci desteği ve öğrenci indirimi rozetli mekan rehberi.
+---
 
-3. **Rol Bazlı Yönetim Paneli**
-   - **Yurt Memuru Paneli (3 Sekme):** Öğrenci sosyal alanlarını hiç görmez; yalnızca görevli olduğu yurdun *Gelen Talepler*, *Duyuru & Tesis (arızalı çamaşır makinesi yönetimi)* ve *Yemek & Kantin* ekranlarına erişir.
-   - **Sistem Yöneticisi Paneli:** Tüm yurtlar için istatistikler, yurt/kapasite/koordinat yönetimi, personel yetkilendirme (`staff_invites`) ve şikayet moderasyonu.
+## Üç Ayrı Rol ve İzole Arayüzler
+
+| Rol | Giriş Ekranı | Panel | Erişim Kapsamı |
+| --- | --- | --- | --- |
+| **Doğrulanmış Öğrenci** | `LoginScreen` (`.edu.tr` + 6 haneli OTP) | `StudentShell` (4 sekme) | Ana Sayfa, 18 modüllü Hizmetler Kataloğu, Öğrenci Meydanı (sosyal alan), Profil & Taleplerim |
+| **Yurt Memuru** | `StaffLoginScreen` (sadece davetli hesap) | `StaffShell` (3 sekme) | Yalnızca görevli olduğu yurdun *Gelen Talepler*, *Duyuru & Tesis (çamaşır makineleri)* ve *Yemek & Kantin* ekranları; sosyal alanlara erişimi kapalı |
+| **Sistem Yöneticisi** | `StaffLoginScreen` (sadece davetli hesap) | `AdminShell` (4 sekme) | Tüm 7 yurt için *Genel Bakış & İstatistik*, *Yurtlar & Kapasite*, *Kullanıcı & Rol Yönetimi (`staff_invites`)* ve *Moderasyon* |
 
 ---
 
 ## Teknoloji Yığını
 
 - **İstemci:** Flutter 3 / Dart 3 (`flutter_riverpod`, `supabase_flutter`, `intl`, `image_picker`, `url_launcher`, `share_plus`, `uuid`)
-- **Arka Uç & Veritabanı:** Supabase (PostgreSQL, Row Level Security / RLS, RPC fonksiyonları, Realtime WebSocket, Storage, `pg_cron`)
-- **Canlı Demo Modu:** Supabase yapılandırması olmadan da tüm Öğrenci, Yurt Memuru ve Sistem Yöneticisi akışlarının anında denenebilmesi için yerleşik bellek içi `DemoBackend` içerir.
+- **Arka Uç & Veritabanı:** Supabase (PostgreSQL — **33 tablo**, Row Level Security / RLS, RPC fonksiyonları, Realtime WebSocket, Storage, `pg_cron`)
+- **Önizleme / Demo Modu:** Canlı Supabase anahtarı verilmeden çalıştırıldığında üç ayrı paneli (Öğrenci, Yurt Memuru, Sistem Yöneticisi) ve 7 yurdu yerel `DemoBackend` verileriyle inceleme imkânı sunar.
+
+---
+
+## PDD Dokümantasyon Yapısı
+
+Detaylı indeks ve izlenebilirlik matrisi için: **[`docs/00-BASLA-BURADAN.md`](docs/00-BASLA-BURADAN.md)**
+
+```text
+docs/
+├── 00-BASLA-BURADAN.md
+├── 01-analiz-ve-gereksinimler/
+├── 02-mimari-ve-veritabani/
+├── 03-tasarim-ve-arayuz/
+├── 04-moduller/
+│   ├── kimlik-ve-roller/
+│   ├── ogrenci-paneli/
+│   └── yonetim-panelleri/
+└── 05-promptlar/
+    ├── 01-kurulum-ve-veritabani/
+    ├── 02-kimlik-ve-roller/
+    ├── 03-ogrenci-uygulamasi/
+    ├── 04-memur-ve-yonetici-panelleri/
+    └── 05-iyilestirme-ve-test/
+```
 
 ---
 
@@ -40,16 +64,16 @@ Malatya’daki 4 üniversite yurdunda barınan öğrenciler ile yurt yönetimi a
 
 `supabase/` klasöründeki SQL dosyalarını Supabase SQL Editor üzerinden sırayla çalıştırın:
 
-1. `supabase/migrations/0001_schema.sql` — Tablolar, enum tipleri ve indeksler
-2. `supabase/migrations/0002_logic.sql` — `.edu.tr` alan adı doğrulama tetikleyicileri, çapraz becayiş eşleşmesi, çamaşırhane & bilet RPC’leri ve görünümler
+1. `supabase/migrations/0001_schema.sql` — 33 tablo, enum tipleri, kısıtlar ve indeksler
+2. `supabase/migrations/0002_logic.sql` — `.edu.tr` alan adı doğrulama tetikleyicileri, çapraz becayiş eşleşmesi, çamaşırhane/bilet/topluluk RPC’leri ve görünümler
 3. `supabase/migrations/0003_rls_storage.sql` — Row Level Security (RLS) politikaları, Storage kovaları, Realtime yayını ve `pg_cron` görevleri
-4. `supabase/seed.sql` — Malatya’daki 4 yurt, bloklar, kantin, ulaşım ve mekan başlangıç verileri
+4. `supabase/seed.sql` — Malatya’daki 7 yurt, bloklar, kantin, ulaşım ve mekan başlangıç verileri
 
 ---
 
 ## Çalıştırma
 
-### 1. Hızlı Demo / Sunum Modu (Ek kurulum gerektirmez)
+### 1. Önizleme / Demo Modu (Ek kurulum gerektirmez)
 ```bash
 flutter pub get
 flutter run -d chrome

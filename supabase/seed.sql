@@ -1,12 +1,16 @@
 -- =====================================================================
--- Malatya Yurt Öğrencileri Mobil Platformu — Başlangıç / Örnek Verisi
+-- cepteYURT — Malatya Yurt Öğrencileri Mobil Platformu
+-- Başlangıç / Örnek Verisi (7 Yurt: 3 Kız, 4 Erkek)
 -- =====================================================================
 
 insert into public.dormitories (id, name, dorm_type, address, district, postal_code, lat, lng, phone, nearest_stop, laundry_machine_count) values
-  ('00000000-0000-0000-0000-000000000001', 'Battalgazi Kız Yurdu',        'kiz',   'Bulgurlu Mah. İnönü Üniversitesi Kampüsü Küme Evleri No: 12', 'Battalgazi', '44210', 38.3325, 38.4361, '0422 341 00 10', 'Kampüs Doğu Durağı (Trambüs & 17B)', 17),
-  ('00000000-0000-0000-0000-000000000002', 'Beydağı Kız Yurdu',           'kiz',   'Üniversite Mah. Elazığ Yolu 10. Km No: 4',                    'Battalgazi', '44210', 38.3362, 38.4290, '0422 341 00 22', 'Üniversite Ana Giriş Durağı',       15),
-  ('00000000-0000-0000-0000-000000000003', 'Eşref Bitlis Erkek Yurdu',    'erkek', 'Bulgurlu Mah. Kanyon Cad. No: 8',                             'Battalgazi', '44210', 38.3298, 38.4410, '0422 341 00 35', 'Teknopark / Yurtlar Durağı',        17),
-  ('00000000-0000-0000-0000-000000000004', 'İlhan Akıncı Erkek Yurdu',    'erkek', 'Çilesiz Mah. Fahri Kayahan Blv. No: 64',                      'Yeşilyurt',  '44090', 38.3415, 38.2882, '0422 212 44 50', 'Fahri Kayahan / Nikah Sarayı Durağı', 14)
+  ('00000000-0000-0000-0000-000000000001', 'Eşref Bitlis Kız Öğrenci Yurdu',      'kiz',   'Bulgurlu Mah. Cuma Sok. No: 12-14',                                          'Battalgazi', '44210', 38.3325, 38.4361, '0422 502 09 94', 'Kampüs Doğu Durağı (Trambüs & 17B)', 17),
+  ('00000000-0000-0000-0000-000000000002', 'Malatya Kız Öğrenci Yurdu',           'kiz',   'Üniversite Mah. Kampüs Cad. Sosyal Tesisler No: 6/7',                        'Battalgazi', '44210', 38.3362, 38.4290, '0422 341 05 08', 'Üniversite Ana Giriş Durağı',       15),
+  ('00000000-0000-0000-0000-000000000003', 'Gözde Kız Öğrenci Yurdu',             'kiz',   'Orduzu Mah. Kanyon Cad. Beydağı Öğrenci Yurdu Müdürlüğü Blok No: 17/1',     'Battalgazi', '44210', 38.3390, 38.4420, null,             'Teknopark / Yurtlar Durağı',        14),
+  ('00000000-0000-0000-0000-000000000004', 'İlhan Akıncı Erkek Öğrenci Yurdu',    'erkek', 'Üniversite Mah. Üniversite Bulvarı No: 5',                                   'Battalgazi', '44210', 38.3340, 38.4320, '0422 503 00 71', 'Üniversite Merkez Durağı',          17),
+  ('00000000-0000-0000-0000-000000000005', 'Beydağı A Blok Erkek Öğrenci Yurdu',  'erkek', 'Orduzu Mah. Elazığ Bulvarı No: 7 (A Blok)',                                  'Battalgazi', '44210', 38.3408, 38.4455, '0422 371 16 71', 'Elazığ Yolu / Beydağı Durağı',      17),
+  ('00000000-0000-0000-0000-000000000006', 'Beydağı B Blok Erkek Öğrenci Yurdu',  'erkek', 'Orduzu Mah. Elazığ Bulvarı No: 7 (B Blok)',                                  'Battalgazi', '44210', 38.3412, 38.4465, '0422 371 16 71', 'Elazığ Yolu / Beydağı Durağı',      17),
+  ('00000000-0000-0000-0000-000000000007', 'Battalgazi Erkek Öğrenci Yurdu',      'erkek', 'Bulgurlu Mah. Elazığ Bulvarı No: 83',                                        'Battalgazi', '44210', 38.3385, 38.4395, '0422 311 11 45', 'Battalgazi / Elazığ Yolu Durağı',   17)
 on conflict (id) do update set
   name = excluded.name,
   dorm_type = excluded.dorm_type,
@@ -37,9 +41,9 @@ insert into public.canteen_items (dormitory_id, category, name, price, sort_orde
 
 -- Ulaşım ve Ring Hatları
 insert into public.transport_routes (id, dormitory_id, name, route_kind, direction, stop_name) values
-  ('00000000-0000-0000-0000-000000000101', null, 'Kampüs İçi Ücretsiz Ring',                  'ring', 'Yurtlar Bölgesi → Mühendislik → Tıp Fakültesi → Kütüphane', 'Yurtlar Önü Ana Durak'),
-  ('00000000-0000-0000-0000-000000000102', null, 'Trambüs (100. Yıl – MAŞTİ – Üniversite)',   'tram', 'Üniversite ↔ Merkez (Soykan) ↔ MAŞTİ Otogar',               'Üniversite Trambüs İstasyonu'),
-  ('00000000-0000-0000-0000-000000000103', null, '17B Belediye Otobüsü (Fahri Kayahan – Kampüs)', 'bus', 'Yeşilyurt / Fahri Kayahan ↔ Merkez ↔ Kampüs Yurtlar',    'Kampüs Doğu Durağı')
+  ('00000000-0000-0000-0000-000000000101', null, 'Kampüs İçi Ücretsiz Ring',                      'ring', 'Yurtlar Bölgesi → Mühendislik → Tıp Fakültesi → Kütüphane', 'Yurtlar Önü Ana Durak'),
+  ('00000000-0000-0000-0000-000000000102', null, 'Trambüs (100. Yıl – MAŞTİ – Üniversite)',       'tram', 'Üniversite ↔ Merkez (Soykan) ↔ MAŞTİ Otogar',               'Üniversite Trambüs İstasyonu'),
+  ('00000000-0000-0000-0000-000000000103', null, '17B Belediye Otobüsü (Fahri Kayahan – Kampüs)', 'bus',  'Yeşilyurt / Fahri Kayahan ↔ Merkez ↔ Kampüs Yurtlar',       'Kampüs Doğu Durağı')
 on conflict (id) do nothing;
 
 insert into public.transport_departures (route_id, day_kind, departure_time)
@@ -57,6 +61,6 @@ insert into public.places (name, tags, description, address, lat, lng, transport
   ('7/24 Vize-Final Çalışma Kafe', array['sessiz_ders','gece_acik'], 'Sınav dönemlerinde sabaha kadar açık, çay ikramı var.', 'Fahri Kayahan Blv. Yeşilyurt / Malatya', 38.3401, 38.2910, '17B otobüsü doğrudan önünden geçiyor', false);
 
 -- İlk sistem yöneticisi ve yurt memuru daveti örnekleri:
--- insert into public.staff_invites (email, role, full_name) values ('yonetici@malatyayurt.gov.tr', 'admin', 'Sistem Yöneticisi');
+-- insert into public.staff_invites (email, role, full_name) values ('yonetici@cepteyurt.gov.tr', 'admin', 'Sistem Yöneticisi');
 -- insert into public.staff_invites (email, role, dormitory_id, full_name)
--- values ('memur.esrefbitlis@kyk.gov.tr', 'staff', '00000000-0000-0000-0000-000000000003', 'Yurt Memuru');
+-- values ('memur.ilhanakinci@kyk.gov.tr', 'staff', '00000000-0000-0000-0000-000000000004', 'Yurt Memuru');

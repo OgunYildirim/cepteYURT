@@ -170,6 +170,12 @@ final notesProvider = FutureProvider.autoDispose<List<PersonalNote>>(
 final moderationReportsProvider = FutureProvider.autoDispose<List<ModerationReport>>(
     (ref) => ref.watch(communityRepoProvider).moderationReports());
 
+final adminProfilesProvider = FutureProvider.autoDispose<List<Profile>>(
+    (ref) => ref.watch(coreRepoProvider).adminProfiles());
+
+final staffInvitesProvider = FutureProvider.autoDispose<List<StaffInvite>>(
+    (ref) => ref.watch(coreRepoProvider).staffInvites());
+
 /// Anahtar: virgülle birleştirilmiş kullanıcı kimlikleri (bkz. [idsKey]).
 final profilesByIdsProvider = FutureProvider.autoDispose.family<Map<String, PublicProfile>, String>(
     (ref, key) => ref.watch(coreRepoProvider).profilesByIds(key.isEmpty ? <String>[] : key.split(',')));

@@ -196,14 +196,130 @@ class CoreRepo {
     }).eq('id', dormId);
   }
 
+  Future<void> createDorm({
+    required String name,
+    required String type,
+    required String address,
+    required String district,
+    String? postalCode,
+    String? phone,
+    String? nearestStop,
+    double? lat,
+    double? lng,
+    int laundryCount = 17,
+  }) async {
+    if (isDemo) {
+      final id = 'dorm-${_uuid.v4().substring(0, 8)}';
+      demo!.dorms.add(Dormitory(
+        id: id,
+        name: name,
+        type: type,
+        address: address,
+        district: district,
+        postalCode: postalCode,
+        lat: lat,
+        lng: lng,
+        phone: phone,
+        nearestStop: nearestStop,
+        laundryCount: laundryCount,
+      ));
+      demo!.blocksByDorm[id] = [
+        DormBlock(id: '$id-a', dormitoryId: id, name: 'A Blok'),
+        DormBlock(id: '$id-b', dormitoryId: id, name: 'B Blok'),
+      ];
+      demo!.machinesByDorm[id] = [
+        for (var n = 1; n <= laundryCount; n++)
+          LaundryMachine(id: '$id-m-$n', number: n, status: 'bos'),
+      ];
+      return;
+    }
+    await c.from('dormitories').insert({
+      'name': name,
+      'dorm_type': type,
+      'address': address,
+      'district': district,
+      'postal_code': postalCode,
+      'phone': phone,
+      'nearest_stop': nearestStop,
+      'lat': lat,
+      'lng': lng,
+      'laundry_machine_count': laundryCount,
+    });
+  }
+
   Future<void> inviteStaff({required String email, required String role, String? dormId, String? fullName}) async {
-    if (isDemo) return;
+    if (isDemo) {
+      demo!.staffInvites.removeWhere((i) => i.email.toLowerCase() == email.toLowerCase());
+      demo!.staffInvites.insert(
+        0,
+        StaffInvite(email: email, role: roleFrom(role), dormitoryId: dormId, fullName: fullName, createdAt: DateTime.now()),
+      );
+      return;
+    }
     await c.from('staff_invites').upsert({
       'email': email,
       'role': role,
       'dormitory_id': dormId,
       'full_name': fullName,
     });
+  }
+
+  Future<List<StaffInvite>> staffInvites() async {
+    if (isDemo) return List<StaffInvite>.from(demo!.staffInvites);
+    final r = await c.from('staff_invites').select().order('created_at', ascending: false);
+    return _rows(r).map(StaffInvite.fromJson).toList();
+  }
+
+  Future<void> deleteStaffInvite(String email) async {
+    if (isDemo) {
+      demo!.staffInvites.removeWhere((i) => i.email.toLowerCase() == email.toLowerCase());
+      return;
+    }
+    await c.from('staff_invites').delete().eq('email', email);
+  }
+
+  Future<List<Profile>> adminProfiles() async {
+    if (isDemo) return List<Profile>.from(demo!.managedUsers);
+    final r = await c.from('profiles').select().order('created_at', ascending: false);
+    return _rows(r).map(Profile.fromJson).toList();
+  }
+
+  Future<void> adminUpdateUser({
+    required String userId,
+    required UserRole role,
+    required bool isBlocked,
+    String? dormitoryId,
+  }) async {
+    if (isDemo) {
+      final idx = demo!.managedUsers.indexWhere((u) => u.id == userId);
+      if (idx != -1) {
+        final u = demo!.managedUsers[idx];
+        demo!.managedUsers[idx] = Profile(
+          id: u.id,
+          email: u.email,
+          role: role,
+          fullName: u.fullName,
+          department: u.department,
+          classYear: u.classYear,
+          dormitoryId: dormitoryId ?? u.dormitoryId,
+          blockId: u.blockId,
+          roomType: u.roomType,
+          roomNo: u.roomNo,
+          pinned: u.pinned,
+          leaveQuota: u.leaveQuota,
+          curfewReminder: u.curfewReminder,
+          prefs: u.prefs,
+          isVerified: u.isVerified,
+          isBlocked: isBlocked,
+        );
+      }
+      return;
+    }
+    await c.from('profiles').update({
+      'role': role.name,
+      'is_blocked': isBlocked,
+      'dormitory_id': ?dormitoryId,
+    }).eq('id', userId);
   }
 
   // ---- Duyurular
@@ -440,7 +556,9 @@ class CoreRepo {
 
   // ---- Bilet (öğrenci)
   Future<List<Ticket>> myTickets() async {
-    if (isDemo) return List<Ticket>.from(demo!.tickets);
+    if (isDemo) {
+      return demo!.tickets.where((t) => t.dormitoryId == demo!.studentProfile.dormitoryId).toList();
+    }
     final r = await c.from('tickets').select().eq('user_id', uid).order('created_at', ascending: false);
     return _rows(r).map(Ticket.fromJson).toList();
   }
@@ -466,6 +584,7 @@ class CoreRepo {
       final now = DateTime.now();
       final t = Ticket(
         id: id,
+        dormitoryId: me.dormitoryId,
         kind: kind,
         category: category,
         description: description,
@@ -527,6 +646,7 @@ class CoreRepo {
         final t = demo!.tickets[idx];
         demo!.tickets[idx] = Ticket(
           id: t.id,
+          dormitoryId: t.dormitoryId,
           kind: t.kind,
           category: t.category,
           description: t.description,

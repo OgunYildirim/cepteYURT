@@ -76,6 +76,7 @@ class Profile {
     this.curfewReminder,
     this.prefs = const {},
     this.isVerified = false,
+    this.isBlocked = false,
   });
 
   final String id, email;
@@ -85,11 +86,16 @@ class Profile {
   final List<String> pinned;
   final int leaveQuota;
   final Map<String, dynamic> prefs;
-  final bool isVerified;
+  final bool isVerified, isBlocked;
 
   bool get isStaff => role == UserRole.staff || role == UserRole.admin;
   bool get needsSetup => role == UserRole.student && (dormitoryId == null || (fullName ?? '').isEmpty);
   String get firstName => (fullName ?? '').trim().split(' ').first;
+  String get roleLabel => switch (role) {
+        UserRole.student => 'Öğrenci',
+        UserRole.staff => 'Yurt Memuru',
+        UserRole.admin => 'Sistem Yöneticisi',
+      };
   bool pref(String key) => (prefs[key] as bool?) ?? true;
 
   factory Profile.fromJson(Map<String, dynamic> j) => Profile(
@@ -108,6 +114,23 @@ class Profile {
         curfewReminder: j['curfew_reminder']?.toString(),
         prefs: Map<String, dynamic>.from(j['notification_prefs'] ?? {}),
         isVerified: j['is_verified'] == true,
+        isBlocked: j['is_blocked'] == true,
+      );
+}
+
+class StaffInvite {
+  StaffInvite({required this.email, required this.role, this.dormitoryId, this.fullName, this.createdAt});
+  final String email;
+  final UserRole role;
+  final String? dormitoryId, fullName;
+  final DateTime? createdAt;
+
+  factory StaffInvite.fromJson(Map<String, dynamic> j) => StaffInvite(
+        email: j['email'],
+        role: roleFrom(j['role']),
+        dormitoryId: j['dormitory_id'],
+        fullName: j['full_name'],
+        createdAt: _dtn(j['created_at']),
       );
 }
 
@@ -243,6 +266,7 @@ class Ticket {
     required this.status,
     required this.createdAt,
     required this.updatedAt,
+    this.dormitoryId,
     this.blockName,
     this.roomNo,
     this.photoUrls = const [],
@@ -253,7 +277,7 @@ class Ticket {
   final String id, kind, category, description;
   final TicketStatus status;
   final DateTime createdAt, updatedAt;
-  final String? blockName, roomNo, requesterName;
+  final String? dormitoryId, blockName, roomNo, requesterName;
   final List<String> photoUrls;
   final bool isAnonymous;
 
@@ -268,6 +292,7 @@ class Ticket {
         status: TicketStatus.from(j['status']),
         createdAt: _dt(j['created_at']),
         updatedAt: _dt(j['updated_at']),
+        dormitoryId: j['dormitory_id'],
         blockName: j['block_name'],
         roomNo: j['room_no'],
         photoUrls: _strs(j['photo_urls']),
