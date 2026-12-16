@@ -13,27 +13,45 @@ const List<String> defaultGsbSsidPatterns = [
   'KYK_WIFI',
 ];
 
+/// Malatya ili coğrafi sınır kutusu (Battalgazi, Yeşilyurt, kampüs yurtları ve çevre ilçeler dahil).
+const double malatyaMinLat = 37.80;
+const double malatyaMaxLat = 39.20;
+const double malatyaMinLng = 37.15;
+const double malatyaMaxLng = 39.15;
+
 class GsbWifiStatus {
   const GsbWifiStatus({
     required this.connected,
     required this.message,
     this.ssid,
     this.isWifi = false,
+    this.isGsbWifi = false,
+    this.inMalatya = false,
+    this.lat,
+    this.lng,
     this.permissionMissing = false,
+    this.locationServiceDisabled = false,
     this.isSupportedPlatform = true,
   });
 
+  /// Hem GSB Wi-Fi bağlantısı hem de Malatya konumu doğrulandığında `true`.
   final bool connected;
   final bool isWifi;
+  final bool isGsbWifi;
+  final bool inMalatya;
+  final double? lat;
+  final double? lng;
   final bool permissionMissing;
+  final bool locationServiceDisabled;
   final bool isSupportedPlatform;
   final String? ssid;
   final String message;
 }
 
-/// İlk öğrenci kaydında cihazın GSB Wi-Fi ağına bağlı olup olmadığını kontrol eder.
+/// Öğrenci ilk kaydında cihazın **GSB Wi-Fi** ağına bağlı olduğunu VE **Malatya** sınırları
+/// içinde bulunduğunu native Android servisi (`tr.gov.cepteyurt/wifi`) ile kontrol eder.
 ///
-/// Not (güvenlik): İstemci SSID kontrolü tek başına taklit edilebilir.
+/// Not (güvenlik): İstemci SSID ve konum kontrolü tek başına taklit edilebilir.
 /// Canlı ortamda kayıt isteği Supabase Edge Function üzerinden geçirilerek
 /// çıkış IP'si `gsb_network_rules.allowed_cidrs` ile sunucuda doğrulanmalıdır.
 class GsbWifiService {
@@ -55,6 +73,14 @@ class GsbWifiService {
     return false;
   }
 
+  static bool isInMalatya(double? lat, double? lng) {
+    if (lat == null || lng == null) return false;
+    return lat >= malatyaMinLat &&
+        lat <= malatyaMaxLat &&
+        lng >= malatyaMinLng &&
+        lng <= malatyaMaxLng;
+  }
+
   static Future<bool> requestLocationPermission() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
     try {
@@ -65,6 +91,20 @@ class GsbWifiService {
     }
   }
 
+  static Future<void> openLocationSettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<void>('openLocationSettings');
+    } catch (_) {}
+  }
+
+  static Future<void> openAppSettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<void>('openAppSettings');
+    } catch (_) {}
+  }
+
   static Future<GsbWifiStatus> check({
     List<String> patterns = defaultGsbSsidPatterns,
   }) async {
@@ -72,7 +112,7 @@ class GsbWifiService {
       return const GsbWifiStatus(
         connected: false,
         isSupportedPlatform: false,
-        message: 'Bu platformda Wi-Fi ağ adı (SSID) otomatik okunamıyor. İlk kayıt için Android uygulamasıyla GSB Wi-Fi ağına bağlanın.',
+        message: 'Bu platformda Wi-Fi ağ adı (SSID) ve konum otomatik okunamıyor. İlk kayıt için Android uygulamasıyla GSB Wi-Fi ağına bağlanın.',
       );
     }
 
@@ -80,48 +120,102 @@ class GsbWifiService {
       final info = await _channel.invokeMapMethod<String, dynamic>('getWifiInfo');
       final isWifi = info?['isWifi'] == true;
       final permGranted = info?['permissionGranted'] == true;
+      final locEnabled = info?['locationServiceEnabled'] == true;
       final ssid = info?['ssid'] as String?;
+      final lat = (info?['lat'] as num?)?.toDouble();
+      final lng = (info?['lng'] as num?)?.toDouble();
 
+      if (!permGranted) {
+        return GsbWifiStatus(
+          connected: false,
+          isWifi: isWifi,
+          permissionMissing: true,
+          locationServiceDisabled: !locEnabled,
+          message: 'GSB Wi-Fi ve Malatya konum doğrulaması için konum izni gereklidir.',
+        );
+      }
+      if (!locEnabled) {
+        return GsbWifiStatus(
+          connected: false,
+          isWifi: isWifi,
+          locationServiceDisabled: true,
+          message: 'Konum (GPS) servisi kapalı. Wi-Fi adını ve Malatya konumunu doğrulamak için konumu açın.',
+        );
+      }
       if (!isWifi) {
-        return const GsbWifiStatus(
+        return GsbWifiStatus(
           connected: false,
           isWifi: false,
+          inMalatya: isInMalatya(lat, lng),
+          lat: lat,
+          lng: lng,
           message: 'Şu anda Wi-Fi ağına bağlı değilsiniz. İlk kayıt için yurt GSB Wi-Fi ağına bağlanın.',
         );
       }
-      if (!permGranted) {
-        return const GsbWifiStatus(
-          connected: false,
-          isWifi: true,
-          permissionMissing: true,
-          message: 'Android Wi-Fi adını okuyabilmek için konum izni gerektirir. Lütfen izin verin.',
-        );
-      }
       if (ssid == null || ssid.trim().isEmpty) {
-        return const GsbWifiStatus(
+        return GsbWifiStatus(
           connected: false,
           isWifi: true,
-          message: 'Wi-Fi ağ adı okunamadı. Telefonun Konum (GPS) servisinin açık olduğundan emin olup tekrar deneyin.',
+          inMalatya: isInMalatya(lat, lng),
+          lat: lat,
+          lng: lng,
+          message: 'Wi-Fi ağ adı okunamadı. Konum izni ve GPS ayarlarını kontrol edip tekrar deneyin.',
         );
       }
-      if (isAllowedSsid(ssid, patterns)) {
+
+      final gsbOk = isAllowedSsid(ssid, patterns);
+      if (!gsbOk) {
         return GsbWifiStatus(
-          connected: true,
+          connected: false,
           isWifi: true,
+          isGsbWifi: false,
+          inMalatya: isInMalatya(lat, lng),
+          lat: lat,
+          lng: lng,
           ssid: ssid,
-          message: 'GSB Wi-Fi doğrulandı ($ssid). İlk kaydınızı tamamlayabilirsiniz.',
+          message: 'Bağlı olduğunuz ağ ($ssid) GSB Wi-Fi değil. İlk kayıt yalnızca GSB Wi-Fi üzerinden yapılabilir.',
         );
       }
+
+      if (lat == null || lng == null) {
+        return GsbWifiStatus(
+          connected: false,
+          isWifi: true,
+          isGsbWifi: true,
+          inMalatya: false,
+          ssid: ssid,
+          message: 'GSB Wi-Fi ($ssid) algılandı ancak Malatya konumu alınamadı. Konumun açık olduğundan emin olup tekrar deneyin.',
+        );
+      }
+
+      final malatyaOk = isInMalatya(lat, lng);
+      if (!malatyaOk) {
+        return GsbWifiStatus(
+          connected: false,
+          isWifi: true,
+          isGsbWifi: true,
+          inMalatya: false,
+          lat: lat,
+          lng: lng,
+          ssid: ssid,
+          message: 'Konumunuz Malatya sınırları dışında görünüyor. İlk kayıt yalnızca Malatya’daki yurtlarda yapılabilir.',
+        );
+      }
+
       return GsbWifiStatus(
-        connected: false,
+        connected: true,
         isWifi: true,
+        isGsbWifi: true,
+        inMalatya: true,
+        lat: lat,
+        lng: lng,
         ssid: ssid,
-        message: 'Bağlı olduğunuz ağ ($ssid) GSB Wi-Fi değil. İlk kayıt yalnızca GSB Wi-Fi üzerinden yapılabilir.',
+        message: 'GSB Wi-Fi ($ssid) ve Malatya konumu doğrulandı.',
       );
     } catch (_) {
       return const GsbWifiStatus(
         connected: false,
-        message: 'Wi-Fi durumu kontrol edilemedi. Lütfen tekrar deneyin.',
+        message: 'Wi-Fi ve konum durumu kontrol edilemedi. Lütfen tekrar deneyin.',
       );
     }
   }

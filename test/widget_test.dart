@@ -23,13 +23,23 @@ void main() {
     await initializeDateFormatting('tr_TR');
   });
 
-  test('GsbWifiService SSID eşleştirmesi GSB/KYK ağlarını kabul eder, diğerlerini reddeder', () {
+  test('GsbWifiService SSID ve Malatya konum sınırlarını doğru doğrular', () {
     expect(GsbWifiService.isAllowedSsid('GSBWIFI'), isTrue);
     expect(GsbWifiService.isAllowedSsid('"GSB-WiFi-44"'), isTrue);
     expect(GsbWifiService.isAllowedSsid('kyk_wifi'), isTrue);
     expect(GsbWifiService.isAllowedSsid('Ev-Fiber-5G'), isFalse);
     expect(GsbWifiService.isAllowedSsid('NOTGSB'), isFalse);
     expect(GsbWifiService.isAllowedSsid(null), isFalse);
+
+    // Malatya yurt koordinatları kabul edilmeli
+    expect(GsbWifiService.isInMalatya(38.3325, 38.4361), isTrue); // Eşref Bitlis Kız
+    expect(GsbWifiService.isInMalatya(38.3340, 38.4320), isTrue); // İlhan Akıncı Erkek
+    expect(GsbWifiService.isInMalatya(38.3385, 38.4395), isTrue); // Battalgazi Erkek
+    // Malatya dışı şehirler reddedilmeli
+    expect(GsbWifiService.isInMalatya(41.0082, 28.9784), isFalse); // İstanbul
+    expect(GsbWifiService.isInMalatya(39.9334, 32.8597), isFalse); // Ankara
+    expect(GsbWifiService.isInMalatya(38.6748, 39.2225), isFalse); // Elazığ
+    expect(GsbWifiService.isInMalatya(null, null), isFalse);
   });
 
   testWidgets('Ekranda hiçbir Demo etiketi yok; İlk Kayıt GSB Wi-Fi yokken kilitli, Giriş Yap ve personel girişi çalışır', (WidgetTester tester) async {

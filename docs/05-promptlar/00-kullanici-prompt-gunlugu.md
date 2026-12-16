@@ -29,6 +29,7 @@
 | 22 | 2026-12-16 | GitHub commit (`4c004ee`: `gsb wifi kontrolü v1`) | `main` branch |
 | 23 | 2026-12-16 | Ekranda `Demo` yazılı hiçbir şeyin kalmaması + tüm ham prompt’ların PDD’ye işlenmesi | Bu dosya + `12-ui-refinement-and-rebranding.md` + `lib/` UI temizliği |
 | 24 | 2026-12-16 | Öğrenciler arası 3 günlük toplu forum + saat pencereli günlük yemekhane yorumları (06–16 / 16–23) + iki ayrı commit | `05-official-modules.md`, `07-swap-and-community-modules.md`, `meals_screen.dart`, `forum_screens.dart` |
+| 25 | 2026-12-16 | Native GSB Wi-Fi + Malatya konum servisi denetimi, `.edu.tr` isteğe bağlı doğrulama (v2), zorunlu tel no’lu & mesajlaşmalı **Mezat** modülü (3 ayrı commit) | `MainActivity.kt`, `gsb_wifi_service.dart`, `03-authentication-and-roles.md`, `07-swap-and-community-modules.md`, `mezat_screens.dart` |
 
 ---
 
@@ -162,3 +163,11 @@
 - **Etkisi:**
   - Commit `yemekhane yorum eklendi`: `meal_comments` tablosu, `current_meal_comment_kind()` SQL fonksiyonu, saat pencereli RLS (`06:00–16:00` kahvaltı, `16:00–23:00` akşam, diğer saatlerde kapalı/gizli), `MealsScreen` altındaki günlük yemekhane yorumları bileşeni ve testleri.
   - Commit `toplu form eklendi`: `forum_topics` & `forum_comments` tabloları (maks. 3 gün ömürlü, yalnızca aktif öğrencilere açık RLS), yanıt/yorum ve silme destekli Öğrenci Toplu Forumu ekranları (`forum_screens.dart`) ve testleri.
+
+### Prompt 25 — `2026-12-16T11:56:11Z`
+> gsb wifi kontrolü natşve servisleri bi kontrol et hani kullanıcıdan konum falan isticek ya konumu da şu şekil eğer gerekiyorsa biz yurtta öğrencilerin birbirnnie satabileceği yer yaptık mı Mezat diye bir card widget da yapalım eğer böyle bir şey yapmadıysak kullanıcılar kullanmadıkları eşyaları satıp kiralıyabilmeli kullanıcı ordaki ürünleri görebilmeli ve mesajlaşma yolu ile iletişme geçebilmeli ilanı açarken telno yazma gibi bi zorunluluğu olmalı ve şöyle bir şey kullanıcılar girerken edu.tr mailine gerek yok eğer öğrenci isterse edu.tr ile kendini doğrulayabilmeli giriş şartı için gsb wifi ve konum malatya olması bizim için yeterlidir . bu güncellemeleri adım adım yap hepsinini commitini ilgili güncellemeden sonra yap gsb wifi kontrolü v2 yap gsb wifi native servis eklendi yap Öğrenciler için mezat widget eklendi yap.  ve yine bu yazdığım promtları ayrı ayrı pdd dökümanlarına ekle.
+
+- **Etkisi:**
+  - Commit `gsb wifi native servis eklendi`: `MainActivity.kt` (sistem konum servisi kontrolü, `getCurrentLocation` + `lastKnownLocation` koordinat okuma, `openLocationSettings` / `openAppSettings`) ve `GsbWifiService.isInMalatya(...)` Malatya sınır kutusu kontrolü.
+  - Commit `gsb wifi kontrolü v2`: Öğrenci ilk kaydında `.edu.tr` zorunluluğunun kaldırılması (GSB Wi-Fi + Malatya konumu yeterli), profilde isteğe bağlı `.edu.tr` doğrulama rozeti (`edu_email`, `is_edu_verified`).
+  - Commit `Öğrenciler için mezat widget eklendi`: `mezat_items` & `mezat_contacts` (telefon gizli, RLS korumalı) tabloları, Ana Sayfa `Mezat` kart widget’ı, satılık/kiralık ilan açma (zorunlu telefon no) ve mesajlaşma ile iletişim.

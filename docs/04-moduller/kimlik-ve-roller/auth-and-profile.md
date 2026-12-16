@@ -10,4 +10,8 @@
   3. **Memur & Yönetici Girişi:** Ayrı `StaffLoginScreen` ekranından yalnızca sistem yöneticisinin atadığı **kullanıcı adı (veya kurumsal e-posta) + şifre** ile giriş yapılır. GSB Wi-Fi veya `.edu.tr` kontrolü uygulanmaz.
   4. **Sunucu Güvenliği:** `protect_profile_columns` tetikleyicisi `role`, `is_verified`, `is_blocked`, `registered_via_gsb`, `registered_wifi_ssid`, `registered_ip` ve `username` alanlarını istemci güncellemesine kapatır. Canlı ortamda `gsb_network_rules.allowed_cidrs` üzerinden Edge Function IP doğrulaması uygulanabilir.
   5. **Profil & Yönlendirme:** `AuthGate`, `role` değerine göre `StudentShell` / `StaffShell` / `AdminShell` açar; eksik öğrenci profilinde `ProfileSetupScreen` zorunludur.
+- **Native Android Servis (`MainActivity.kt` — `tr.gov.cepteyurt/wifi`):**
+  - `getWifiInfo`: Aktif Wi-Fi bağlantısı (`TRANSPORT_WIFI`), izin durumu (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` / Android 13+ `NEARBY_WIFI_DEVICES`), sistem konum servisi (`isLocationEnabled`), SSID (`WifiInfo` + `WifiManager` geri dönüşü) ve güncel koordinatları (`FUSED` / `GPS` / `NETWORK` + `getCurrentLocation` 4.5 sn zaman aşımı) birlikte döndürür.
+  - `requestLocationPermission`, `openLocationSettings`, `openAppSettings` yardımcı metotları izin/GPS kapalıysa kullanıcıyı doğrudan ilgili sistem ayarına yönlendirir.
+  - **Malatya Sınır Kutusu:** `37.80 ≤ lat ≤ 39.20`, `37.15 ≤ lng ≤ 39.15` (7 yurdun tamamı kapsama içindedir).
 - **Test Senaryoları:** GSB Wi-Fi kapalıyken İlk Kayıt engellenmeli; GSB Wi-Fi açıkken `.edu.tr` + şifre + OTP akışı tamamlanmalı; GSB Wi-Fi kapalıyken Giriş Yap çalışmalı; `StaffLoginScreen` kullanıcı adı + şifre ile ağ kısıtı olmadan açılmalı.
