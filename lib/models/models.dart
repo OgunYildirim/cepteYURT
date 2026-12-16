@@ -65,6 +65,8 @@ class Profile {
     required this.email,
     required this.role,
     this.username,
+    this.eduEmail,
+    this.isEduVerified = false,
     this.fullName,
     this.department,
     this.classYear,
@@ -79,17 +81,21 @@ class Profile {
     this.isVerified = false,
     this.isBlocked = false,
     this.registeredViaGsb = false,
+    this.registeredInMalatya = false,
     this.registeredWifiSsid,
+    this.registeredLat,
+    this.registeredLng,
   });
 
   final String id, email;
   final UserRole role;
-  final String? username, fullName, department, dormitoryId, blockId, roomType, roomNo, curfewReminder, registeredWifiSsid;
+  final String? username, eduEmail, fullName, department, dormitoryId, blockId, roomType, roomNo, curfewReminder, registeredWifiSsid;
   final int? classYear;
+  final double? registeredLat, registeredLng;
   final List<String> pinned;
   final int leaveQuota;
   final Map<String, dynamic> prefs;
-  final bool isVerified, isBlocked, registeredViaGsb;
+  final bool isVerified, isEduVerified, isBlocked, registeredViaGsb, registeredInMalatya;
 
   bool get isStaff => role == UserRole.staff || role == UserRole.admin;
   bool get needsSetup => role == UserRole.student && (dormitoryId == null || (fullName ?? '').isEmpty);
@@ -106,6 +112,8 @@ class Profile {
         email: j['email'],
         role: roleFrom(j['role']),
         username: j['username'],
+        eduEmail: j['edu_email'],
+        isEduVerified: j['is_edu_verified'] == true,
         fullName: j['full_name'],
         department: j['department'],
         classYear: j['class_year'] as int?,
@@ -120,7 +128,10 @@ class Profile {
         isVerified: j['is_verified'] == true,
         isBlocked: j['is_blocked'] == true,
         registeredViaGsb: j['registered_via_gsb'] == true,
+        registeredInMalatya: j['registered_in_malatya'] == true,
         registeredWifiSsid: j['registered_wifi_ssid'],
+        registeredLat: _dbl(j['registered_lat']),
+        registeredLng: _dbl(j['registered_lng']),
       );
 }
 

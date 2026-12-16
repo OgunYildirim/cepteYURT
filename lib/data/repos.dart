@@ -57,16 +57,26 @@ class CoreRepo {
     return defaultGsbSsidPatterns;
   }
 
-  /// İlk öğrenci kaydı (GSB Wi-Fi doğrulaması sonrasında çağrılır).
-  /// `signUp` sonrasında kullanıcının `.edu.tr` e-postasına 6 haneli OTP kodu gönderilir.
+  /// İlk öğrenci kaydı (v2: GSB Wi-Fi + Malatya konumu doğrulaması sonrasında çağrılır).
+  /// `.edu.tr` zorunlu değildir; isteyen öğrenci profilden sonradan doğrulayabilir.
   Future<void> studentRegister({
     required String email,
     required String password,
     required String wifiSsid,
+    required bool inMalatya,
+    double? lat,
+    double? lng,
   }) async {
     final e = email.trim().toLowerCase();
     if (isDemo) {
-      demo!.registerStudentDemo(email: e, password: password, wifiSsid: wifiSsid);
+      demo!.registerStudentDemo(
+        email: e,
+        password: password,
+        wifiSsid: wifiSsid,
+        inMalatya: inMalatya,
+        lat: lat,
+        lng: lng,
+      );
       return;
     }
     await c.auth.signUp(
@@ -74,9 +84,31 @@ class CoreRepo {
       password: password,
       data: {
         'registered_via_gsb': true,
+        'registered_in_malatya': inMalatya,
         'registered_wifi_ssid': wifiSsid,
+        'registered_lat': ?lat,
+        'registered_lng': ?lng,
       },
     );
+  }
+
+  /// İsteğe bağlı `.edu.tr` doğrulama kodu gönderimi (canlı ortamda Edge Function ile OTP doğrulanır).
+  Future<void> sendEduVerificationOtp(String eduEmail) async {
+    final e = eduEmail.trim().toLowerCase();
+    if (!e.endsWith('.edu.tr')) {
+      throw Exception('Lütfen .edu.tr uzantılı bir üniversite e-postası girin.');
+    }
+    if (isDemo) return;
+    await c.auth.updateUser(UserAttributes(email: e));
+  }
+
+  Future<void> confirmEduVerificationOtp(String eduEmail, String code) async {
+    final e = eduEmail.trim().toLowerCase();
+    if (isDemo) {
+      demo!.verifyOptionalEduDemo(eduEmail: e, code: code);
+      return;
+    }
+    await c.auth.verifyOTP(email: e, token: code.trim(), type: OtpType.emailChange);
   }
 
   Future<void> verifySignupOtp(String email, String code) async {
@@ -149,6 +181,8 @@ class CoreRepo {
         id: p.id,
         email: p.email,
         username: p.username,
+        eduEmail: p.eduEmail,
+        isEduVerified: p.isEduVerified,
         role: p.role,
         fullName: (values['full_name'] as String?) ?? p.fullName,
         department: (values['department'] as String?) ?? p.department,
@@ -164,7 +198,10 @@ class CoreRepo {
         isVerified: p.isVerified,
         isBlocked: p.isBlocked,
         registeredViaGsb: p.registeredViaGsb,
+        registeredInMalatya: p.registeredInMalatya,
         registeredWifiSsid: p.registeredWifiSsid,
+        registeredLat: p.registeredLat,
+        registeredLng: p.registeredLng,
       );
       demo!.publicProfiles[p.id] = PublicProfile(
         id: p.id,
@@ -388,6 +425,8 @@ class CoreRepo {
           id: u.id,
           email: u.email,
           username: u.username,
+          eduEmail: u.eduEmail,
+          isEduVerified: u.isEduVerified,
           role: role,
           fullName: u.fullName,
           department: u.department,
@@ -403,7 +442,10 @@ class CoreRepo {
           isVerified: u.isVerified,
           isBlocked: isBlocked,
           registeredViaGsb: u.registeredViaGsb,
+          registeredInMalatya: u.registeredInMalatya,
           registeredWifiSsid: u.registeredWifiSsid,
+          registeredLat: u.registeredLat,
+          registeredLng: u.registeredLng,
         );
       }
       return;

@@ -60,7 +60,7 @@ void main() {
     // 2. İlk Kayıt: GSB Wi-Fi doğrulanmadan buton kilitli olmalı
     await tester.tap(find.text('İlk Kayıt'));
     await tester.pumpAndSettle();
-    expect(find.text('GSB Wi-Fi Bağlantısı Gerekli'), findsOneWidget);
+    expect(find.text('GSB Wi-Fi ve Malatya Konumu Gerekli'), findsOneWidget);
     _expectNoDemoLabels();
     final blockedBtn = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Kayıt Ol ve Kod Gönder'));
     expect(blockedBtn.onPressed, isNull);
@@ -94,7 +94,7 @@ void main() {
     await tester.tap(find.text('Personel / Yönetici Girişi'));
     await tester.pumpAndSettle();
     expect(find.text('cepteYURT Yönetim'), findsOneWidget);
-    expect(find.text('GSB Wi-Fi Bağlantısı Gerekli'), findsNothing);
+    expect(find.text('GSB Wi-Fi ve Malatya Konumu Gerekli'), findsNothing);
     _expectNoDemoLabels();
 
     await tester.enterText(find.byType(TextField).at(0), 'memur.ilhanakinci');
@@ -149,7 +149,7 @@ void main() {
     }
   });
 
-  testWidgets('GSB Wi-Fi bağlıyken İlk Kayıt .edu.tr + şifre + OTP adımını tamamlar', (WidgetTester tester) async {
+  testWidgets('GSB Wi-Fi ve Malatya konumu bağlıyken İlk Kayıt .edu.tr olmadan (@gmail.com) + şifre + OTP ile tamamlanır', (WidgetTester tester) async {
     await tester.pumpWidget(
       ProviderScope(
         retry: (_, _) => null,
@@ -158,8 +158,12 @@ void main() {
             (ref) async => const GsbWifiStatus(
               connected: true,
               isWifi: true,
+              isGsbWifi: true,
+              inMalatya: true,
+              lat: 38.3340,
+              lng: 38.4320,
               ssid: 'GSBWIFI',
-              message: 'GSB Wi-Fi doğrulandı (GSBWIFI). İlk kaydınızı tamamlayabilirsiniz.',
+              message: 'GSB Wi-Fi (GSBWIFI) ve Malatya konumu doğrulandı.',
             ),
           ),
         ],
@@ -170,11 +174,11 @@ void main() {
 
     await tester.tap(find.text('İlk Kayıt'));
     await tester.pumpAndSettle();
-    expect(find.text('GSB Wi-Fi Doğrulandı'), findsOneWidget);
+    expect(find.text('GSB Wi-Fi ve Malatya Doğrulandı'), findsOneWidget);
     _expectNoDemoLabels();
 
     final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), 'yeni.ogrenci@inonu.edu.tr');
+    await tester.enterText(fields.at(0), 'yeni.ogrenci@gmail.com');
     await tester.enterText(fields.at(1), '123456');
     await tester.enterText(fields.at(2), '123456');
     await tester.ensureVisible(find.widgetWithText(FilledButton, 'Kayıt Ol ve Kod Gönder'));

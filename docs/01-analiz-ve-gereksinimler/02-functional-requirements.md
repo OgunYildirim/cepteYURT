@@ -3,13 +3,13 @@
 ## 1. Fonksiyonel Gereksinimler (FR)
 
 ### A. Kimlik Doğrulama, GSB Wi-Fi İlk Kayıt, Profil ve Rol Yönlendirme
-- **FR-001:** Öğrenci **ilk defa kayıt olurken** yalnızca **`.edu.tr`** uzantılı kurumsal e-posta adresi, **şifre (≥6 karakter)** ve **şifre tekrarı** girebilmelidir. (Hem UI hem DB `BEFORE INSERT` tetikleyicisi ile zorlanır.)
-- **FR-002:** Kayıt sırasında öğrenci e-postasına gönderilen **6 haneli tek kullanımlık doğrulama kodu (OTP)** onaylandığında hesap `is_verified = true` ("Doğrulanmış Öğrenci") ve `registered_via_gsb = true` statüsü kazanmalıdır.
+- **FR-001 (v2):** Öğrenci **ilk defa kayıt olurken** herhangi bir geçerli e-posta adresi, **şifre (≥6 karakter)** ve **şifre tekrarı** girebilmelidir; `.edu.tr` zorunlu değildir ancak isteyen öğrenci profil ekranından isteğe bağlı olarak `.edu.tr` doğrulaması yapabilmelidir.
+- **FR-002:** Kayıt sırasında öğrenci e-postasına gönderilen **6 haneli tek kullanımlık doğrulama kodu (OTP)** onaylandığında hesap `is_verified = true` ve `registered_via_gsb = true` statüsü kazanmalı; e-posta `.edu.tr` ise `is_edu_verified = true` otomatik verilmelidir.
 - **FR-003:** İlk girişte profili eksik olan öğrenci zorunlu kurulum ekranına (`ProfileSetupScreen`) yönlendirilerek Ad-Soyad, Bölüm, Sınıf, Yurt (7 yurttan biri), Blok ve isteğe bağlı Oda Tipi / Oda No seçmelidir.
 - **FR-004:** Yurt memurları ve sistem yöneticileri öğrenci kayıt ekranını kullanamamalı; ayrı **Personel / Yönetici Girişi (`StaffLoginScreen`)** ekranından **GSB Wi-Fi veya `.edu.tr` kısıtı olmadan**, sistem yöneticisinin atadığı **kullanıcı adı (veya kurumsal e-posta) + şifre** ile doğrudan giriş yapabilmelidir.
 - **FR-005:** `AuthGate`, giriş yapan kullanıcının `profiles.role` değerine göre `StudentShell`, `StaffShell` veya `AdminShell` arayüzünden **yalnızca birini** açmalıdır.
 - **FR-006:** Kullanıcı kendi rolünü (`role`), doğrulama durumunu (`is_verified`), engel durumunu (`is_blocked`), `username` değerini, GSB Wi-Fi kayıt damgasını (`registered_via_gsb`, `registered_wifi_ssid`, `registered_ip`) veya memurun görevli olduğu yurdu (`dormitory_id`) kendi kendine değiştirememelidir.
-- **FR-049 (GSB Wi-Fi İlk Kayıt Kısıtı):** Öğrenciler **yalnızca ilk kayıt** aşamasında yurt **GSB Wi-Fi** ağına (`GSBWIFI`, `KYKWIFI` vb. — `gsb_network_rules` ve `app_settings.gsb_allowed_ssids`) bağlı olmalıdır. GSB Wi-Fi harici bir ağdayken ilk kayıt işlemi engellenmeli ve kullanıcıya anlaşılır uyarı gösterilmelidir.
+- **FR-049 (GSB Wi-Fi + Malatya Konum İlk Kayıt Kısıtı — v2):** Öğrenciler **yalnızca ilk kayıt** aşamasında yurt **GSB Wi-Fi** ağına (`GSBWIFI`, `KYKWIFI` vb.) bağlı olmalı **ve** cihaz konumu **Malatya** sınırları içinde (`37.80 ≤ lat ≤ 39.20`, `37.15 ≤ lng ≤ 39.15`) doğrulanmalıdır. Aksi halde ilk kayıt engellenmelidir.
 - **FR-050 (Ağ Bağımsız Tekrar Giriş):** GSB Wi-Fi üzerinden bir kez kayıt olup OTP doğrulamasını tamamlayan öğrenci, **sonraki tüm girişlerinde** mobil veri, ev Wi-Fi veya herhangi bir harici ağdan e-posta + şifre ile giriş yapabilmelidir.
 
 ### B. Ana Sayfa, Hizmetler ve Navigasyon

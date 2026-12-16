@@ -61,17 +61,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     ref.invalidate(myTicketsProvider);
   }
 
-  String? _validateEmail({required bool requireEdu}) {
+  String? _validateEmail() {
     final e = _email.text.trim().toLowerCase();
-    if (!e.contains('@')) return 'Geçerli bir e-posta adresi girin.';
-    if (requireEdu && !e.endsWith('.edu.tr')) {
-      return 'İlk kayıt için üniversite e-postanız (.edu.tr uzantılı) gereklidir.';
-    }
+    if (!e.contains('@') || !e.contains('.')) return 'Geçerli bir e-posta adresi girin.';
     return null;
   }
 
   Future<void> _submitLogin() async {
-    final emailErr = _validateEmail(requireEdu: false);
+    final emailErr = _validateEmail();
     if (emailErr != null) return toast(context, emailErr, error: true);
     final e = _email.text.trim().toLowerCase();
     final pwd = _password.text;
@@ -118,9 +115,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Future<void> _submitRegister(GsbWifiStatus wifi) async {
     if (!_otpSent) {
       if (!wifi.connected) {
-        return toast(context, 'İlk kayıt için GSB Wi-Fi ağına bağlı olmanız zorunludur.', error: true);
+        return toast(context, 'İlk kayıt için GSB Wi-Fi bağlantısı ve Malatya konumu gereklidir.', error: true);
       }
-      final emailErr = _validateEmail(requireEdu: true);
+      final emailErr = _validateEmail();
       if (emailErr != null) return toast(context, emailErr, error: true);
       if (_password.text.length < 6) {
         return toast(context, 'Şifre en az 6 karakter olmalıdır.', error: true);
@@ -134,17 +131,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         final e = _email.text.trim().toLowerCase();
         final ssid = wifi.ssid ?? 'GSBWIFI';
         if (!AppConfig.isConfigured) {
-          DemoBackend.instance.registerStudentDemo(email: e, password: _password.text, wifiSsid: ssid);
+          DemoBackend.instance.registerStudentDemo(
+            email: e,
+            password: _password.text,
+            wifiSsid: ssid,
+            inMalatya: wifi.inMalatya,
+            lat: wifi.lat,
+            lng: wifi.lng,
+          );
         } else {
           await ref.read(coreRepoProvider).studentRegister(
                 email: e,
                 password: _password.text,
                 wifiSsid: ssid,
+                inMalatya: wifi.inMalatya,
+                lat: wifi.lat,
+                lng: wifi.lng,
               );
         }
         if (mounted) {
           setState(() => _otpSent = true);
-          toast(context, '6 haneli doğrulama kodu .edu.tr e-postanıza gönderildi.');
+          toast(context, '6 haneli doğrulama kodu e-posta adresinize gönderildi.');
         }
       } catch (err) {
         if (mounted) toast(context, errorMessage(err), error: true);
@@ -257,6 +264,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       await GsbWifiService.requestLocationPermission();
                       ref.invalidate(gsbWifiStatusProvider);
                     },
+                    onOpenLocationSettings: () async {
+                      await GsbWifiService.openLocationSettings();
+                      ref.invalidate(gsbWifiStatusProvider);
+                    },
                   ),
                   const SizedBox(height: 14),
                 ] else ...[
@@ -286,8 +297,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   keyboardType: TextInputType.emailAddress,
                   autofillHints: const [AutofillHints.email],
                   decoration: InputDecoration(
-                    labelText: 'Üniversite e-postası (.edu.tr)',
-                    hintText: 'ogrenci@inonu.edu.tr',
+                    labelText: 'E-posta adresi',
+                    hintText: 'ornek@gmail.com veya ogrenci@inonu.edu.tr',
+                    helperText: isRegister ? '.edu.tr zorunlu değil; istersen profilden doğrulayabilirsin.' : null,
                     prefixIcon: const Icon(Icons.mail_outline),
                     enabled: !_otpSent,
                   ),
@@ -362,7 +374,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
                     child: Text(
-                      'GSB Wi-Fi bağlantısı doğrulanmadan ilk kayıt butonu açılmaz.',
+                      'GSB Wi-Fi ve Malatya konumu doğrulanmadan ilk kayıt butonu açılmaz.',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 12, color: AppColors.danger, fontWeight: FontWeight.w600),
                     ),
@@ -409,12 +421,14 @@ class _GsbWifiCard extends StatelessWidget {
     required this.loading,
     required this.onRetry,
     required this.onRequestPermission,
+    required this.onOpenLocationSettings,
   });
 
   final GsbWifiStatus status;
   final bool loading;
   final VoidCallback onRetry;
   final VoidCallback onRequestPermission;
+  final VoidCallback onOpenLocationSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -433,7 +447,7 @@ class _GsbWifiCard extends StatelessWidget {
               loading
                   ? Icons.wifi_find
                   : status.connected
-                      ? Icons.wifi_protected_setup
+                      ? Icons.verified_user_outlined
                       : Icons.wifi_off_rounded,
               color: accent,
               size: 22,
@@ -442,7 +456,7 @@ class _GsbWifiCard extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(
-                  status.connected ? 'GSB Wi-Fi Doğrulandı' : 'GSB Wi-Fi Bağlantısı Gerekli',
+                  status.connected ? 'GSB Wi-Fi ve Malatya Doğrulandı' : 'GSB Wi-Fi ve Malatya Konumu Gerekli',
                   style: TextStyle(fontWeight: FontWeight.w800, color: accent, fontSize: 13.5),
                 ),
                 const SizedBox(height: 3),
@@ -451,6 +465,19 @@ class _GsbWifiCard extends StatelessWidget {
                   style: const TextStyle(fontSize: 12, color: Colors.black87, height: 1.3),
                 ),
               ]),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            Pill(
+              'GSB Wi-Fi',
+              color: status.isGsbWifi ? AppColors.success : AppColors.danger,
+              icon: status.isGsbWifi ? Icons.check_circle_outline : Icons.wifi_off,
+            ),
+            Pill(
+              'Konum: Malatya',
+              color: status.inMalatya ? AppColors.success : AppColors.danger,
+              icon: status.inMalatya ? Icons.location_on_outlined : Icons.location_off_outlined,
             ),
           ]),
           const SizedBox(height: 8),
@@ -469,6 +496,16 @@ class _GsbWifiCard extends StatelessWidget {
                 onPressed: onRequestPermission,
                 icon: const Icon(Icons.location_on_outlined, size: 16),
                 label: const Text('Konum İzni Ver'),
+                style: FilledButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  minimumSize: const Size(0, 34),
+                ),
+              ),
+            if (status.locationServiceDisabled)
+              FilledButton.tonalIcon(
+                onPressed: onOpenLocationSettings,
+                icon: const Icon(Icons.gps_fixed, size: 16),
+                label: const Text('Konumu Aç'),
                 style: FilledButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                   minimumSize: const Size(0, 34),

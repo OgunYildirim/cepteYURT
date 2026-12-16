@@ -18,6 +18,65 @@ class ProfileScreen extends ConsumerWidget {
 
   void _push(BuildContext context, Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
 
+  Future<void> _verifyEduDialog(BuildContext context, WidgetRef ref) async {
+    final email = TextEditingController();
+    final code = TextEditingController();
+    bool codeSent = false;
+    final repo = ref.read(coreRepoProvider);
+
+    await showDialog<void>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setSt) => AlertDialog(
+          title: const Text('Üniversite E-postası (.edu.tr)'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text(
+              'Bu adım isteğe bağlıdır. .edu.tr adresini doğrulayarak profilinde doğrulanmış öğrenci rozeti gösterebilirsin.',
+              style: TextStyle(fontSize: 12.5, color: Colors.black54),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: email,
+              enabled: !codeSent,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(labelText: '.edu.tr e-postası', hintText: 'ogrenci@inonu.edu.tr'),
+            ),
+            if (codeSent) ...[
+              const SizedBox(height: 10),
+              TextField(
+                controller: code,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                decoration: const InputDecoration(labelText: '6 haneli doğrulama kodu', counterText: ''),
+              ),
+            ],
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Kapat')),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(96, 40)),
+              onPressed: () async {
+                if (!codeSent) {
+                  if (await run(c, () => repo.sendEduVerificationOtp(email.text), success: 'Doğrulama kodu gönderildi')) {
+                    setSt(() => codeSent = true);
+                  }
+                } else {
+                  if (await run(c, () => repo.confirmEduVerificationOtp(email.text, code.text), success: '.edu.tr doğrulandı')) {
+                    ref.invalidate(profileProvider);
+                    if (c.mounted) Navigator.pop(c);
+                  }
+                }
+              },
+              child: Text(codeSent ? 'Doğrula' : 'Kod Gönder'),
+            ),
+          ],
+        ),
+      ),
+    );
+    email.dispose();
+    code.dispose();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(meProvider);
@@ -56,7 +115,7 @@ class ProfileScreen extends ConsumerWidget {
                 const SizedBox(width: 8),
                 const Text('DİJİTAL ÖĞRENCİ KARTI', style: TextStyle(color: Colors.white70, letterSpacing: 1.2, fontSize: 11, fontWeight: FontWeight.w700)),
                 const Spacer(),
-                if (me.isVerified)
+                if (me.isEduVerified)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
@@ -64,6 +123,16 @@ class ProfileScreen extends ConsumerWidget {
                       Icon(Icons.verified, color: Colors.white, size: 14),
                       SizedBox(width: 4),
                       Text('Doğrulanmış (.edu.tr)', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                    ]),
+                  )
+                else if (me.registeredViaGsb)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
+                    child: const Row(children: [
+                      Icon(Icons.wifi, color: Colors.white, size: 14),
+                      SizedBox(width: 4),
+                      Text('Malatya GSB', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
                     ]),
                   ),
               ]),
@@ -78,6 +147,21 @@ class ProfileScreen extends ConsumerWidget {
             ]),
           ),
         ),
+
+        // İsteğe bağlı .edu.tr doğrulama
+        if (!me.isEduVerified)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Card(
+              child: ListTile(
+                leading: const Icon(Icons.school_outlined, color: AppColors.primary),
+                title: const Text('Üniversite E-postası (.edu.tr) Doğrula', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                subtitle: const Text('İsteğe bağlı: Profilinde doğrulanmış öğrenci rozeti görünür.', style: TextStyle(fontSize: 12)),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _verifyEduDialog(context, ref),
+              ),
+            ),
+          ),
 
         // Taleplerim — canlı durum
         SectionTitle('Taleplerim', trailing: TextButton(onPressed: () => _push(context, const MyTicketsScreen()), child: const Text('Tümü'))),

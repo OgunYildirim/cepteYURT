@@ -2,11 +2,11 @@
 
 ## 1. Kimlik Doğrulama (Authentication) Akışları
 
-### A. Öğrenci İlk Kayıt (`LoginScreen` → `İlk Kayıt` Sekmesi)
-1. **GSB Wi-Fi Bağlantı Zorunluluğu:** Öğrencinin cihazı yurt **GSB Wi-Fi** ağına (`GSBWIFI`, `GSB-WIFI`, `KYKWIFI` vb. — `gsb_network_rules` / `app_settings.gsb_allowed_ssids`) bağlı olmalıdır. `GsbWifiService`, Android üzerinde native `MethodChannel('tr.gov.cepteyurt/wifi')` ile aktif SSID’yi kontrol eder. Harici ağdayken kayıt işlemi engellenir.
-2. **Kurumsal Alan Adı (`.edu.tr`) ve Şifre:** Öğrenci `.edu.tr` e-posta adresi, şifre (≥6 karakter) ve şifre tekrarı girer. Veritabanındaki `trg_enforce_signup_domain` tetikleyicisi `.edu.tr` dışındaki kayıtları reddeder.
-3. **Tek Kullanımlık Kod (6 Haneli OTP):** Supabase Auth (`signUp`) e-posta adresine 6 haneli tek kullanımlık doğrulama kodu gönderir.
-4. **Doğrulama ve Kayıt Damgası:** `verifyOTP(..., type: OtpType.signup)` onaylandığında `trg_handle_new_user` tetikleyicisi `public.profiles` satırını `role='student'`, `is_verified=true`, `registered_via_gsb=true` ve `registered_wifi_ssid` bilgisiyle oluşturur. Ardından zorunlu `ProfileSetupScreen` açılır.
+### A. Öğrenci İlk Kayıt (`LoginScreen` → `İlk Kayıt` Sekmesi — v2)
+1. **GSB Wi-Fi + Malatya Konum Zorunluluğu:** Öğrencinin cihazı yurt **GSB Wi-Fi** ağına (`GSBWIFI`, `GSB-WIFI`, `KYKWIFI` vb.) bağlı olmalı **ve** cihaz konumu **Malatya** sınırları içinde (`37.80 ≤ lat ≤ 39.20`, `37.15 ≤ lng ≤ 39.15`) doğrulanmalıdır. `GsbWifiService`, Android üzerinde native `MethodChannel('tr.gov.cepteyurt/wifi')` ile SSID ve koordinat bilgisini birlikte denetler.
+2. **E-posta ve Şifre (`.edu.tr` Zorunlu Değil):** Öğrenci herhangi bir geçerli e-posta adresi, şifre (≥6 karakter) ve şifre tekrarı ile kayıt olabilir. Veritabanındaki `trg_enforce_signup_domain` tetikleyicisi `.edu.tr` şartı yerine `registered_via_gsb = true` ve `registered_in_malatya = true` bayraklarını kontrol eder.
+3. **Tek Kullanımlık Kod (6 Haneli OTP):** Supabase Auth (`signUp`) e-posta adresine 6 haneli doğrulama kodu gönderir.
+4. **Doğrulama ve İsteğe Bağlı `.edu.tr` Rozeti:** `verifyOTP(..., type: OtpType.signup)` onaylandığında `is_verified=true` açılır. Kayıt e-postası `.edu.tr` ise `is_edu_verified=true` otomatik verilir; değilse öğrenci isterse `ProfileScreen` üzerinden sonradan `.edu.tr` doğrulaması yaparak rozet alabilir.
 
 > **Önemli Mimari Not (Client Spoof Koruması):** Yalnızca istemcide SSID kontrolü yapmak kötü niyetli kullanıcıya karşı tek başına yeterli değildir. Bu nedenle canlı ortamda ilk kayıt isteğinin bir **Supabase Edge Function** üzerinden geçirilerek istek IP adresinin `gsb_network_rules.allowed_cidrs` (yurt GSB çıkış IP blokları) listesiyle doğrulanması mimariye dahil edilmiştir. `registered_via_gsb`, `registered_wifi_ssid` ve `registered_ip` alanları istemci UPDATE’ine kapalıdır.
 
@@ -49,7 +49,7 @@
 ## 3. Veritabanı Seviyesinde Zorlanan Güvenlik Kuralları
 
 1. **Tüm 34 Tabloda RLS Aktif:** `ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY`.
-2. **Yetki Yükseltme ve Ağ Damgası Koruması:** `trg_protect_profile_columns` tetikleyicisi, admin dışındaki kullanıcıların `role`, `is_blocked`, `is_verified`, `email`, `username`, `registered_via_gsb`, `registered_wifi_ssid` ve `registered_ip` (memur için ayrıca `dormitory_id`) alanlarını değiştirmesini engeller.
+2. **Yetki Yükseltme ve Ağ Damgası Koruması:** `trg_protect_profile_columns` tetikleyicisi, admin dışındaki kullanıcıların `role`, `is_blocked`, `is_verified`, `edu_email`, `is_edu_verified`, `email`, `username`, `registered_via_gsb`, `registered_in_malatya`, `registered_wifi_ssid`, `registered_lat`, `registered_lng` ve `registered_ip` (memur için ayrıca `dormitory_id`) alanlarını değiştirmesini engeller.
 3. **Yurt Tipi (Kız/Erkek) İzolasyonu:** Becayiş politikaları `dorm_type_of(from_dorm_id) = my_dorm_type()` ve `dorms_all_of_type(...)` kontrolü yapar.
 4. **Anonim Şikayet Kimlik Maskelemesi:** Memurlar `staff_tickets` görünümünü okur; `is_anonymous = true` iken `room_no` ve `requester_name` `NULL` döner.
 5. **Özel Fotoğraf Erişimi:** `ticket-photos` Storage kovası `public = false`, erişim yalnızca 1 saatlik `createSignedUrl` ile verilir.

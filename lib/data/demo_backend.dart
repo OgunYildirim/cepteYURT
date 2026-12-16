@@ -58,6 +58,7 @@ class DemoBackend {
   final Map<String, String> _demoPasswords = {};
   final Map<String, String> _pendingSignupPasswords = {};
   final Map<String, String> _pendingSignupSsids = {};
+  final Map<String, ({bool inMalatya, double? lat, double? lng})> _pendingSignupLocs = {};
 
   Profile get currentProfile => switch (currentRole) {
         UserRole.student => studentProfile,
@@ -70,29 +71,37 @@ class DemoBackend {
     required String email,
     required String password,
     required String wifiSsid,
+    required bool inMalatya,
+    double? lat,
+    double? lng,
   }) {
     final e = email.trim().toLowerCase();
     _pendingSignupPasswords[e] = password;
     _pendingSignupSsids[e] = wifiSsid;
+    _pendingSignupLocs[e] = (inMalatya: inMalatya, lat: lat, lng: lng);
   }
 
   void verifySignupOtpDemo({required String email, required String code}) {
     final e = email.trim().toLowerCase();
     final pendingPwd = _pendingSignupPasswords[e];
     if (pendingPwd == null) {
-      throw Exception('Bekleyen kayıt bulunamadı. Lütfen GSB Wi-Fi ile tekrar kayıt başlatın.');
+      throw Exception('Bekleyen kayıt bulunamadı. Lütfen GSB Wi-Fi ve Malatya konumuyla tekrar kayıt başlatın.');
     }
     if (code.trim().length < 6) {
       throw Exception('Lütfen 6 haneli doğrulama kodunu girin.');
     }
     _demoPasswords[e] = pendingPwd;
     final ssid = _pendingSignupSsids.remove(e) ?? 'GSBWIFI';
+    final loc = _pendingSignupLocs.remove(e);
     _pendingSignupPasswords.remove(e);
+    final isEdu = e.endsWith('.edu.tr');
 
     final existingIdx = managedUsers.indexWhere((u) => u.email.toLowerCase() == e && u.role == UserRole.student);
     final updated = Profile(
       id: existingIdx != -1 ? managedUsers[existingIdx].id : studentProfile.id,
       email: e,
+      eduEmail: isEdu ? e : null,
+      isEduVerified: isEdu,
       role: UserRole.student,
       fullName: existingIdx != -1 ? managedUsers[existingIdx].fullName : studentProfile.fullName,
       department: studentProfile.department,
@@ -107,7 +116,10 @@ class DemoBackend {
       prefs: studentProfile.prefs,
       isVerified: true,
       registeredViaGsb: true,
+      registeredInMalatya: loc?.inMalatya ?? true,
       registeredWifiSsid: ssid,
+      registeredLat: loc?.lat,
+      registeredLng: loc?.lng,
     );
     studentProfile = updated;
     if (existingIdx != -1) {
@@ -116,6 +128,42 @@ class DemoBackend {
       managedUsers.insert(0, updated);
     }
     currentRole = UserRole.student;
+  }
+
+  void verifyOptionalEduDemo({required String eduEmail, required String code}) {
+    final e = eduEmail.trim().toLowerCase();
+    if (!e.endsWith('.edu.tr')) {
+      throw Exception('Lütfen .edu.tr uzantılı üniversite e-postası girin.');
+    }
+    if (code.trim().length < 6) {
+      throw Exception('Lütfen 6 haneli doğrulama kodunu girin.');
+    }
+    final p = studentProfile;
+    studentProfile = Profile(
+      id: p.id,
+      email: p.email,
+      eduEmail: e,
+      isEduVerified: true,
+      role: p.role,
+      fullName: p.fullName,
+      department: p.department,
+      classYear: p.classYear,
+      dormitoryId: p.dormitoryId,
+      blockId: p.blockId,
+      roomType: p.roomType,
+      roomNo: p.roomNo,
+      pinned: p.pinned,
+      leaveQuota: p.leaveQuota,
+      curfewReminder: p.curfewReminder,
+      prefs: p.prefs,
+      isVerified: true,
+      isBlocked: p.isBlocked,
+      registeredViaGsb: p.registeredViaGsb,
+      registeredInMalatya: p.registeredInMalatya,
+      registeredWifiSsid: p.registeredWifiSsid,
+      registeredLat: p.registeredLat,
+      registeredLng: p.registeredLng,
+    );
   }
 
   void signInStudentDemo({required String email, required String password}) {
@@ -308,6 +356,8 @@ class DemoBackend {
     studentProfile = Profile(
       id: 'user-student-1',
       email: 'ogun.yildirim@inonu.edu.tr',
+      eduEmail: 'ogun.yildirim@inonu.edu.tr',
+      isEduVerified: true,
       role: UserRole.student,
       fullName: 'Ogün Yıldırım',
       department: 'Bilgisayar Mühendisliği',
@@ -322,7 +372,10 @@ class DemoBackend {
       prefs: const {'announcements': true, 'tickets': true, 'swaps': true, 'meal_reminder': true},
       isVerified: true,
       registeredViaGsb: true,
+      registeredInMalatya: true,
       registeredWifiSsid: 'GSBWIFI',
+      registeredLat: 38.3340,
+      registeredLng: 38.4320,
     );
 
     staffProfile = Profile(
