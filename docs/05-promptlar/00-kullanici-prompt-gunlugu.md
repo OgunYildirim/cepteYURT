@@ -39,6 +39,7 @@
 | 33 | 2026-12-16 | Sakin kurumsal tema, sol üç çizgi menüsü (**Drawer**) ve sade 2×2 **Hızlı Araçlar** ana sayfa düzeni | `core.dart`, `modules.dart`, `student_drawer.dart`, `student_shell.dart`, `home_screen.dart`, `services_screen.dart`, `square_screen.dart`, `profile_screen.dart` |
 | 34 | 2026-12-16 | Tarayıcısız sessiz GSB Wi-Fi bağlantısı, koyu mod okunurluğu, tek onay mesajı ve ilk kayıtta **Ad Soyad + GSB T.C./Şifre** | `GsbSilentConnector.kt`, `gsb_wifi_connect_screen.dart`, `login_screen.dart`, `demo_backend.dart`, `repos.dart` |
 | 35 | 2026-12-16 | Kayıt sırasında GSB Wi-Fi’den çekilen **kaldığı yurt** alanının değiştirilemez (kilitli) gösterilmesi | `login_screen.dart`, `profile_setup_screen.dart`, `gsb_dorm_analyzer_test.dart`, `widget_test.dart` |
+| 36 | 2026-12-16 | **`İlk Kayıt`** ekranının uygulama temasına uygun düzenli kartlarla sadeleştirilmesi (ilerleme şeridi kaldırıldı) | `login_screen.dart` |
 
 ---
 
@@ -253,3 +254,11 @@
 - **Etkisi:**
   - `LoginScreen` (`İlk Kayıt`): **`Kaldığı Yurt (GSB’den otomatik)`** alanı salt okunur / kilitli (`Icons.lock_outline_rounded`) olarak eklendi; GSB Wi-Fi’den çekilen yurt adı değiştirilemez şekilde gösterilir.
   - `ProfileSetupScreen`: Portal/Son Hareketler’den doğrulanan tekil yurt adı **`Kaldığın yurt (değiştirilemez)`** alanında kilitlenir; `BEYDAĞI ÖĞRENCİ YURDU` gibi çok bloklu kayıtlarda seçim yalnızca o kampüsün bloklarıyla sınırlandırılır. Düzenleme ekranında (`edit: true`) GSB ile doğrulanmış yurt kilitli kalır.
+
+### Prompt 36–37 — `2026-12-16`
+> ilk kayıt alanının arayüzünü biraz daha profsoyonelleştir orası güzel net bir yer olsun kullanıcı bakınca her şeyi net anlayabilsin kullanıcı odaklı güzel bir tasarım uygulama temasından sapma ama .
+>
+> ilerleme şeridinden kasıt nedir 3 adımlı ilerleme şeridi kullanıcıyı boğabilir tek ekranda anlaışılır olması daha mantıklı değil mi
+
+- **Etkisi:**
+  - `LoginScreen` (`İlk Kayıt`): Ayrı ilerleme şeridi ve `1. / 2. / 3.` numaraları kaldırıldı; tek ekranda sakin, sade ve temaya uygun 3 başlıklandırılmış kart (`GSB Wi-Fi ve Malatya Konumu`, `Hesap Bilgileri`, `GSB Wi-Fi & Yurt Doğrulama`) bırakıldı. OTP adımı odaklanmış tek doğrulama kartında açılır.

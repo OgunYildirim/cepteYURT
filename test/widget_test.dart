@@ -212,8 +212,10 @@ void main() {
     await tester.enterText(fields.at(4), '12345678901');
     await tester.ensureVisible(fields.at(5));
     await tester.enterText(fields.at(5), 'gsbpass1');
-    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Kayıt Ol ve Kod Gönder'));
-    await tester.tap(find.widgetWithText(FilledButton, 'Kayıt Ol ve Kod Gönder'));
+    final registerBtn = find.widgetWithText(FilledButton, 'Kayıt Ol ve Kod Gönder');
+    await tester.ensureVisible(registerBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(registerBtn);
     await tester.pumpAndSettle();
 
     expect(find.text('6 haneli doğrulama kodu'), findsOneWidget);
