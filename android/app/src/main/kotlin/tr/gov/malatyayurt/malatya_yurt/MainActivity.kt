@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.wifi.WifiInfo
@@ -16,6 +17,7 @@ import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import java.net.Inet4Address
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -72,6 +74,22 @@ class MainActivity : FlutterActivity() {
                         }
                         startActivity(intent)
                         result.success(true)
+                    }
+                    "connectGsbPortalSilent" -> {
+                        val tc = call.argument<String>("tc")
+                        val pwd = call.argument<String>("password")
+                        GsbSilentConnector.connect(this, tcOverride = tc, passwordOverride = pwd) { payload ->
+                            result.success(payload)
+                        }
+                    }
+                    "getDetectedDormMeta" -> {
+                        val prefs = getSharedPreferences(GsbPortalActivity.META_PREFS, Context.MODE_PRIVATE)
+                        result.success(
+                            mapOf(
+                                "portalDormName" to prefs.getString(GsbPortalActivity.KEY_PORTAL_DORM, null),
+                                "portalLocationLabel" to prefs.getString(GsbPortalActivity.KEY_PORTAL_LOCATION, null),
+                            ),
+                        )
                     }
                     else -> result.notImplemented()
                 }
@@ -166,6 +184,68 @@ class MainActivity : FlutterActivity() {
         return best
     }
 
+    private fun readBssid(caps: NetworkCapabilities?): String? {
+        var raw: String? = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val wifiInfo = caps?.transportInfo as? WifiInfo
+            raw = wifiInfo?.bssid
+        }
+        if (raw.isNullOrBlank() || raw == "02:00:00:00:00:00") {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            @Suppress("DEPRECATION")
+            raw = wm.connectionInfo?.bssid
+        }
+        val clean = raw?.trim()?.lowercase()?.replace('-', ':')
+        return clean?.takeIf {
+            it.isNotEmpty() && it != "02:00:00:00:00:00" && it != "00:00:00:00:00:00"
+        }
+    }
+
+    private fun readIpv4NetworkInfo(cm: ConnectivityManager, network: Network?): Pair<String?, String?> {
+        if (network == null) return null to null
+        return try {
+            val lp = cm.getLinkProperties(network)
+            val localIp = lp?.linkAddresses
+                ?.map { it.address }
+                ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
+                ?.hostAddress
+            val gatewayIp = lp?.routes
+                ?.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }
+                ?.gateway
+                ?.hostAddress
+            localIp to gatewayIp
+        } catch (_: Exception) {
+            null to null
+        }
+    }
+
+    private fun buildWifiResult(
+        isWifi: Boolean,
+        permGranted: Boolean,
+        locEnabled: Boolean,
+        ssid: String?,
+        bssid: String?,
+        localIp: String?,
+        gatewayIp: String?,
+        lat: Double?,
+        lng: Double?,
+    ): Map<String, Any?> {
+        val prefs = getSharedPreferences(GsbPortalActivity.META_PREFS, Context.MODE_PRIVATE)
+        return mapOf(
+            "isWifi" to isWifi,
+            "permissionGranted" to permGranted,
+            "locationServiceEnabled" to locEnabled,
+            "ssid" to ssid,
+            "bssid" to bssid,
+            "localIp" to localIp,
+            "gatewayIp" to gatewayIp,
+            "portalDormName" to prefs.getString(GsbPortalActivity.KEY_PORTAL_DORM, null),
+            "portalLocationLabel" to prefs.getString(GsbPortalActivity.KEY_PORTAL_LOCATION, null),
+            "lat" to lat,
+            "lng" to lng,
+        )
+    }
+
     private fun readWifiAndLocation(result: MethodChannel.Result) {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val network = cm.activeNetwork
@@ -174,18 +254,11 @@ class MainActivity : FlutterActivity() {
         val permGranted = hasLocationPermission()
         val locEnabled = isLocationServiceEnabled()
         val ssid = if (isWifi && permGranted && locEnabled) readSsid(caps) else null
+        val bssid = if (isWifi && permGranted && locEnabled) readBssid(caps) else null
+        val (localIp, gatewayIp) = if (isWifi) readIpv4NetworkInfo(cm, network) else (null to null)
 
         if (!permGranted || !locEnabled) {
-            result.success(
-                mapOf(
-                    "isWifi" to isWifi,
-                    "permissionGranted" to permGranted,
-                    "locationServiceEnabled" to locEnabled,
-                    "ssid" to ssid,
-                    "lat" to null,
-                    "lng" to null,
-                ),
-            )
+            result.success(buildWifiResult(isWifi, permGranted, locEnabled, ssid, bssid, localIp, gatewayIp, null, null))
             return
         }
 
@@ -194,16 +267,7 @@ class MainActivity : FlutterActivity() {
         val isFresh = last != null && (System.currentTimeMillis() - last.time) < 5 * 60 * 1000L
 
         if (isFresh || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            result.success(
-                mapOf(
-                    "isWifi" to isWifi,
-                    "permissionGranted" to true,
-                    "locationServiceEnabled" to true,
-                    "ssid" to ssid,
-                    "lat" to last?.latitude,
-                    "lng" to last?.longitude,
-                ),
-            )
+            result.success(buildWifiResult(isWifi, true, true, ssid, bssid, localIp, gatewayIp, last?.latitude, last?.longitude))
             return
         }
 
@@ -215,16 +279,7 @@ class MainActivity : FlutterActivity() {
         }
 
         if (provider == null) {
-            result.success(
-                mapOf(
-                    "isWifi" to isWifi,
-                    "permissionGranted" to true,
-                    "locationServiceEnabled" to locEnabled,
-                    "ssid" to ssid,
-                    "lat" to last?.latitude,
-                    "lng" to last?.longitude,
-                ),
-            )
+            result.success(buildWifiResult(isWifi, true, locEnabled, ssid, bssid, localIp, gatewayIp, last?.latitude, last?.longitude))
             return
         }
 
@@ -234,16 +289,7 @@ class MainActivity : FlutterActivity() {
             if (!replied) {
                 replied = true
                 cancelSignal.cancel()
-                result.success(
-                    mapOf(
-                        "isWifi" to isWifi,
-                        "permissionGranted" to true,
-                        "locationServiceEnabled" to true,
-                        "ssid" to ssid,
-                        "lat" to last?.latitude,
-                        "lng" to last?.longitude,
-                    ),
-                )
+                result.success(buildWifiResult(isWifi, true, true, ssid, bssid, localIp, gatewayIp, last?.latitude, last?.longitude))
             }
         }
         mainHandler.postDelayed(timeoutRunnable, 4500L)
@@ -258,32 +304,14 @@ class MainActivity : FlutterActivity() {
                     replied = true
                     mainHandler.removeCallbacks(timeoutRunnable)
                     val finalLoc = loc ?: last
-                    result.success(
-                        mapOf(
-                            "isWifi" to isWifi,
-                            "permissionGranted" to true,
-                            "locationServiceEnabled" to true,
-                            "ssid" to ssid,
-                            "lat" to finalLoc?.latitude,
-                            "lng" to finalLoc?.longitude,
-                        ),
-                    )
+                    result.success(buildWifiResult(isWifi, true, true, ssid, bssid, localIp, gatewayIp, finalLoc?.latitude, finalLoc?.longitude))
                 }
             }
         } catch (_: Exception) {
             if (!replied) {
                 replied = true
                 mainHandler.removeCallbacks(timeoutRunnable)
-                result.success(
-                    mapOf(
-                        "isWifi" to isWifi,
-                        "permissionGranted" to true,
-                        "locationServiceEnabled" to true,
-                        "ssid" to ssid,
-                        "lat" to last?.latitude,
-                        "lng" to last?.longitude,
-                    ),
-                )
+                result.success(buildWifiResult(isWifi, true, true, ssid, bssid, localIp, gatewayIp, last?.latitude, last?.longitude))
             }
         }
     }

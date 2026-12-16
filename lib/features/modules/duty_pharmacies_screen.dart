@@ -23,14 +23,10 @@ class DutyPharmacyCardWidget extends ConsumerWidget {
           : 'Bugün: ${res.items.first.name} (${res.items.length} eczane)',
     );
 
+    final muted = mutedTextColor(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Card(
-        color: AppColors.danger.withValues(alpha: 0.06),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: AppColors.danger.withValues(alpha: 0.25)),
-        ),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DutyPharmaciesScreen())),
@@ -38,10 +34,10 @@ class DutyPharmacyCardWidget extends ConsumerWidget {
             padding: const EdgeInsets.all(14),
             child: Row(children: [
               Container(
-                width: 46,
-                height: 46,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: AppColors.danger.withValues(alpha: 0.14),
+                  color: AppColors.danger.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(Icons.local_pharmacy_outlined, color: AppColors.danger),
@@ -49,22 +45,22 @@ class DutyPharmacyCardWidget extends ConsumerWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    const Flexible(
+                  const Row(children: [
+                    Flexible(
                       child: Text(
                         'Malatya Nöbetçi Eczane',
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    const Pill('CANLI', color: AppColors.danger),
+                    SizedBox(width: 6),
+                    Pill('CANLI', color: AppColors.danger),
                   ]),
                   const SizedBox(height: 3),
-                  Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.black87)),
+                  Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: muted)),
                 ]),
               ),
-              const Icon(Icons.chevron_right, color: AppColors.danger),
+              Icon(Icons.chevron_right_rounded, color: muted),
             ]),
           ),
         ),

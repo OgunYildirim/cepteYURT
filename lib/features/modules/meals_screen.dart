@@ -7,11 +7,12 @@ import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
 
-/// Bugünden itibaren 7 günlük menü
+/// İçinde bulunulan ayın tüm günlük menüleri (1. günden ay sonuna kadar)
 final weekMealsProvider = FutureProvider.autoDispose.family<List<Meal>, String>((ref, dormId) {
-  final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
-  return ref.watch(coreRepoProvider).meals(dormId, today, today.add(const Duration(days: 6)));
+  final now = ref.watch(mealClockProvider)();
+  final first = DateTime(now.year, now.month, 1);
+  final last = DateTime(now.year, now.month + 1, 0);
+  return ref.watch(coreRepoProvider).meals(dormId, first, last);
 });
 
 class MealExtras {
@@ -51,14 +52,23 @@ class _DailyMenuTab extends ConsumerStatefulWidget {
 }
 
 class _DailyMenuTabState extends ConsumerState<_DailyMenuTab> {
-  int _day = 0;
+  late int _day;
   late String _kind;
+  late final ScrollController _dayScroll;
 
   @override
   void initState() {
     super.initState();
-    final h = ref.read(mealClockProvider)().hour;
-    _kind = (h >= 16 && h < 23) ? 'aksam' : 'kahvalti';
+    final now = ref.read(mealClockProvider)();
+    _day = now.day - 1;
+    _kind = (now.hour >= 16 && now.hour < 23) ? 'aksam' : 'kahvalti';
+    _dayScroll = ScrollController(initialScrollOffset: (_day - 1).clamp(0, 30) * 64.0);
+  }
+
+  @override
+  void dispose() {
+    _dayScroll.dispose();
+    super.dispose();
   }
 
   @override
@@ -67,7 +77,10 @@ class _DailyMenuTabState extends ConsumerState<_DailyMenuTab> {
     final dormId = me.dormitoryId!;
     final now = ref.watch(mealClockProvider)();
     final today = DateTime(now.year, now.month, now.day);
-    final date = today.add(Duration(days: _day));
+    final firstOfMonth = DateTime(now.year, now.month, 1);
+    final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
+    final selectedIndex = _day.clamp(0, daysInMonth - 1);
+    final date = firstOfMonth.add(Duration(days: selectedIndex));
 
     return AsyncView<List<Meal>>(
       value: ref.watch(weekMealsProvider(dormId)),
@@ -78,13 +91,15 @@ class _DailyMenuTabState extends ConsumerState<_DailyMenuTab> {
           SizedBox(
             height: 84,
             child: ListView.separated(
+              controller: _dayScroll,
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              itemCount: 7,
+              itemCount: daysInMonth,
               separatorBuilder: (_, _) => const SizedBox(width: 8),
               itemBuilder: (_, i) {
-                final d = today.add(Duration(days: i));
-                final sel = i == _day;
+                final d = firstOfMonth.add(Duration(days: i));
+                final sel = i == selectedIndex;
+                final isToday = d == today;
                 return InkWell(
                   onTap: () => setState(() => _day = i),
                   borderRadius: BorderRadius.circular(14),
@@ -93,10 +108,13 @@ class _DailyMenuTabState extends ConsumerState<_DailyMenuTab> {
                     decoration: BoxDecoration(
                       color: sel ? AppColors.primary : Colors.white,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.black.withValues(alpha: 0.06)),
+                      border: Border.all(
+                        color: isToday && !sel ? AppColors.primary : Colors.black.withValues(alpha: 0.06),
+                        width: isToday && !sel ? 1.5 : 1,
+                      ),
                     ),
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Text(i == 0 ? 'Bugün' : fmtWeekday(d), style: TextStyle(fontSize: 11, color: sel ? Colors.white70 : Colors.black54)),
+                      Text(isToday ? 'Bugün' : fmtWeekday(d), style: TextStyle(fontSize: 11, color: sel ? Colors.white70 : Colors.black54)),
                       Text('${d.day}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: sel ? Colors.white : null)),
                     ]),
                   ),

@@ -18,14 +18,10 @@ class MezatCardWidget extends ConsumerWidget {
     final kiralik = items.where((m) => m.isKiralik).length;
     final latest = items.firstOrNull;
 
+    final muted = mutedTextColor(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Card(
-        color: AppColors.apricot.withValues(alpha: 0.08),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: AppColors.apricot.withValues(alpha: 0.35)),
-        ),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MezatScreen())),
@@ -33,19 +29,19 @@ class MezatCardWidget extends ConsumerWidget {
             padding: const EdgeInsets.all(14),
             child: Row(children: [
               Container(
-                width: 46,
-                height: 46,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: AppColors.apricot.withValues(alpha: 0.2),
+                  color: AppColors.apricot.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.storefront_outlined, color: Color(0xFFB45309)),
+                child: const Icon(Icons.storefront_outlined, color: AppColors.apricot),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
-                    const Text('Mezat', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                    const Text('Mezat', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
                     const SizedBox(width: 6),
                     Pill('$satilik Satılık', color: AppColors.primary),
                     const SizedBox(width: 4),
@@ -58,11 +54,11 @@ class MezatCardWidget extends ConsumerWidget {
                         : 'Yeni: ${latest.title} • ${latest.priceText}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: Colors.black87),
+                    style: TextStyle(fontSize: 12, color: muted),
                   ),
                 ]),
               ),
-              const Icon(Icons.chevron_right, color: Color(0xFFB45309)),
+              Icon(Icons.chevron_right_rounded, color: muted),
             ]),
           ),
         ),

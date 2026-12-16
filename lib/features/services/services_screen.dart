@@ -6,7 +6,8 @@ import '../../data/providers.dart';
 import '../modules.dart';
 
 class ServicesScreen extends ConsumerStatefulWidget {
-  const ServicesScreen({super.key});
+  const ServicesScreen({super.key, this.onOpenMenu});
+  final VoidCallback? onOpenMenu;
   @override
   ConsumerState<ServicesScreen> createState() => _ServicesScreenState();
 }
@@ -48,8 +49,8 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
             child: Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-                  Text(subtitle, style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                  Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                  Text(subtitle, style: TextStyle(color: mutedTextColor(context), fontSize: 12)),
                 ]),
               ),
               Pill(badgeLabel, color: badgeColor),
@@ -78,7 +79,14 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Hizmetler Kataloğu', style: TextStyle(fontWeight: FontWeight.w800)),
+        leading: widget.onOpenMenu == null
+            ? null
+            : IconButton(
+                tooltip: 'Menü',
+                icon: const Icon(Icons.menu_rounded),
+                onPressed: widget.onOpenMenu,
+              ),
+        title: const Text('Hizmetler', style: TextStyle(fontWeight: FontWeight.w700)),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
@@ -103,9 +111,9 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
             ),
           ),
         ),
-        ...section('3.1. Resmi Yurt İşlemleri', 'Yönetim entegreli resmi modüller', 'Resmi', AppColors.official, ModuleGroup.official),
-        ...section('3.2. Öğrenci Meydanı', 'Topluluk & yaşam kartları — memurlara kapalı', 'Öğrenci', AppColors.community, ModuleGroup.square),
-        ...section('Kişisel Araçlar', 'Yalnızca senin görebildiğin takip araçları', 'Kişisel', const Color(0xFF475569), ModuleGroup.personal),
+        ...section('Resmi Yurt İşlemleri', 'Yönetim entegreli resmi modüller', 'Resmi', AppColors.official, ModuleGroup.official),
+        ...section('Öğrenci Meydanı', 'Topluluk & yaşam kartları — memurlara kapalı', 'Öğrenci', AppColors.community, ModuleGroup.square),
+        ...section('Kişisel Araçlar', 'Yalnızca senin görebildiğin takip araçları', 'Kişisel', AppColors.neutral, ModuleGroup.personal),
         const SliverToBoxAdapter(child: SizedBox(height: 28)),
       ]),
     );
@@ -144,9 +152,9 @@ class _ModuleCard extends StatelessWidget {
                 Pill(accessLabel, color: m.color),
               ]),
               const Spacer(),
-              Text(m.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, height: 1.2)),
+              Text(m.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, height: 1.2)),
               const SizedBox(height: 3),
-              Text(m.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black54, fontSize: 11)),
+              Text(m.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedTextColor(context), fontSize: 11)),
             ]),
           ),
           Positioned(
@@ -156,7 +164,7 @@ class _ModuleCard extends StatelessWidget {
               tooltip: pinned ? 'Sabitlemeyi kaldır' : 'Ana sayfaya sabitle',
               visualDensity: VisualDensity.compact,
               onPressed: onPin,
-              icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 19, color: pinned ? AppColors.apricot : Colors.black38),
+              icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 18, color: pinned ? AppColors.apricot : mutedTextColor(context).withValues(alpha: 0.6)),
             ),
           ),
         ]),

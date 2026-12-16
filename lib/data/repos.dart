@@ -57,13 +57,15 @@ class CoreRepo {
     return defaultGsbSsidPatterns;
   }
 
-  /// İlk öğrenci kaydı (v2: GSB Wi-Fi + Malatya konumu doğrulaması sonrasında çağrılır).
-  /// `.edu.tr` zorunlu değildir; isteyen öğrenci profilden sonradan doğrulayabilir.
+  /// İlk öğrenci kaydı (v3: GSB Wi-Fi + Malatya konumu doğrulaması sonrasında çağrılır).
+  /// `.edu.tr` zorunlu değildir; T.C. Kimlik No ve GSB Wi-Fi şifresi buraya ASLA gönderilmez.
   Future<void> studentRegister({
     required String email,
     required String password,
     required String wifiSsid,
     required bool inMalatya,
+    String? fullName,
+    String? detectedDormName,
     double? lat,
     double? lng,
   }) async {
@@ -74,6 +76,8 @@ class CoreRepo {
         password: password,
         wifiSsid: wifiSsid,
         inMalatya: inMalatya,
+        fullName: fullName,
+        detectedDormName: detectedDormName,
         lat: lat,
         lng: lng,
       );
@@ -86,6 +90,9 @@ class CoreRepo {
         'registered_via_gsb': true,
         'registered_in_malatya': inMalatya,
         'registered_wifi_ssid': wifiSsid,
+        if (fullName != null && fullName.trim().isNotEmpty) 'full_name': fullName.trim(),
+        if (detectedDormName != null && detectedDormName.trim().isNotEmpty)
+          'detected_dorm_name': detectedDormName.trim(),
         'registered_lat': ?lat,
         'registered_lng': ?lng,
       },

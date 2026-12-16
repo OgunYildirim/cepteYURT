@@ -10,15 +10,25 @@ import '../modules/duty_pharmacies_screen.dart';
 import '../modules/forum_screens.dart';
 import '../modules/gsb_wifi_connect_screen.dart';
 import '../modules/laundry_screen.dart';
-import '../modules/mezat_screens.dart';
 import '../modules/meals_screen.dart';
+import '../modules/mezat_screens.dart';
 import '../modules/notifications_screen.dart';
 import '../modules/transport_screen.dart';
 
+/// Sade, göz yormayan ve kolay taranan Öğrenci Ana Sayfası.
+/// - Üstte sol üç çizgi (Drawer) menü düğmesi, karşılama ve bildirim zili.
+/// - Gruplanmış bölümler: Öne Çıkanlar → Bugün Yurtta → Hızlı Araçlar (2×2) → Kısayollar → Son Duyurular.
 class HomeScreen extends ConsumerWidget {
-  const HomeScreen({super.key, required this.onOpenServices, this.onOpenProfile});
+  const HomeScreen({
+    super.key,
+    required this.onOpenServices,
+    this.onOpenProfile,
+    this.onOpenMenu,
+  });
+
   final VoidCallback onOpenServices;
   final VoidCallback? onOpenProfile;
+  final VoidCallback? onOpenMenu;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -28,6 +38,15 @@ class HomeScreen extends ConsumerWidget {
     final blocks = ref.watch(blocksProvider(dormId)).value ?? [];
     final blockName = blocks.where((b) => b.id == me.blockId).map((b) => b.name).firstOrNull;
     final anns = ref.watch(announcementsProvider(dormId));
+    final muted = mutedTextColor(context);
+    final border = subtleBorderColor(context);
+    final surface = Theme.of(context).colorScheme.surface;
+
+    final dormLine = [
+      dorm?.name ?? '',
+      ?blockName,
+      if (me.roomNo != null && me.roomNo!.isNotEmpty) 'Oda ${me.roomNo}',
+    ].where((s) => s.isNotEmpty).join(' • ');
 
     return Scaffold(
       body: SafeArea(
@@ -36,60 +55,71 @@ class HomeScreen extends ConsumerWidget {
             ref.invalidate(announcementsProvider(dormId));
             ref.invalidate(weekMealsProvider(dormId));
           },
-          child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-            // 1. Üst Karşılama Kartı (Doküman 2.2.1)
+          child: ListView(padding: const EdgeInsets.only(bottom: 28), children: [
+            // 1. Ferah Üst Çubuk (Sol Üç Çizgi + Karşılama + Bildirim)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  child: Row(children: [
-                    InkWell(
-                      onTap: onOpenProfile,
-                      borderRadius: BorderRadius.circular(24),
-                      child: Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(colors: [AppColors.primary, Color(0xFF14B8A6)]),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          me.firstName.isEmpty ? '?' : me.firstName[0].toUpperCase(),
-                          style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white, fontSize: 20),
+              padding: const EdgeInsets.fromLTRB(16, 12, 12, 10),
+              child: Row(children: [
+                if (onOpenMenu != null) ...[
+                  Material(
+                    color: surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: border),
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: onOpenMenu,
+                      child: const SizedBox(
+                        width: 42,
+                        height: 42,
+                        child: Tooltip(
+                          message: 'Menü',
+                          child: Icon(Icons.menu_rounded, size: 22),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: onOpenProfile,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(children: [
                           Flexible(
                             child: Text(
                               'Hoş geldin, ${me.firstName}',
                               overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.2,
+                                  ),
                             ),
                           ),
-                          if (me.isVerified) ...[const SizedBox(width: 4), const VerifiedBadge()],
+                          if (me.isVerified) ...[const SizedBox(width: 5), const VerifiedBadge()],
                         ]),
-                        const SizedBox(height: 2),
-                        Text(
-                          [dorm?.name ?? '', ?blockName, if (me.roomNo != null) 'Oda ${me.roomNo}'].where((s) => s.isNotEmpty).join(' • '),
-                          style: const TextStyle(color: Colors.black54, fontSize: 12),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        if (dormLine.isNotEmpty) ...[
+                          const SizedBox(height: 1),
+                          Text(
+                            dormLine,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: muted, fontSize: 12),
+                          ),
+                        ],
                       ]),
                     ),
-                    const _BellButton(),
-                  ]),
+                  ),
                 ),
-              ),
+                const _BellButton(),
+              ]),
             ),
 
-            // 2. Öne Çıkanlar Kaydırıcısı + 3. Günün Yemeği + 4. Sabitlenen Kısayollar + 5. Son Duyurular
-            const SizedBox(height: 14),
+            // 2. İçerik Grupları
             AsyncView<List<Announcement>>(
               value: anns,
               onRetry: () => ref.invalidate(announcementsProvider(dormId)),
@@ -97,61 +127,62 @@ class HomeScreen extends ConsumerWidget {
                 final featured = list.where((a) => a.isFeatured || a.isUrgent).take(5).toList();
                 final slides = featured.isNotEmpty ? featured : list.take(3).toList();
                 return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  if (slides.isNotEmpty) _FeaturedSlider(items: slides),
+                  if (slides.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    _FeaturedSlider(items: slides),
+                  ],
 
-                  // Canlı Yurt Durum Özeti (Çamaşırhane & Sonraki Ring)
-                  const SizedBox(height: 12),
+                  // Bugün Yurtta (Çamaşırhane, Ring, Günün Menüsü)
+                  const SectionTitle(
+                    'Bugün Yurtta',
+                    icon: Icons.today_outlined,
+                    padding: EdgeInsets.fromLTRB(16, 18, 16, 8),
+                  ),
                   _LiveDormStatusRow(dormId: dormId),
-
-                  // 3. Günün Yemeği Özet Şeridi (Doküman 2.2.3)
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   _TodayMealStrip(dormId: dormId),
 
-                  // 3b. Öğrenciler Arası Toplu Forum Widget Kartı (maks. 3 gün)
-                  const SizedBox(height: 12),
-                  const _StudentForumQuickCard(),
+                  // Hızlı Araçlar (2×2 sakin beyaz kart ızgarası)
+                  const SectionTitle(
+                    'Hızlı Araçlar',
+                    icon: Icons.dashboard_customize_outlined,
+                    padding: EdgeInsets.fromLTRB(16, 20, 16, 8),
+                  ),
+                  const _QuickToolsGrid(),
 
-                  // 3c. Öğrenciler Arası Mezat Kart Widget'ı (Satılık & Kiralık)
-                  const SizedBox(height: 10),
-                  const MezatCardWidget(),
-
-                  // 3d. Canlı Malatya Nöbetçi Eczane Kart Widget'ı
-                  const SizedBox(height: 10),
-                  const DutyPharmacyCardWidget(),
-
-                  // 3e. Otomatik GSB Wi-Fi Bağlantı Kart Widget'ı
-                  const SizedBox(height: 10),
-                  const GsbWifiConnectCard(),
-
-                  // 4. Sabitlenen Kısayollar (Doküman 2.2.4 — en fazla 4 modül)
+                  // Sabitlenen Kısayollar (maks. 4)
                   SectionTitle(
                     'Sabitlenen Kısayollar',
-                    trailing: TextButton.icon(
+                    icon: Icons.push_pin_outlined,
+                    trailing: TextButton(
                       onPressed: onOpenServices,
-                      icon: const Icon(Icons.grid_view_rounded, size: 16),
-                      label: const Text('Tüm Hizmetler'),
+                      child: const Text('Tüm Hizmetler', style: TextStyle(fontSize: 12.5)),
                     ),
                   ),
                   _Shortcuts(pinned: me.pinned, onOpenServices: onOpenServices),
 
-                  // 5. Son Duyurular Akışı (Doküman 2.2.5)
+                  // Son Duyurular
                   SectionTitle(
                     'Son Duyurular',
+                    icon: Icons.campaign_outlined,
                     trailing: TextButton(
                       onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AnnouncementsScreen())),
-                      child: const Text('Tüm duyurular'),
+                      child: const Text('Tümü', style: TextStyle(fontSize: 12.5)),
                     ),
                   ),
                   if (list.isEmpty)
-                    const Padding(padding: EdgeInsets.all(16), child: Text('Henüz duyuru yok.', style: TextStyle(color: Colors.black54)))
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      child: Text('Henüz duyuru yok.', style: TextStyle(color: muted)),
+                    )
                   else
                     SizedBox(
-                      height: 136,
+                      height: 128,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         itemCount: list.take(10).length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 12),
+                        separatorBuilder: (_, _) => const SizedBox(width: 10),
                         itemBuilder: (_, i) => _AnnouncementMiniCard(a: list[i]),
                       ),
                     ),
@@ -165,58 +196,131 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-class _StudentForumQuickCard extends ConsumerWidget {
-  const _StudentForumQuickCard();
+/// 4 ana araç için kompakt, göz yormayan 2×2 ızgara.
+class _QuickToolsGrid extends ConsumerWidget {
+  const _QuickToolsGrid();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final topics = ref.watch(forumTopicsProvider).value ?? [];
-    final latest = topics.firstOrNull;
+    final topicsCount = (ref.watch(forumTopicsProvider).value ?? []).length;
+    final mezatItems = ref.watch(mezatItemsProvider).value ?? [];
+    final pharmacyAsync = ref.watch(dutyPharmaciesProvider);
+    final pharmacySub = pharmacyAsync.when(
+      loading: () => 'Yükleniyor…',
+      error: (_, _) => 'Canlı liste',
+      data: (res) => res.items.isEmpty ? 'Liste boş' : '${res.items.length} nöbetçi eczane',
+    );
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Card(
-        color: AppColors.community.withValues(alpha: 0.06),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: AppColors.community.withValues(alpha: 0.2)),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ForumScreen())),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: AppColors.community.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.forum_outlined, color: AppColors.community),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    const Flexible(
-                      child: Text('Öğrenci Toplu Forumu', overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-                    ),
-                    const SizedBox(width: 6),
-                    Pill('${topics.length} aktif', color: AppColors.community),
-                  ]),
-                  const SizedBox(height: 2),
-                  Text(
-                    latest?.title ?? 'Öneri, tavsiye ve sorularını diğer öğrencilerle paylaş (maks. 3 gün).',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: Colors.black54),
-                  ),
-                ]),
-              ),
-              const Icon(Icons.chevron_right, color: AppColors.community),
-            ]),
+      child: Column(children: [
+        Row(children: [
+          Expanded(
+            child: _QuickTile(
+              icon: Icons.forum_outlined,
+              tint: AppColors.community,
+              title: 'Toplu Forum',
+              subtitle: topicsCount == 0 ? '3 günlük alan' : '$topicsCount aktif başlık',
+              badge: 'Öğrenci',
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ForumScreen())),
+            ),
           ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _QuickTile(
+              icon: Icons.storefront_outlined,
+              tint: AppColors.apricot,
+              title: 'Mezat',
+              subtitle: mezatItems.isEmpty ? 'Sat & kirala' : '${mezatItems.length} güncel ilan',
+              badge: 'Pazar',
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MezatScreen())),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+            child: _QuickTile(
+              icon: Icons.local_pharmacy_outlined,
+              tint: AppColors.danger,
+              title: 'Nöbetçi Eczane',
+              subtitle: pharmacySub,
+              badge: 'Canlı',
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DutyPharmaciesScreen())),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _QuickTile(
+              icon: Icons.wifi_tethering_rounded,
+              tint: AppColors.info,
+              title: 'GSB Wi-Fi',
+              subtitle: 'Tek tıkla bağlan',
+              badge: 'Hızlı',
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GsbWifiConnectScreen())),
+            ),
+          ),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _QuickTile extends StatelessWidget {
+  const _QuickTile({
+    required this.icon,
+    required this.tint,
+    required this.title,
+    required this.subtitle,
+    required this.badge,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color tint;
+  final String title;
+  final String subtitle;
+  final String badge;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = mutedTextColor(context);
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(13),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: tint.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: tint, size: 19),
+              ),
+              const Spacer(),
+              Pill(badge, color: tint),
+            ]),
+            const SizedBox(height: 11),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, color: muted),
+            ),
+          ]),
         ),
       ),
     );
@@ -244,6 +348,7 @@ class _LiveDormStatusRow extends ConsumerWidget {
         break;
       }
     }
+    final muted = mutedTextColor(context);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -254,22 +359,22 @@ class _LiveDormStatusRow extends ConsumerWidget {
               borderRadius: BorderRadius.circular(16),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LaundryScreen())),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                 child: Row(children: [
                   Container(
                     width: 36,
                     height: 36,
-                    decoration: BoxDecoration(color: const Color(0xFF0284C7).withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
-                    child: const Icon(Icons.local_laundry_service_outlined, color: Color(0xFF0284C7), size: 20),
+                    decoration: BoxDecoration(color: AppColors.info.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)),
+                    child: const Icon(Icons.local_laundry_service_outlined, color: AppColors.info, size: 19),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('Çamaşırhane', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      const Text('Çamaşırhane', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                       Text(
-                        machines.isEmpty ? 'Canlı takip' : '$freeCount/${machines.length} makine boş',
+                        machines.isEmpty ? 'Canlı takip' : '$freeCount/${machines.length} boş',
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, color: AppColors.success, fontWeight: FontWeight.w600),
+                        style: const TextStyle(fontSize: 11.5, color: AppColors.success, fontWeight: FontWeight.w600),
                       ),
                     ]),
                   ),
@@ -285,22 +390,22 @@ class _LiveDormStatusRow extends ConsumerWidget {
               borderRadius: BorderRadius.circular(16),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TransportScreen())),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                 child: Row(children: [
                   Container(
                     width: 36,
                     height: 36,
-                    decoration: BoxDecoration(color: const Color(0xFF0891B2).withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
-                    child: const Icon(Icons.directions_bus_outlined, color: Color(0xFF0891B2), size: 20),
+                    decoration: BoxDecoration(color: AppColors.primary.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)),
+                    child: const Icon(Icons.directions_bus_outlined, color: AppColors.primary, size: 19),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('Ring & Ulaşım', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      const Text('Ring & Ulaşım', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                       Text(
                         nextBusText,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, color: Colors.black54, fontWeight: FontWeight.w600),
+                        style: TextStyle(fontSize: 11.5, color: muted, fontWeight: FontWeight.w500),
                       ),
                     ]),
                   ),
@@ -319,10 +424,33 @@ class _BellButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unread = ref.watch(unreadProvider).value ?? 0;
-    return IconButton(
-      tooltip: 'Bildirimler',
-      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
-      icon: Badge(isLabelVisible: unread > 0, label: Text('$unread'), child: const Icon(Icons.notifications_outlined, size: 26)),
+    final border = subtleBorderColor(context);
+    final surface = Theme.of(context).colorScheme.surface;
+    return Material(
+      color: surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: border),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
+        child: SizedBox(
+          width: 42,
+          height: 42,
+          child: Center(
+            child: Tooltip(
+              message: 'Bildirimler',
+              child: Badge(
+                isLabelVisible: unread > 0,
+                backgroundColor: AppColors.apricot,
+                label: Text('$unread'),
+                child: const Icon(Icons.notifications_outlined, size: 22),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -345,69 +473,89 @@ class _FeaturedSliderState extends State<_FeaturedSlider> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(children: [
-        SizedBox(
-          height: 152,
-          child: PageView.builder(
-            controller: _ctrl,
-            itemCount: widget.items.length,
-            onPageChanged: (i) => setState(() => _page = i),
-            itemBuilder: (_, i) {
-              final a = widget.items[i];
-              final colors = a.isUrgent
-                  ? [const Color(0xFF991B1B), const Color(0xFFDC2626)]
-                  : [const Color(0xFF115E59), const Color(0xFF0F766E)];
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: InkWell(
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AnnouncementDetailScreen(a: a))),
-                  borderRadius: BorderRadius.circular(20),
-                  child: Ink(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      gradient: LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
-                      image: a.imageUrl == null
-                          ? null
-                          : DecorationImage(
-                              image: NetworkImage(a.imageUrl!),
-                              fit: BoxFit.cover,
-                              colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: 0.45), BlendMode.darken),
-                            ),
-                    ),
-                    padding: const EdgeInsets.all(16),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      Row(children: [
-                        Pill(a.isUrgent ? 'ACİL DUYURU' : a.category, color: Colors.white, icon: a.isUrgent ? Icons.warning_amber_rounded : Icons.campaign_outlined),
-                        const Spacer(),
-                        Text(fmtDate(a.publishedAt), style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                      ]),
-                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
-                        const SizedBox(height: 4),
-                        Text(a.body, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                      ]),
-                    ]),
+  Widget build(BuildContext context) {
+    final muted = mutedTextColor(context);
+    return Column(children: [
+      SizedBox(
+        height: 138,
+        child: PageView.builder(
+          controller: _ctrl,
+          itemCount: widget.items.length,
+          onPageChanged: (i) => setState(() => _page = i),
+          itemBuilder: (_, i) {
+            final a = widget.items[i];
+            final colors = a.isUrgent
+                ? [const Color(0xFF8C3B3B), const Color(0xFFA64545)]
+                : [AppColors.primary, AppColors.primarySoft];
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: InkWell(
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AnnouncementDetailScreen(a: a))),
+                borderRadius: BorderRadius.circular(18),
+                child: Ink(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    gradient: LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
+                    image: a.imageUrl == null
+                        ? null
+                        : DecorationImage(
+                            image: NetworkImage(a.imageUrl!),
+                            fit: BoxFit.cover,
+                            colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: 0.45), BlendMode.darken),
+                          ),
                   ),
+                  padding: const EdgeInsets.all(16),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    Row(children: [
+                      Pill(
+                        a.isUrgent ? 'ACİL' : a.category,
+                        color: Colors.white,
+                        icon: a.isUrgent ? Icons.priority_high_rounded : Icons.campaign_outlined,
+                      ),
+                      const Spacer(),
+                      Text(fmtDate(a.publishedAt), style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                    ]),
+                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(
+                        a.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700, height: 1.25),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        a.body,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white70, fontSize: 12),
+                      ),
+                    ]),
+                  ]),
                 ),
-              );
-            },
-          ),
+              ),
+            );
+          },
         ),
-        if (widget.items.length > 1)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              for (var i = 0; i < widget.items.length; i++)
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  width: i == _page ? 18 : 6,
-                  height: 6,
-                  decoration: BoxDecoration(color: i == _page ? AppColors.primary : Colors.black12, borderRadius: BorderRadius.circular(3)),
+      ),
+      if (widget.items.length > 1)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (var i = 0; i < widget.items.length; i++)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: i == _page ? 16 : 6,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: i == _page ? Theme.of(context).colorScheme.primary : muted.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(3),
                 ),
-            ]),
-          ),
-      ]);
+              ),
+          ]),
+        ),
+    ]);
+  }
 }
 
 class _TodayMealStrip extends ConsumerWidget {
@@ -427,6 +575,7 @@ class _TodayMealStrip extends ConsumerWidget {
     final meal = meals.where((m) => m.kind == kind && m.date == day).firstOrNull;
     final label = kind == 'kahvalti' ? 'Sabah Kahvaltısı' : 'Akşam Yemeği';
     final when = day.day == now.day ? 'Günün Menüsü' : 'Yarının Menüsü';
+    final muted = mutedTextColor(context);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -435,35 +584,45 @@ class _TodayMealStrip extends ConsumerWidget {
           borderRadius: BorderRadius.circular(16),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MealsScreen())),
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(13),
             child: Row(children: [
               Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(color: const Color(0xFFEA580C).withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
-                child: Icon(kind == 'kahvalti' ? Icons.free_breakfast_outlined : Icons.dinner_dining, color: const Color(0xFFEA580C)),
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(color: AppColors.apricot.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
+                child: Icon(
+                  kind == 'kahvalti' ? Icons.free_breakfast_outlined : Icons.dinner_dining_outlined,
+                  color: AppColors.apricot,
+                  size: 21,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
-                    Flexible(child: Text('$when • $label', overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800))),
+                    Flexible(
+                      child: Text(
+                        '$when • $label',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                      ),
+                    ),
                     if (meal?.calories != null) ...[
                       const SizedBox(width: 6),
                       Pill('${meal!.calories} kcal', color: AppColors.apricot),
                     ],
                   ]),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   Text(
                     meal == null ? 'Menü henüz girilmedi' : meal.items.take(4).join(' • '),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.black54, fontSize: 13),
+                    style: TextStyle(color: muted, fontSize: 12.2, height: 1.3),
                   ),
                 ]),
               ),
               const SizedBox(width: 4),
-              const Icon(Icons.chevron_right),
+              Icon(Icons.chevron_right_rounded, color: muted),
             ]),
           ),
         ),
@@ -480,14 +639,15 @@ class _Shortcuts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mods = pinned.map(moduleById).whereType<ModuleDef>().take(4).toList();
+    final muted = mutedTextColor(context);
     if (mods.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Card(
           child: ListTile(
-            leading: const Icon(Icons.push_pin_outlined),
-            title: const Text('Sık kullandığın hizmetleri sabitle'),
-            subtitle: const Text('Hizmetler ekranında kartın köşesindeki pin ikonuna dokun (en fazla 4).'),
+            leading: Icon(Icons.push_pin_outlined, color: muted),
+            title: const Text('Sık kullandığın hizmetleri sabitle', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+            subtitle: Text('Hizmetler ekranından en fazla 4 modül sabitleyebilirsin.', style: TextStyle(fontSize: 12, color: muted)),
             onTap: onOpenServices,
           ),
         ),
@@ -499,27 +659,27 @@ class _Shortcuts extends StatelessWidget {
         for (final m in mods)
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: InkWell(
-                onTap: () => m.open(context),
-                borderRadius: BorderRadius.circular(16),
-                child: Card(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: Card(
+                child: InkWell(
+                  onTap: () => m.open(context),
+                  borderRadius: BorderRadius.circular(16),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
                     child: Column(children: [
                       Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(color: m.color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
-                        child: Icon(m.icon, color: m.color, size: 22),
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(color: m.color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(11)),
+                        child: Icon(m.icon, color: m.color, size: 20),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 7),
                       Text(
                         m.title,
                         textAlign: TextAlign.center,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, height: 1.2),
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, height: 1.2),
                       ),
                     ]),
                   ),
@@ -538,27 +698,30 @@ class _AnnouncementMiniCard extends StatelessWidget {
   final Announcement a;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        width: 248,
-        child: Card(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AnnouncementDetailScreen(a: a))),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Flexible(child: Pill(a.category, color: a.isUrgent ? AppColors.danger : AppColors.primary)),
-                  const SizedBox(width: 6),
-                  Text(fmtShortDate(a.publishedAt), style: const TextStyle(fontSize: 11, color: Colors.black54)),
-                ]),
-                const SizedBox(height: 8),
-                Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                const SizedBox(height: 4),
-                Expanded(child: Text(a.body, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.black54))),
+  Widget build(BuildContext context) {
+    final muted = mutedTextColor(context);
+    return SizedBox(
+      width: 242,
+      child: Card(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AnnouncementDetailScreen(a: a))),
+          child: Padding(
+            padding: const EdgeInsets.all(13),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Flexible(child: Pill(a.category, color: a.isUrgent ? AppColors.danger : AppColors.primary)),
+                const SizedBox(width: 6),
+                Text(fmtShortDate(a.publishedAt), style: TextStyle(fontSize: 11, color: muted)),
               ]),
-            ),
+              const SizedBox(height: 8),
+              Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, height: 1.25)),
+              const SizedBox(height: 3),
+              Expanded(child: Text(a.body, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: muted, height: 1.3))),
+            ]),
           ),
         ),
-      );
+      ),
+    );
+  }
 }

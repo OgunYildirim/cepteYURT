@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:malatya_yurt/core/core.dart';
 import 'package:malatya_yurt/core/gsb_wifi_service.dart';
 import 'package:malatya_yurt/features/modules/gsb_wifi_connect_screen.dart';
 
@@ -17,8 +18,13 @@ void main() {
     expect(find.text('Hızlı Bağlan'), findsOneWidget);
   });
 
-  testWidgets('GsbWifiConnectScreen ilk girişte gizlilik notu, akan mesaj ve T.C./şifre formunu gösterir', (WidgetTester tester) async {
-    await tester.pumpWidget(const MaterialApp(home: GsbWifiConnectScreen(initialHasCreds: false)));
+  testWidgets('GsbWifiConnectScreen ilk girişte tarayıcı butonu olmadan canlı akış, gizlilik notu ve form gösterir', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(brightness: Brightness.dark),
+        home: const GsbWifiConnectScreen(initialHasCreds: false, initialConnected: false),
+      ),
+    );
     await tester.pump();
 
     expect(find.textContaining('GSB Wi-Fi ağına bağlanılıyor, lütfen bekleyin'), findsOneWidget);
@@ -26,18 +32,33 @@ void main() {
     expect(find.text('T.C. Kimlik Numarası'), findsOneWidget);
     expect(find.text('GSB Wi-Fi Şifresi'), findsOneWidget);
     expect(find.text('Şifrele ve GSB Wi-Fi’ye Bağlan'), findsOneWidget);
+    // Kullanıcıyı tarayıcıya yönlendiren buton olmamalı
+    expect(find.text('wifi.gsb.gov.tr Aç'), findsNothing);
 
     // 3 saniye sonra akan bilgilendirici mesaj değişmeli
     await tester.pump(const Duration(seconds: 3));
-    expect(find.textContaining('wifi.gsb.gov.tr'), findsWidgets);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.textContaining('uygulama içinde güvenle hazırlanıyor'), findsOneWidget);
   });
 
-  testWidgets('GsbWifiConnectScreen kayıtlı bilgide tek tıkla bağlanma ve silme seçeneği sunar', (WidgetTester tester) async {
-    await tester.pumpWidget(const MaterialApp(home: GsbWifiConnectScreen(initialHasCreds: true)));
+  testWidgets('GsbWifiConnectScreen bağlantı sağlandığında tek onay mesajına döner ve yurdu gösterir', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(brightness: Brightness.dark),
+        home: const GsbWifiConnectScreen(
+          initialHasCreds: true,
+          initialConnected: true,
+          initialDetectedDorm: 'BEYDAĞI ÖĞRENCİ YURDU',
+        ),
+      ),
+    );
     await tester.pump();
 
-    expect(find.text('GSB Wi-Fi’ye Otomatik Bağlan'), findsOneWidget);
+    expect(find.text('GSB Wi-Fi bağlantısı sağlandı'), findsOneWidget);
+    expect(find.text('Algılanan yurt: BEYDAĞI ÖĞRENCİ YURDU'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Bağlantıyı Yenile'), findsOneWidget);
     expect(find.text('Kayıtlı Bilgileri Sil'), findsOneWidget);
-    expect(find.text('T.C. Kimlik Numarası'), findsNothing);
+    expect(find.text('wifi.gsb.gov.tr Aç'), findsNothing);
   });
 }

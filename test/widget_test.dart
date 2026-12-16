@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:malatya_yurt/core/duty_pharmacy_service.dart';
 import 'package:malatya_yurt/core/gsb_wifi_service.dart';
 import 'package:malatya_yurt/data/demo_backend.dart';
+import 'package:malatya_yurt/data/monthly_menus.dart';
 import 'package:malatya_yurt/data/providers.dart';
 import 'package:malatya_yurt/features/modules/duty_pharmacies_screen.dart';
 import 'package:malatya_yurt/features/modules/forum_screens.dart';
@@ -153,6 +155,24 @@ void main() {
   });
 
   testWidgets('GSB Wi-Fi ve Malatya konumu bağlıyken İlk Kayıt .edu.tr olmadan (@gmail.com) + şifre + OTP ile tamamlanır', (WidgetTester tester) async {
+    const wifiChannel = MethodChannel('tr.gov.cepteyurt/wifi');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      wifiChannel,
+      (call) async => switch (call.method) {
+        'saveGsbPortalCreds' => true,
+        'connectGsbPortalSilent' => {
+            'connected': true,
+            'status': 'connected',
+            'dormName': 'İLHAN AKINCI ERKEK ÖĞRENCİ YURDU',
+            'message': 'GSB Wi-Fi bağlantısı sağlandı.',
+          },
+        _ => null,
+      },
+    );
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(wifiChannel, null);
+    });
+
     await tester.pumpWidget(
       ProviderScope(
         retry: (_, _) => null,
@@ -166,6 +186,7 @@ void main() {
               lat: 38.3340,
               lng: 38.4320,
               ssid: 'GSBWIFI',
+              portalLastActionsDorm: 'İLHAN AKINCI ERKEK ÖĞRENCİ YURDU',
               message: 'GSB Wi-Fi (GSBWIFI) ve Malatya konumu doğrulandı.',
             ),
           ),
@@ -178,12 +199,19 @@ void main() {
     await tester.tap(find.text('İlk Kayıt'));
     await tester.pumpAndSettle();
     expect(find.text('GSB Wi-Fi ve Malatya Doğrulandı'), findsOneWidget);
+    expect(find.text('İLHAN AKINCI ERKEK ÖĞRENCİ YURDU'), findsOneWidget);
+    expect(find.textContaining('GSB Wi-Fi bilgilerinden doğrulandı — değiştirilemez.'), findsOneWidget);
     _expectNoDemoLabels();
 
     final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), 'yeni.ogrenci@gmail.com');
-    await tester.enterText(fields.at(1), '123456');
+    await tester.enterText(fields.at(0), 'Yeni Öğrenci');
+    await tester.enterText(fields.at(1), 'yeni.ogrenci@gmail.com');
     await tester.enterText(fields.at(2), '123456');
+    await tester.enterText(fields.at(3), '123456');
+    await tester.ensureVisible(fields.at(4));
+    await tester.enterText(fields.at(4), '12345678901');
+    await tester.ensureVisible(fields.at(5));
+    await tester.enterText(fields.at(5), 'gsbpass1');
     await tester.ensureVisible(find.widgetWithText(FilledButton, 'Kayıt Ol ve Kod Gönder'));
     await tester.tap(find.widgetWithText(FilledButton, 'Kayıt Ol ve Kod Gönder'));
     await tester.pumpAndSettle();
@@ -196,7 +224,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Kodu Doğrula ve Hesabı Aç'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Hoş geldin'), findsOneWidget);
+    expect(find.textContaining('Hoş geldin, Yeni'), findsOneWidget);
     _expectNoDemoLabels();
   });
 
@@ -556,6 +584,19 @@ void main() {
     expect(find.text('KAYAHAN ECZANESİ'), findsOneWidget);
     expect(find.text('MERKEZ ECZANESİ'), findsNothing);
     _expectNoDemoLabels();
+  });
+
+  test('Aralık 2026 yemek menüsü 31 gün × 2 öğün olarak 7 yurda yüklenir', () {
+    expect(december2026Menu.length, 31);
+    expect(december2026Menu.first.date, DateTime(2026, 12, 1));
+    expect(december2026Menu.first.breakfast, contains('Kaşarlı Omlet'));
+    expect(december2026Menu.first.dinner, contains('Köri Soslu Makarna'));
+    expect(december2026Menu[15].date, DateTime(2026, 12, 16));
+    expect(december2026Menu[15].breakfast, contains('Simit'));
+    expect(december2026Menu[15].dinner, contains('Sebzeli Tavuk / Tavuk Tantuni / Karışık Kızartma'));
+    expect(december2026Menu.last.date, DateTime(2026, 12, 31));
+    expect(december2026Menu.last.dinner, contains('Ayran veya Meyve Suyu'));
+    expect(DemoBackend.instance.meals.length, DemoBackend.instance.dorms.length * 31 * 2);
   });
 }
 

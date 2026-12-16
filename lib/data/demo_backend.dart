@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import '../core/gsb_dorm_analyzer.dart';
 import '../models/models.dart';
+import 'monthly_menus.dart';
 import 'repos.dart';
 
 /// Supabase bağlantısı olmadığında veya "Demo Modu" seçildiğinde
@@ -60,6 +62,8 @@ class DemoBackend {
   final Map<String, String> _demoPasswords = {};
   final Map<String, String> _pendingSignupPasswords = {};
   final Map<String, String> _pendingSignupSsids = {};
+  final Map<String, String> _pendingSignupNames = {};
+  final Map<String, String> _pendingSignupDormNames = {};
   final Map<String, ({bool inMalatya, double? lat, double? lng})> _pendingSignupLocs = {};
 
   Profile get currentProfile => switch (currentRole) {
@@ -74,12 +78,18 @@ class DemoBackend {
     required String password,
     required String wifiSsid,
     required bool inMalatya,
+    String? fullName,
+    String? detectedDormName,
     double? lat,
     double? lng,
   }) {
     final e = email.trim().toLowerCase();
     _pendingSignupPasswords[e] = password;
     _pendingSignupSsids[e] = wifiSsid;
+    if (fullName != null && fullName.trim().isNotEmpty) _pendingSignupNames[e] = fullName.trim();
+    if (detectedDormName != null && detectedDormName.trim().isNotEmpty) {
+      _pendingSignupDormNames[e] = detectedDormName.trim();
+    }
     _pendingSignupLocs[e] = (inMalatya: inMalatya, lat: lat, lng: lng);
   }
 
@@ -94,22 +104,29 @@ class DemoBackend {
     }
     _demoPasswords[e] = pendingPwd;
     final ssid = _pendingSignupSsids.remove(e) ?? 'GSBWIFI';
+    final pendingName = _pendingSignupNames.remove(e);
+    final pendingDormName = _pendingSignupDormNames.remove(e);
     final loc = _pendingSignupLocs.remove(e);
     _pendingSignupPasswords.remove(e);
     final isEdu = e.endsWith('.edu.tr');
 
     final existingIdx = managedUsers.indexWhere((u) => u.email.toLowerCase() == e && u.role == UserRole.student);
+    String? resolvedDormId = studentProfile.dormitoryId;
+    if (pendingDormName != null && pendingDormName.isNotEmpty) {
+      final matched = GsbDormAnalyzer.matchDormByText(pendingDormName, dorms);
+      if (matched != null) resolvedDormId = matched.id;
+    }
     final updated = Profile(
       id: existingIdx != -1 ? managedUsers[existingIdx].id : studentProfile.id,
       email: e,
       eduEmail: isEdu ? e : null,
       isEduVerified: isEdu,
       role: UserRole.student,
-      fullName: existingIdx != -1 ? managedUsers[existingIdx].fullName : studentProfile.fullName,
+      fullName: pendingName ?? (existingIdx != -1 ? managedUsers[existingIdx].fullName : studentProfile.fullName),
       department: studentProfile.department,
       classYear: studentProfile.classYear,
-      dormitoryId: studentProfile.dormitoryId,
-      blockId: studentProfile.blockId,
+      dormitoryId: resolvedDormId,
+      blockId: resolvedDormId == studentProfile.dormitoryId ? studentProfile.blockId : null,
       roomType: studentProfile.roomType,
       roomNo: studentProfile.roomNo,
       pinned: studentProfile.pinned,
@@ -519,28 +536,17 @@ class DemoBackend {
     ];
 
     meals = [];
-    final sampleBreakfasts = [
-      ['Kaşarlı Omlet', 'Beyaz Peynir & Zeytin', 'Bal & Tereyağı', 'Domates - Salatalık', 'Sıcak Çay'],
-      ['Menemen', 'Kaşar Peyniri', 'Kayısı Reçeli', 'Simit & Poğaça', 'Süt / Çay'],
-      ['Haşlanmış Yumurta', 'Ezine Peyniri', 'Çikolata Kreması', 'Yeşillik Tabağı', 'Çay'],
-    ];
-    final sampleDinners = [
-      ['Ezogelin Çorbası', 'Malatya Kağıt Kebabı', 'Tereyağlı Pirinç Pilavı', 'Cacık', 'Kayısı Tatlısı'],
-      ['Mercimek Çorbası', 'İzmir Köfte', 'Bulgur Pilavı', 'Mevsim Salata', 'Sütlaç'],
-      ['Yayla Çorbası', 'Tavuk Sote', 'Tereyağlı Erişte', 'Ayran', 'Revani'],
-    ];
     for (final d in dorms) {
-      for (var i = -2; i <= 6; i++) {
-        final date = today.add(Duration(days: i));
-        final bId = 'meal-b-${d.id}-$i';
-        final aId = 'meal-a-${d.id}-$i';
-        final idx = (i + 10) % 3;
-        meals.add(Meal(id: bId, date: date, kind: 'kahvalti', items: sampleBreakfasts[idx], calories: 680, note: 'Gluten ve süt ürünü içerir.'));
-        meals.add(Meal(id: aId, date: date, kind: 'aksam', items: sampleDinners[idx], calories: 940, note: 'Günün özel menüsü'));
+      for (final day in allMonthlyMenus) {
+        final stamp = '${day.date.year}-${day.date.month}-${day.date.day}';
+        final bId = 'meal-b-${d.id}-$stamp';
+        final aId = 'meal-a-${d.id}-$stamp';
+        meals.add(Meal(id: bId, date: day.date, kind: 'kahvalti', items: List<String>.from(day.breakfast)));
+        meals.add(Meal(id: aId, date: day.date, kind: 'aksam', items: List<String>.from(day.dinner)));
         mealDorm[bId] = d.id;
         mealDorm[aId] = d.id;
-        mealStatsMap[bId] = MealStats(avg: 4.2, count: 48, ateIn: 112, ateOut: 28);
-        mealStatsMap[aId] = MealStats(avg: 4.5, count: 86, ateIn: 164, ateOut: 36);
+        mealStatsMap[bId] = MealStats();
+        mealStatsMap[aId] = MealStats();
       }
     }
 

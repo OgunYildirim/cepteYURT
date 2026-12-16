@@ -1,7 +1,7 @@
 # Modül: Kimlik Doğrulama ve Profil (`auth-and-profile`)
 
 - **Amaç:** Öğrencilerin ilk kaydını yalnızca yurt **GSB Wi-Fi** ağına bağlıyken `.edu.tr` + şifre + tek kullanımlık e-posta kodu (OTP) ile doğrulayarak güvenliği sağlamak; kayıt sonrası girişleri her ağdan mail+şifre ile kolaylaştırmak; yurt memuru ve yöneticilere atanmış **kullanıcı adı + şifre** ile doğrudan erişim sunmak.
-- **İlgili Dosyalar:** `lib/main.dart`, `lib/core/gsb_wifi_service.dart`, `android/app/src/main/kotlin/tr/gov/malatyayurt/malatya_yurt/MainActivity.kt`, `android/app/src/main/AndroidManifest.xml`, `lib/features/auth/login_screen.dart`, `lib/features/auth/staff_login_screen.dart`, `lib/features/auth/profile_setup_screen.dart`, `lib/features/profile/profile_screen.dart`.
+- **İlgili Dosyalar:** `lib/main.dart`, `lib/core/gsb_wifi_service.dart`, `lib/core/gsb_portal_dorm_parser.dart`, `lib/core/gsb_portal_dorm_fetcher.dart`, `lib/core/gsb_dorm_analyzer.dart`, `android/app/src/main/kotlin/tr/gov/malatyayurt/malatya_yurt/MainActivity.kt`, `android/app/src/main/kotlin/tr/gov/malatyayurt/malatya_yurt/GsbPortalActivity.kt`, `android/app/src/main/AndroidManifest.xml`, `lib/features/auth/login_screen.dart`, `lib/features/auth/staff_login_screen.dart`, `lib/features/auth/profile_setup_screen.dart`, `lib/features/profile/profile_screen.dart`.
 - **Veri Modelleri:** `UserRole`, `Profile` (`username`, `registeredViaGsb`, `registeredWifiSsid`, `isBlocked`), `PublicProfile`, `StaffInvite` (`username`), `GsbWifiStatus`.
 - **Veritabanı Nesneleri:** `auth.users`, `public.profiles`, `public.staff_invites`, `public.gsb_network_rules`, `public.app_settings` (`gsb_enforce_registration`, `gsb_allowed_ssids`), `trg_enforce_signup_domain`, `trg_handle_new_user`, `trg_protect_profile_columns`, `resolve_staff_email(text)`, `public_profiles` görünümü.
 - **İş Kuralları (v2):**
@@ -15,4 +15,20 @@
   - `getWifiInfo`: Aktif Wi-Fi bağlantısı (`TRANSPORT_WIFI`), izin durumu (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` / Android 13+ `NEARBY_WIFI_DEVICES`), sistem konum servisi (`isLocationEnabled`), SSID (`WifiInfo` + `WifiManager` geri dönüşü) ve güncel koordinatları (`FUSED` / `GPS` / `NETWORK` + `getCurrentLocation` 4.5 sn zaman aşımı) birlikte döndürür.
   - `requestLocationPermission`, `openLocationSettings`, `openAppSettings` yardımcı metotları izin/GPS kapalıysa kullanıcıyı doğrudan ilgili sistem ayarına yönlendirir.
   - **Malatya Sınır Kutusu:** `37.80 ≤ lat ≤ 39.20`, `37.15 ≤ lng ≤ 39.15` (7 yurdun tamamı kapsama içindedir).
-- **Test Senaryoları:** GSB Wi-Fi kapalıyken İlk Kayıt engellenmeli; GSB Wi-Fi açıkken `.edu.tr` + şifre + OTP akışı tamamlanmalı; GSB Wi-Fi kapalıyken Giriş Yap çalışmalı; `StaffLoginScreen` kullanıcı adı + şifre ile ağ kısıtı olmadan açılmalı.
+- **Canlı `GSBWIFI` Ağ ve Portal Analizi (16.12.2026 — Gerçek Ölçüm):**
+  - **Bağlı `SSID`:** `GSBWIFI` (ülke genelinde ortak ad; **tek başına yurt adını içermez**).
+  - **Erişim Noktası (`BSSID`):** Bağlı AP `4c:fa:ca:e0:eb:b0` (Kanal 48, 802.11ac, %57); komşu sinyaller `4c:fa:ca:e0:eb:a0` (Kanal 11) ve `4c:fa:ca:e0:ed:10` (Kanal 48) — ortak `4c:fa:ca:e0:` donanım öneki sahada yurt/blok eşlemesi için uygundur.
+  - **Yerel Alt Ağ / Gateway:** `10.52.212.0/22` (`255.255.252.0`), varsayılan ağ geçidi `10.52.212.1`, DNS soneki `kykwifi.com`, DHCP `cpnr1.kyk.turktelekom.com.tr` (`10.106.2.11`), DNS `dnscache.kyk.turktelekom.com.tr` (`10.106.4.20`). Reverse DNS (`10.52.212.1`) kayıt döndürmedi (`Non-existent domain`).
+  - **Resmi Portal (`https://wifi.gsb.gov.tr/`):** JSF/PrimeFaces 5.3 (`4.0.5 - 2026-12-11`), merkezi F5 havuzu (`BIGipServerpool_aps_portal`). Ana sayfada `Location :` ve `Last Login:` etiketleri boş dönmüştür; ancak **`Son Hareketler Listesi`** (`servisUpdateForm:j_idt125` PrimeFaces AJAX isteği) açıldığında tablo başlıkları `['Giriş Saati', 'Yurt Adı', 'İndirme(MB)', 'Yükleme(MB)', 'Süre(Sn)']` olarak gelir ve **`Yurt Adı`** sütununda gerçek yurt adı (`BEYDAĞI ÖĞRENCİ YURDU`) doğrudan okunur.
+  - **Canlı Dart Doğrulaması:** `fetchGsbLastActionsDormName()` doğrudan aktif `GSBWIFI` bağlantısında çalıştırılmış ve **`BEYDAĞI ÖĞRENCİ YURDU`** sonucunu vermiştir (kişisel veriler, çerezler, saat ve kota değerleri okunmaz/saklanmaz; SSL doğrulaması devre dışı bırakılmaz).
+  - **Genel Çıkış IP Konumu:** `AS9121` Türk Telekom çıkış havuzu **İstanbul** olarak görünmüştür; bu nedenle dış IP coğrafi konumu Malatya yurt tespiti için **güvenilir değildir**.
+- **Çok Sinyalli Otomatik Yurt Analizi (`GsbDormAnalyzer`):**
+  0. `portalLastActions` (**Son Hareketler Listesi → `Yurt Adı`**): Tekil yurt adında **Yüksek Güven** ve otomatik seçim; `BEYDAĞI ÖĞRENCİ YURDU` gibi çok bloklu kampüs adlarında **`Beydağı A Blok` / `Beydağı B Blok`** çipleri (GPS varsa yakın blok önerilir)
+  1. `portal` (`portalDormName` / `portalLocationLabel` — yalnızca yurt adı eşleşmesi, kişisel veri okunmaz/saklanmaz) → **Yüksek Güven**
+  2. `ssid` (SSID içinde tekil yurt adı varsa) → **Yüksek Güven**
+  3. `bssid` (saha doğrulamalı `knownBssids` tablosu; `02:00:00:00:00:00` reddedilir) → **Yüksek Güven**
+  4. `subnet` (saha doğrulamalı IPv4 CIDR / gateway `knownSubnets` tablosu) → **Yüksek Güven**
+  5. `gps` (7 gerçek Malatya yurdu koordinatıyla Haversine yakınlık analizi): en yakın ≤ 250 m ve 2. yurda fark ≥ 150 m ise **Orta Güven**; Beydağı A/B Blok (~98 m) gibi bitişik yurtlarda **Doğrulama Önerilir** + hızlı seçim çipleri
+  6. `none`: Yukarıdaki sinyallerden tekil yurt çıkmazsa **uydurma seçim yapılmaz**; öğrenci listeden manuel seçer.
+- **Saha Doğrulama Yol Haritası:** 7 yurdun her birinde `BSSID` öneki ve `gatewayIp` / `/22` CIDR aralığı toplanıp `gsb_network_rules` tablosuna işlendiğinde portal `Location :` alanı boş kalsa bile blok düzeyinde otomatik tespit sağlanacaktır.
+- **Test Senaryoları:** GSB Wi-Fi kapalıyken İlk Kayıt engellenmeli; GSB Wi-Fi + Malatya konumu varken kayıt açılmalı; GSB Wi-Fi kapalıyken Giriş Yap çalışmalı; `StaffLoginScreen` kullanıcı adı + şifre ile ağ kısıtı olmadan açılmalı; `ProfileSetupScreen` portal/BSSID/subnet/GPS sinyallerine göre doğru yurdu ön seçmeli ve belirsiz yakınlıkta onay çipi sunmalı.

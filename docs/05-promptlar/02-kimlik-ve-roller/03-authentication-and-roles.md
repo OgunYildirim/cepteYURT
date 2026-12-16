@@ -11,6 +11,8 @@
 > "Login kısmı şöyle olacak: Öğrenciler ilk defa kayıt olabilmek için GSB Wi-Fi internetine bağlı olmalıdır. Bu GSB Wi-Fi ağına bağlı öğrenciler ilk kayıtta mail ve şifre ile kayıt/giriş sağlasın, mailine tek kullanımlık kod gelsin. GSB Wi-Fi harici bir ağdayken ilk kayıt olamayacaklar fakat GSB Wi-Fi ile kayıt olan birisi ondan sonraki girişlerinde rahatlıkla farklı ağda da olsa giriş yapabilmelidir. Admin ve memurlar direkt bizim atadığımız kullanıcı adı ve şifre ile giriş yapabilmeli, onlara harici bir kontrol koymamıza gerek yok."
 >
 > **Güncelleme (v2 — Prompt 25):** *"kullanıcılar girerken edu.tr mailine gerek yok eğer öğrenci isterse edu.tr ile kendini doğrulayabilmeli giriş şartı için gsb wifi ve konum malatya olması bizim için yeterlidir ."*
+>
+> **Güncelleme (v3 — Prompt 31–32, GSB Wi-Fi Yurt Analizi & Son Hareketler Listesi):** *"şöyle bir şey fark ettim gsb wifi ile kayıt olan kişinin kaldığı yurdun adını bulabiliyoruz yani kişiye kaldığı yurdu vs seçtirmek yerine otomatik olarak gsb wifi ile kayıt olurken onları çekebiliyor olmamız lazım canlı olarak dene ve test et canlı gerçek çalışsın bunuda pdd ye ekle ve sonrasında gsb wifiden yurt analizi yapmalısın."* / *"giriş yaptıktan sonra son hareketler listesinde aslında yurt adı yazıyor oradan kullanıcının yurt adını otomatik çekmeliyiz ."*
 
 ---
 
@@ -47,6 +49,9 @@
 ### 4. `AuthGate` (`lib/main.dart`) ve `ProfileSetupScreen`
 - `AuthGate`: oturum yoksa `LoginScreen`; `role == admin` → `AdminShell`; `role == staff` → `StaffShell`; `role == student` → eksikse `ProfileSetupScreen`, tamsa `StudentShell`.
 - `ProfileSetupScreen`: Ad-Soyad, Bölüm, Sınıf, Yurt (7 Malatya yurdu), Blok, Oda Tipi / Oda No.
+  - **Otomatik Yurt Analizi (`lib/core/gsb_dorm_analyzer.dart` + `gsb_portal_dorm_fetcher*.dart`):** İlk kurulumda `GsbWifiStatus` üzerinden `portalLastActions` → `portal` → `ssid` → `bssid` → `subnet` → `gps` → `none` önceliğiyle yurt analizi çalıştırır ve **`GSB Wi-Fi Yurt Analizi`** kartında kaynak/güven rozetiyle öneriyi gösterir.
+  - **Canlı `Son Hareketler Listesi` Kaynağı (16.12.2026 doğrulandı):** `https://wifi.gsb.gov.tr/` ana sayfasındaki `Son Hareketler Listesi` (`servisUpdateForm:j_idt125` PrimeFaces AJAX) tablosundaki `Yurt Adı` sütunundan gerçek yurt adı canlı çekilir (örn. `BEYDAĞI ÖĞRENCİ YURDU`). Tekil yurtlarda yüksek güvenle otomatik seçer; `BEYDAĞI ÖĞRENCİ YURDU` gibi blok belirtmeyen kayıtlarda `Beydağı A Blok` ve `Beydağı B Blok` çiplerini gösterir (GPS varsa daha yakın bloğu önerir). Çerez, T.C., ad-soyad, giriş saati ve kota bilgileri asla saklanmaz.
+  - **Native Sinyaller:** `MainActivity.kt` (`bssid`, `localIp`, `gatewayIp`, `portalDormName`, `portalLocationLabel`) ve `GsbPortalActivity.kt` (oturum açıldığında `Son Hareketler Listesi` butonunu bir kez otomatik açıp yalnızca `Yurt Adı` sütununu okuyarak `cepteyurt_gsb_meta` içine kaydeder ve `Ana Sayfa`ya döner).
 
 ### 5. Beklenen Test Senaryoları
 - Öğrenci `İlk Kayıt` sekmesinde GSB Wi-Fi bağlı değilken kayıt **engellenmeli** ve uyarı gösterilmeli.

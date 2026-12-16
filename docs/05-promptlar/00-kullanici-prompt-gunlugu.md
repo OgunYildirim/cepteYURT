@@ -31,6 +31,14 @@
 | 24 | 2026-12-16 | Öğrenciler arası 3 günlük toplu forum + saat pencereli günlük yemekhane yorumları (06–16 / 16–23) + iki ayrı commit | `05-official-modules.md`, `07-swap-and-community-modules.md`, `meals_screen.dart`, `forum_screens.dart` |
 | 25 | 2026-12-16 | Native GSB Wi-Fi + Malatya konum servisi denetimi, `.edu.tr` isteğe bağlı doğrulama (v2), zorunlu tel no’lu & mesajlaşmalı **Mezat** modülü (3 ayrı commit) | `MainActivity.kt`, `gsb_wifi_service.dart`, `03-authentication-and-roles.md`, `07-swap-and-community-modules.md`, `mezat_screens.dart` |
 | 26 | 2026-12-16 | İnternetten canlı çalışan **Malatya Nöbetçi Eczane** kart widget’ı ve ekranı (`nöbetçieczane widgetı eklendi`) | `duty_pharmacy_service.dart`, `http_text_fetcher*.dart`, `duty_pharmacies_screen.dart` |
+| 27–28 | 2026-12-16 | Nöbetçi eczane kapsam netleştirmesi: yurda mesafe ve Google kazıma yok; **adı, mahallesi/adresi, konumu, telefon numarası** yeterli | `05-official-modules.md`, `official-services.md` |
+| 29 | 2026-12-16 | Aralık 2026 yurt yemek menüsünün (1–31 Aralık, kahvaltı + akşam) manuel eklenmesi | `lib/data/monthly_menus.dart`, `supabase/december_2026_meals.sql`, `meals_screen.dart` |
+| 30 | 2026-12-16 | Ana Sayfa **Otomatik GSB Wi-Fi** bağlantı widget’ı ve cihaz içi şifreli kasa (`otomatik gsb wifi widget ı`) | `14-auto-gsb-wifi-widget.md`, `GsbCredentialVault.kt`, `GsbPortalActivity.kt`, `gsb_wifi_connect_screen.dart` |
+| 31 | 2026-12-16 | Canlı GSB Wi-Fi ağ/portal incelemesi ve çok sinyalli **otomatik yurt analizi** (`ProfileSetupScreen` ön seçim) | `gsb_dorm_analyzer.dart`, `MainActivity.kt`, `GsbPortalActivity.kt`, `profile_setup_screen.dart`, `auth-and-profile.md` |
+| 32 | 2026-12-16 | **`Son Hareketler Listesi`** (`Yurt Adı` sütunu) üzerinden **canlı otomatik yurt adı çekimi** (Dart + Android WebView) | `gsb_portal_dorm_parser.dart`, `gsb_portal_dorm_fetcher*.dart`, `GsbPortalActivity.kt`, `gsb_dorm_analyzer.dart`, `gsb_dorm_analyzer_test.dart` |
+| 33 | 2026-12-16 | Sakin kurumsal tema, sol üç çizgi menüsü (**Drawer**) ve sade 2×2 **Hızlı Araçlar** ana sayfa düzeni | `core.dart`, `modules.dart`, `student_drawer.dart`, `student_shell.dart`, `home_screen.dart`, `services_screen.dart`, `square_screen.dart`, `profile_screen.dart` |
+| 34 | 2026-12-16 | Tarayıcısız sessiz GSB Wi-Fi bağlantısı, koyu mod okunurluğu, tek onay mesajı ve ilk kayıtta **Ad Soyad + GSB T.C./Şifre** | `GsbSilentConnector.kt`, `gsb_wifi_connect_screen.dart`, `login_screen.dart`, `demo_backend.dart`, `repos.dart` |
+| 35 | 2026-12-16 | Kayıt sırasında GSB Wi-Fi’den çekilen **kaldığı yurt** alanının değiştirilemez (kilitli) gösterilmesi | `login_screen.dart`, `profile_setup_screen.dart`, `gsb_dorm_analyzer_test.dart`, `widget_test.dart` |
 
 ---
 
@@ -178,3 +186,70 @@
 
 - **Etkisi:**
   - Commit `nöbetçieczane widgetı eklendi`: Resmi `malatyaeczaciodasi.org.tr/nobetci-eczaneler` (ve canlı yedek `malatya.eczaneleri.org`) üzerinden sahte veri olmadan canlı çekim (`DutyPharmacyService`, `dart:io` `HttpClient`), Ana Sayfa `DutyPharmacyCardWidget`, arama/ilçe filtresi/ara/konum/kopyala/paylaş aksiyonlu `DutyPharmaciesScreen` ve HTML ayrıştırıcı testleri.
+
+### Prompt 27 — `2026-12-16T12:12:32Z`
+> şey yapamaz mısın ordaki 5 eczaneyi çektikten sonra google da biz çekelim o veriyi sonrasında kullnaıcıya gerekli detayları verdirelim anladın mı mantığı ?
+
+- **Karar:** Google arama sayfalarının doğrudan kazınması anti-bot/CAPTCHA ve kullanım şartları nedeniyle uygun değildir; ek detay gerekiyorsa resmi Google Places API anahtarı veya ücretsiz koordinat servisi tercih edilir.
+
+### Prompt 28 — `2026-12-16T12:13:43Z`
+> yurda olan mesafe falan istemiyorum ona gerek yok  mahallesi konumu adı telefon numarası olsa yeterli .
+
+- **Etkisi:** Kapsam netleştirildi — nöbetçi eczane modülünde **yurda mesafe hesabı ve Google API/scraping kullanılmayacak**; canlı `malatyaeczaciodasi.org.tr` kaynağından gelen **adı, mahallesi/ilçesi & açık adresi, konumu (Google Maps linki) ve telefon numarası** yeterlidir.
+
+### Prompt 29 — `2026-12-16T19:07:47Z`
+> yurt yemek menüsü için her ay kendim manuel eklemeliyim sen de şimdi bunları ekle bu bu aralık ayının menüleri hadi yap bakalım [1.12.2026 – 31.12.2026 haftalık tablo metni]
+
+- **Etkisi:**
+  - `lib/data/monthly_menus.dart`: 1–31 Aralık 2026 için tüm kahvaltı ve akşam menüleri (`31` gün × `2` öğün) gelecek aylarda elle kolayca eklenebilecek şekilde tanımlandı.
+  - `supabase/december_2026_meals.sql`: Canlı Supabase için 7 aktif yurda idempotent yükleme dosyası (`434` satır) oluşturuldu.
+  - `DemoBackend` örnek rastgele menü döngüsü yerine `allMonthlyMenus` verisine bağlandı; `MealsScreen` tüm ayın günlerini (1–31, bugüne odaklı) gösterir hale getirildi.
+  - Metinde `...` olarak kesik gelen 4 akşam öğünü satırı (6, 13, 20 ve 27 Aralık) uydurulmadan olduğu gibi bırakıldı.
+
+### Prompt 30 — `2026-12-16`
+> bir de bir widget daha ekleyeceğiz otomatik GSB Wifi bağlanma eklentisi oluyor ya biz normalde gsb wifi ye bağlanmak için dakikalarca kullanıcı adı şifre doldurma ekranını bekliyoruz ama uygulamamızda tıklayınca otomatik gsb wifi bağlayan bir şey olsa ilk bağlanmada kullanıcıdan gsb wifi için tc ve şifre doldurulması gerekiyor fakat o ekranın otomatik kullanıcıya düşmesi çok uzun sürüyor bizde o widgeta tıklayınca kullanıcıyı o ilgili sayfaya götürüp ilk girişi ise eğer tc ve şifresini isteyeeceğiz ve otomatik bağlanacak burada kullanıcıya verilerinin bizler taraından görünmediğini söyle ve ek olarak sadece ilk girişte bilgileriniz istenecektir sonrasında buradan otomatik gsb wifiye bağlanaiblirsiniz şeklinde bir mesaj akan bir mesaj kullanıcıya örneğin gsb wifi ağına bağlanılıyor lütfen bekleyin gibisinden kullanıcıya bekleme aşamasında bilgilendirici şeyler olsun . bunuda pdd ye ekle ve commit oalrak otomatik gsb wifi widget ı yaz.
+
+- **Etkisi:** Commit `60f1faa` (`otomatik gsb wifi widget ı`) ile `GsbCredentialVault.kt` (`AndroidKeyStore AES/GCM`), `GsbPortalActivity.kt` (`bindProcessToNetwork`, SSL doğrulamalı `WebView`, CAPTCHA kontrollü otomatik doldurma), `GsbWifiConnectCard`, `GsbWifiConnectScreen` (3 sn akan bilgilendirme mesajı, açık gizlilik notu, ilk giriş / hızlı yeniden bağlanma) ve `test/gsb_wifi_connect_test.dart` eklendi.
+
+### Prompt 31 — `2026-12-16`
+> şöyle bir şey fark ettim gsb wifi ile kayıt olan kişinin kaldığı yurdun adını bulabiliyoruz yani kişiye kaldığı yurdu vs seçtirmek yerine otomatik olarak gsb wifi ile kayıt olurken onları çekebiliyor olmamız lazım canlı olarak dene ve test et canlı gerçek çalışsın bunuda pdd ye ekle ve sonrasında gsb wifiden yurt analizi yapmalısın.
+
+- **Etkisi:**
+  - Canlı `GSBWIFI` ağı ve `https://wifi.gsb.gov.tr/` portalı incelendi (kişisel veriler maskelendi); bulgular `docs/04-moduller/kimlik-ve-roller/auth-and-profile.md` ve `03-authentication-and-roles.md` dosyalarına işlendi.
+  - `lib/core/gsb_dorm_analyzer.dart`: `portal` → `ssid` → `bssid` → `subnet` → `gps` → `none` öncelikli çok sinyalli yurt analiz servisi oluşturuldu (Türkçe normalizasyon, CIDR alt ağ kontrolü, Haversine mesafe analizi, Beydağı A/B Blok yakınlık uyarısı).
+  - `MainActivity.kt` ve `GsbPortalActivity.kt`: `bssid`, `localIp`, `gatewayIp` ve salt okunur (kişisel veri içermeyen) `portalDormName` / `portalLocationLabel` okuma eklendi.
+  - `ProfileSetupScreen`: İlk kurulumda **`GSB Wi-Fi Yurt Analizi`** kartı ve otomatik yurt ön seçimi (kullanıcı dilediğinde değiştirebilir veya yakın yurt çiplerinden onaylayabilir) eklendi.
+  - `test/gsb_dorm_analyzer_test.dart` birim ve widget testleri eklendi.
+
+### Prompt 32 — `2026-12-16`
+> giriş yaptıktan sonra  son hareketler listesinde aslında yurt adı yazıyor oradan kullanıcının yurt adını otomatik çekmeliyiz .
+
+- **Etkisi:**
+  - Resmi `https://wifi.gsb.gov.tr/` ana sayfasındaki **`Son Hareketler Listesi`** (`servisUpdateForm:j_idt125` / PrimeFaces AJAX) akışı canlı olarak doğrulandı; tablonun `['Giriş Saati', 'Yurt Adı', 'İndirme(MB)', 'Yükleme(MB)', 'Süre(Sn)']` şemasından **`BEYDAĞI ÖĞRENCİ YURDU`** canlı Dart koduyla başarıyla çekildi (yalnızca `Yurt Adı` alınır; kullanıcı adı, T.C., çerez, giriş saati ve kota verileri saklanmaz).
+  - `lib/core/gsb_portal_dorm_parser.dart` ve `lib/core/gsb_portal_dorm_fetcher*.dart` oluşturuldu; `GsbWifiService.check()` GSB Wi-Fi bağlantısında otomatik çağırır.
+  - `GsbPortalActivity.kt`: Oturum açıldığında `Son Hareketler Listesi` butonunu bir kez otomatik tıklayıp AJAX ile gelen tablodan `Yurt Adı` bilgisini `cepteyurt_gsb_meta` içine kaydeder ve `Ana Sayfa`ya döner.
+  - `GsbDormAnalyzer`: `portalLastActions` en yüksek öncelik kaynağı eklendi; tekil yurtlarda yüksek güvenle otomatik seçer, `BEYDAĞI ÖĞRENCİ YURDU` gibi çok bloklu kampüs adlarında **`Beydağı A Blok` / `Beydağı B Blok`** çiplerini gösterir (GPS varsa daha yakın bloğu önerir).
+
+### Prompt 33 — `2026-12-16`
+> bir de şu arayüzümüzü profosyonel bir tema yapalım widgetlar cardlar yukarı aşşağı panel sola bir üç çizgi koyup oraya profil vs vs card widgetların renk temalarını biraz değiştirelim fakat göz almasın şık zarif ve boğmayan renkler backgroundda aynı şekilde bu şekilde bir tasarım deneyelim her şey net ve kargaşadan uzak bir şekilde kullanıcı odaklı olsun çok fazla içerik var onun için kullancııların içeride boğulmasını istemiyorum her şeyin net olduğu şeyler gerekirse uygun küçük simgerler ile görsel olarak da kalıcılığı arttırabilirsin.
+
+- **Etkisi:**
+  - `lib/core/core.dart`: Göz yormayan açık (`#F5F7F8` porselen zemin, `#FFFFFF` ince kenarlıklı kartlar, `#E5EBEF` çizgiler) ve koyu (`#0F151A` / `#172027`) tema oluşturuldu; renkler sakin 4 tonda toplandı (teal-slate `#1F5E63`, yumuşak kayısı `#B97D38`, indigo-slate `#525B84`, arduvaz mavi `#3B6B8C`, yumuşak kiremit `#A64545`).
+  - `lib/features/shell/student_drawer.dart`: Sol üst üç çizgi (**Drawer**) menüsüne profil özeti, ana bölümler, bildirimler, sohbetler, yemek menüsü, Otomatik GSB Wi-Fi, Nöbetçi Eczane, izin sayacı, koyu/açık tema anahtarı ve güvenli çıkış yerleştirildi.
+  - `HomeScreen`: Ferah üst çubuk, **`Bugün Yurtta`** (çamaşırhane, ring, günün menüsü), **2×2 `Hızlı Araçlar` ızgarası** (`Toplu Forum`, `Mezat`, `Nöbetçi Eczane`, `GSB Wi-Fi`), sabitlenen kısayollar ve son duyurular ile dikey kalabalık azaltıldı.
+  - `ServicesScreen`, `SquareScreen`, `ProfileScreen` ve kart widget’ları (`MezatCardWidget`, `DutyPharmacyCardWidget`, `GsbWifiConnectCard`) aynı sakin yüzey dili ve tema uyumlu metin renklerine geçirildi; `test/student_drawer_theme_test.dart` eklendi.
+
+### Prompt 34 — `2026-12-16`
+> gsb ye bağlanma widgetında kullanıcıyı tarayıcıya vs göndertme orası kötü olmuş kullanıcı görmesin sadece kullanıcıya sadece yukarıdaki canlı akış measjı ile bilgilendrime verilecek ve eğer bağlıysa o akış tek mesaj haline dönüp bağlantı sağlandı tarzı orada yazacak ve bir de gece modunda yazılar okunaklı olmalış karanlık kalıyor onuda düzelt ek olarak kayıt olunca  ve bir de kullanıcı ilk logginde hani gsb wifi ile bağlanıyor ya orada gsb wifi ile bağlandığında kullanıcının hatta şöyle yapmalıyız demek ki anladm kullanıcıya ilk kayıtta da o zaman gsb tc ve şifresini isticez oradan hem bağlantı sağlayacağız hemde otomatik yurt adını çekeceğiz ve kullanıcıya ek oalrak isim soy isim bilgisi girmesini de isteyip login yapacağız bu mantık daha iyi gibi bu promptu da pdd ye ekle ve ardından commit olarak gsb wifi login geliştirmesi diye commit at .
+
+- **Etkisi:**
+  - `GsbSilentConnector.kt`: Kullanıcıyı tarayıcıya veya ham portal sayfasına yönlendirmeden SSL doğrulamalı ve CAPTCHA kontrollü uygulama içi sessiz GSB Wi-Fi bağlantısı + `Son Hareketler Listesi`nden otomatik `Yurt Adı` okuma eklendi.
+  - `GsbWifiConnectScreen`: Tarayıcı yönlendirme (`wifi.gsb.gov.tr Aç`) kaldırıldı; bağlantı kurulduğunda üst canlı akış şeridi **`GSB Wi-Fi bağlantısı sağlandı`** tek onay mesajına dönüşür ve **`Algılanan yurt: ...`** rozetini gösterir. Açık/koyu tema okunurluğu tüm metinlerde düzeltildi.
+  - `LoginScreen` (`İlk Kayıt`): **`Ad Soyad`**, **`E-posta`**, **`Şifre`**, **`T.C. Kimlik Numarası (GSB Wi-Fi)`** ve **`GSB Wi-Fi Şifresi`** alanları eklendi. T.C. ve GSB şifresi yalnızca cihazda `AndroidKeyStore AES/GCM` kasasında saklanır, hiçbir dış sunucuya gönderilmez.
+
+### Prompt 35 — `2026-12-16`
+> kullanıcı kayıt olurkne gsb bilgilerinden kaldığı yurdu da otomatik olarak çekiğ orada kaldığı yurt kısmına değiştirilemez şekilde bas.
+
+- **Etkisi:**
+  - `LoginScreen` (`İlk Kayıt`): **`Kaldığı Yurt (GSB’den otomatik)`** alanı salt okunur / kilitli (`Icons.lock_outline_rounded`) olarak eklendi; GSB Wi-Fi’den çekilen yurt adı değiştirilemez şekilde gösterilir.
+  - `ProfileSetupScreen`: Portal/Son Hareketler’den doğrulanan tekil yurt adı **`Kaldığın yurt (değiştirilemez)`** alanında kilitlenir; `BEYDAĞI ÖĞRENCİ YURDU` gibi çok bloklu kayıtlarda seçim yalnızca o kampüsün bloklarıyla sınırlandırılır. Düzenleme ekranında (`edit: true`) GSB ile doğrulanmış yurt kilitli kalır.

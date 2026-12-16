@@ -63,5 +63,6 @@
 - **Ana Sayfa Widget’ı:** `DutyPharmacyCardWidget` (`CANLI` rozeti + günün ilk eczanesi + toplam sayı).
 - **Ekran Aksiyonları:** İlçe filtresi, metin araması, yenileme, tek tıkla `Ara` (`tel:`), `Konum / Yol Tarifi` (Google Maps), `Kopyala`, `Paylaş`, `Resmi Sayfayı Aç`.
 - **Web Notu:** Tarayıcı CORS kısıtı nedeniyle doğrudan Web’de çekim yapılamadığında sahte veri gösterilmez; kullanıcıya açıklayıcı hata + `Resmi Sayfayı Aç` butonu sunulur (canlı Supabase geçişinde Edge Function proxy ile Web’de de çekilebilir).
+- **Kapsam Kararı (Prompt 27–28):** Google arama kazıma/API anahtarı ve yurda mesafe hesabı **bilinçli olarak eklenmemiştir**. Gösterilecek bilgiler **eczane adı, mahallesi/ilçesi & açık adresi, telefon numarası ve Google Maps konum bağlantısı** ile sınırlıdır.
 - *Geliştiricinin Verdiği Ham Prompt (Prompt 26):* `"malatya nöbetçi eczane diye de bir cardwidgett yapıp intrenetten bu bilgileri çekip kullanıcıya vereblmemi zlazım kulllanıcı ordan rahatlıkla iletişime geçip konumunu görebilmeli adını vs vs listelenmeli güzelce nöbetçi eczaneler bunu da yap ama CANLI demo değil  ve bunu da nöbetçieczane widgetı eklendi diye belli et."`
 ````

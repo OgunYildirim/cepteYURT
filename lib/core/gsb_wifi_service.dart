@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'gsb_portal_dorm_fetcher.dart';
+
 /// Varsayılan GSB / KYK Wi-Fi SSID önek desenleri.
 /// Canlı ortamda `app_settings.gsb_allowed_ssids` ile güncellenebilir.
 const List<String> defaultGsbSsidPatterns = [
@@ -22,11 +24,32 @@ const double malatyaMaxLat = 39.20;
 const double malatyaMinLng = 37.15;
 const double malatyaMaxLng = 39.15;
 
+/// Uygulama içi sessiz GSB Wi-Fi bağlantı sonucu.
+class GsbSilentConnectResult {
+  const GsbSilentConnectResult({
+    required this.connected,
+    required this.status,
+    required this.message,
+    this.dormName,
+  });
+
+  final bool connected;
+  final String status;
+  final String message;
+  final String? dormName;
+}
+
 class GsbWifiStatus {
   const GsbWifiStatus({
     required this.connected,
     required this.message,
     this.ssid,
+    this.bssid,
+    this.localIp,
+    this.gatewayIp,
+    this.portalLastActionsDorm,
+    this.portalDormName,
+    this.portalLocationLabel,
     this.isWifi = false,
     this.isGsbWifi = false,
     this.inMalatya = false,
@@ -48,7 +71,22 @@ class GsbWifiStatus {
   final bool locationServiceDisabled;
   final bool isSupportedPlatform;
   final String? ssid;
+  final String? bssid;
+  final String? localIp;
+  final String? gatewayIp;
+  final String? portalLastActionsDorm;
+  final String? portalDormName;
+  final String? portalLocationLabel;
   final String message;
+
+  /// Yurt analizinde kullanılacak birleştirilmiş portal metni (kişisel veri içermez).
+  String? get portalText {
+    final parts = <String>[
+      if (portalDormName != null && portalDormName!.trim().isNotEmpty) portalDormName!.trim(),
+      if (portalLocationLabel != null && portalLocationLabel!.trim().isNotEmpty) portalLocationLabel!.trim(),
+    ];
+    return parts.isEmpty ? null : parts.join(' ');
+  }
 }
 
 /// Öğrenci ilk kaydında cihazın **GSB Wi-Fi** ağına bağlı olduğunu VE **Malatya** sınırları
@@ -161,6 +199,76 @@ class GsbWifiService {
     }
   }
 
+  /// Kullanıcıyı tarayıcıya veya ham portal ekranına göndermeden uygulama içinde
+  /// sessizce `https://wifi.gsb.gov.tr/` oturumunu açar ve **Son Hareketler Listesi**nden
+  /// `Yurt Adı` bilgisini çeker.
+  ///
+  /// Not: İsteğe bağlı `tc` ve `password` yalnızca yerel Android köprüsüne iletilir;
+  /// hiçbir dış sunucuya (Supabase vb.) gönderilmez ve loglanmaz.
+  static Future<GsbSilentConnectResult> connectPortalSilent({
+    String? tc,
+    String? password,
+  }) async {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        final args = <String, dynamic>{};
+        if (tc != null && tc.trim().isNotEmpty) args['tc'] = tc.replaceAll(RegExp(r'[^0-9]'), '');
+        if (password != null && password.isNotEmpty) args['password'] = password;
+        final res = await _channel.invokeMapMethod<String, dynamic>('connectGsbPortalSilent', args);
+        return GsbSilentConnectResult(
+          connected: res?['connected'] == true,
+          status: (res?['status'] as String?) ?? 'error',
+          message: (res?['message'] as String?) ?? 'GSB Wi-Fi bağlantı durumu alınamadı.',
+          dormName: res?['dormName'] as String?,
+        );
+      } catch (_) {
+        return const GsbSilentConnectResult(
+          connected: false,
+          status: 'error',
+          message: 'GSB Wi-Fi bağlantısı başlatılamadı. Tekrar deneyin.',
+        );
+      }
+    }
+
+    // Android dışı platformlarda tarayıcı açmadan yalnızca mevcut canlı oturumu kontrol et.
+    final liveDorm = await fetchGsbLastActionsDormName();
+    if (liveDorm != null && liveDorm.isNotEmpty) {
+      return GsbSilentConnectResult(
+        connected: true,
+        status: 'already_connected',
+        message: 'GSB Wi-Fi bağlantısı sağlandı.',
+        dormName: liveDorm,
+      );
+    }
+    return const GsbSilentConnectResult(
+      connected: false,
+      status: 'unsupported',
+      message: 'Otomatik bağlantı Android cihazlarda GSB Wi-Fi ağı üzerinde çalışır.',
+    );
+  }
+
+  /// Mevcut canlı `Son Hareketler Listesi` oturumunu tarayıcı açmadan kontrol eder.
+  static Future<String?> checkLivePortalDorm() async {
+    final live = await fetchGsbLastActionsDormName();
+    if (live != null && live.trim().isNotEmpty) return live.trim();
+    final meta = await readDetectedDormMeta();
+    final stored = meta['portalDormName']?.trim();
+    return (stored != null && stored.isNotEmpty) ? stored : null;
+  }
+
+  static Future<Map<String, String?>> readDetectedDormMeta() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return const {};
+    try {
+      final res = await _channel.invokeMapMethod<String, dynamic>('getDetectedDormMeta');
+      return {
+        'portalDormName': res?['portalDormName'] as String?,
+        'portalLocationLabel': res?['portalLocationLabel'] as String?,
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
   static Future<GsbWifiStatus> check({
     List<String> patterns = defaultGsbSsidPatterns,
   }) async {
@@ -178,6 +286,11 @@ class GsbWifiService {
       final permGranted = info?['permissionGranted'] == true;
       final locEnabled = info?['locationServiceEnabled'] == true;
       final ssid = info?['ssid'] as String?;
+      final bssid = info?['bssid'] as String?;
+      final localIp = info?['localIp'] as String?;
+      final gatewayIp = info?['gatewayIp'] as String?;
+      final portalDormName = info?['portalDormName'] as String?;
+      final portalLocationLabel = info?['portalLocationLabel'] as String?;
       final lat = (info?['lat'] as num?)?.toDouble();
       final lng = (info?['lng'] as num?)?.toDouble();
 
@@ -185,6 +298,11 @@ class GsbWifiService {
         return GsbWifiStatus(
           connected: false,
           isWifi: isWifi,
+          bssid: bssid,
+          localIp: localIp,
+          gatewayIp: gatewayIp,
+          portalDormName: portalDormName,
+          portalLocationLabel: portalLocationLabel,
           permissionMissing: true,
           locationServiceDisabled: !locEnabled,
           message: 'GSB Wi-Fi ve Malatya konum doğrulaması için konum izni gereklidir.',
@@ -194,6 +312,11 @@ class GsbWifiService {
         return GsbWifiStatus(
           connected: false,
           isWifi: isWifi,
+          bssid: bssid,
+          localIp: localIp,
+          gatewayIp: gatewayIp,
+          portalDormName: portalDormName,
+          portalLocationLabel: portalLocationLabel,
           locationServiceDisabled: true,
           message: 'Konum (GPS) servisi kapalı. Wi-Fi adını ve Malatya konumunu doğrulamak için konumu açın.',
         );
@@ -202,6 +325,8 @@ class GsbWifiService {
         return GsbWifiStatus(
           connected: false,
           isWifi: false,
+          portalDormName: portalDormName,
+          portalLocationLabel: portalLocationLabel,
           inMalatya: isInMalatya(lat, lng),
           lat: lat,
           lng: lng,
@@ -212,6 +337,11 @@ class GsbWifiService {
         return GsbWifiStatus(
           connected: false,
           isWifi: true,
+          bssid: bssid,
+          localIp: localIp,
+          gatewayIp: gatewayIp,
+          portalDormName: portalDormName,
+          portalLocationLabel: portalLocationLabel,
           inMalatya: isInMalatya(lat, lng),
           lat: lat,
           lng: lng,
@@ -220,6 +350,10 @@ class GsbWifiService {
       }
 
       final gsbOk = isAllowedSsid(ssid, patterns);
+      String? lastActionsDorm = portalDormName?.trim().isNotEmpty == true ? portalDormName!.trim() : null;
+      if (gsbOk && lastActionsDorm == null) {
+        lastActionsDorm = await fetchGsbLastActionsDormName();
+      }
       if (!gsbOk) {
         return GsbWifiStatus(
           connected: false,
@@ -229,6 +363,12 @@ class GsbWifiService {
           lat: lat,
           lng: lng,
           ssid: ssid,
+          bssid: bssid,
+          localIp: localIp,
+          gatewayIp: gatewayIp,
+          portalLastActionsDorm: lastActionsDorm,
+          portalDormName: portalDormName,
+          portalLocationLabel: portalLocationLabel,
           message: 'Bağlı olduğunuz ağ ($ssid) GSB Wi-Fi değil. İlk kayıt yalnızca GSB Wi-Fi üzerinden yapılabilir.',
         );
       }
@@ -240,6 +380,12 @@ class GsbWifiService {
           isGsbWifi: true,
           inMalatya: false,
           ssid: ssid,
+          bssid: bssid,
+          localIp: localIp,
+          gatewayIp: gatewayIp,
+          portalLastActionsDorm: lastActionsDorm,
+          portalDormName: portalDormName,
+          portalLocationLabel: portalLocationLabel,
           message: 'GSB Wi-Fi ($ssid) algılandı ancak Malatya konumu alınamadı. Konumun açık olduğundan emin olup tekrar deneyin.',
         );
       }
@@ -254,6 +400,12 @@ class GsbWifiService {
           lat: lat,
           lng: lng,
           ssid: ssid,
+          bssid: bssid,
+          localIp: localIp,
+          gatewayIp: gatewayIp,
+          portalLastActionsDorm: lastActionsDorm,
+          portalDormName: portalDormName,
+          portalLocationLabel: portalLocationLabel,
           message: 'Konumunuz Malatya sınırları dışında görünüyor. İlk kayıt yalnızca Malatya’daki yurtlarda yapılabilir.',
         );
       }
@@ -266,6 +418,12 @@ class GsbWifiService {
         lat: lat,
         lng: lng,
         ssid: ssid,
+        bssid: bssid,
+        localIp: localIp,
+        gatewayIp: gatewayIp,
+        portalLastActionsDorm: lastActionsDorm,
+        portalDormName: portalDormName,
+        portalLocationLabel: portalLocationLabel,
         message: 'GSB Wi-Fi ($ssid) ve Malatya konumu doğrulandı.',
       );
     } catch (_) {

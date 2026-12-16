@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,8 +12,11 @@ import 'staff_login_screen.dart';
 enum _StudentAuthMode { login, register }
 
 /// Öğrenci Giriş ve İlk Kayıt Ekranı.
-/// - İlk Kayıt: Yalnızca GSB Wi-Fi ağına bağlıyken `.edu.tr` + şifre + 6 haneli e-posta OTP ile yapılır.
-/// - Sonraki Girişler: GSB Wi-Fi şartı olmadan herhangi bir ağdan e-posta + şifre (veya e-posta OTP) ile yapılır.
+/// - İlk Kayıt: GSB Wi-Fi ağı + Malatya konumu gereklidir. Ad Soyad, e-posta,
+///   uygulama şifresi ve **GSB Wi-Fi T.C. + şifresi** alınarak bağlantı uygulama
+///   içinde sessizce sağlanır ve yurt adı **Son Hareketler Listesi**nden otomatik çekilir.
+///   (T.C. ve GSB şifresi yalnızca cihazda şifreli saklanır; sunuculara ASLA gönderilmez.)
+/// - Sonraki Girişler: GSB Wi-Fi şartı olmadan herhangi bir ağdan e-posta + şifre (veya OTP) ile yapılır.
 /// - Admin ve memur girişi ayrı `StaffLoginScreen` üzerinden kullanıcı adı + şifre ile yapılır.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -21,9 +25,12 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
+  final _fullName = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _passwordConfirm = TextEditingController();
+  final _tc = TextEditingController();
+  final _gsbPassword = TextEditingController();
   final _code = TextEditingController();
 
   _StudentAuthMode _mode = _StudentAuthMode.login;
@@ -31,13 +38,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _otpSent = false;
   bool _obscurePwd = true;
   bool _obscureConfirm = true;
+  bool _obscureGsbPwd = true;
   bool _busy = false;
+  String? _gsbStatusLine;
+  String? _detectedDormName;
 
   @override
   void dispose() {
+    _fullName.dispose();
     _email.dispose();
     _password.dispose();
     _passwordConfirm.dispose();
+    _tc.dispose();
+    _gsbPassword.dispose();
     _code.dispose();
     super.dispose();
   }
@@ -48,6 +61,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _mode = next;
       _useLoginOtp = false;
       _otpSent = false;
+      _gsbStatusLine = null;
       _code.clear();
       _passwordConfirm.clear();
     });
@@ -117,6 +131,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (!wifi.connected) {
         return toast(context, 'İlk kayıt için GSB Wi-Fi bağlantısı ve Malatya konumu gereklidir.', error: true);
       }
+      final name = _fullName.text.trim();
+      if (name.length < 3) {
+        return toast(context, 'Lütfen adınızı ve soyadınızı girin.', error: true);
+      }
       final emailErr = _validateEmail();
       if (emailErr != null) return toast(context, emailErr, error: true);
       if (_password.text.length < 6) {
@@ -125,9 +143,50 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (_password.text != _passwordConfirm.text) {
         return toast(context, 'Şifreler birbiriyle eşleşmiyor.', error: true);
       }
+      final tcClean = _tc.text.replaceAll(RegExp(r'[^0-9]'), '');
+      final gsbPwd = _gsbPassword.text;
+      if (!GsbWifiService.isValidTcKimlikNo(tcClean)) {
+        return toast(context, 'Lütfen 11 haneli geçerli T.C. Kimlik Numaranızı girin.', error: true);
+      }
+      if (gsbPwd.isEmpty) {
+        return toast(context, 'GSB Wi-Fi şifrenizi girin.', error: true);
+      }
 
-      setState(() => _busy = true);
+      setState(() {
+        _busy = true;
+        _gsbStatusLine = 'GSB Wi-Fi ağına bağlanılıyor ve yurt bilgisi alınıyor...';
+      });
       try {
+        // T.C. ve GSB Wi-Fi şifresi YALNIZCA cihazda şifreli kasada saklanır; sunucuya gönderilmez.
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+          await GsbWifiService.savePortalCreds(tc: tcClean, password: gsbPwd);
+        }
+
+        String? dormName = wifi.portalLastActionsDorm ?? wifi.portalDormName;
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+          final portalRes = await GsbWifiService.connectPortalSilent(tc: tcClean, password: gsbPwd);
+          if (portalRes.connected) {
+            dormName = portalRes.dormName ?? dormName;
+          } else if (portalRes.status == 'auth_error' || portalRes.status == 'captcha') {
+            if (mounted) {
+              setState(() => _gsbStatusLine = portalRes.message);
+              toast(context, portalRes.message, error: true);
+            }
+            return;
+          }
+        }
+        _detectedDormName = dormName;
+        _tc.clear();
+        _gsbPassword.clear();
+
+        if (mounted) {
+          setState(() {
+            _gsbStatusLine = dormName != null && dormName.isNotEmpty
+                ? 'GSB Wi-Fi bağlantısı sağlandı • $dormName'
+                : 'GSB Wi-Fi bağlantısı doğrulandı.';
+          });
+        }
+
         final e = _email.text.trim().toLowerCase();
         final ssid = wifi.ssid ?? 'GSBWIFI';
         if (!AppConfig.isConfigured) {
@@ -136,6 +195,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             password: _password.text,
             wifiSsid: ssid,
             inMalatya: wifi.inMalatya,
+            fullName: name,
+            detectedDormName: dormName,
             lat: wifi.lat,
             lng: wifi.lng,
           );
@@ -145,6 +206,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 password: _password.text,
                 wifiSsid: ssid,
                 inMalatya: wifi.inMalatya,
+                fullName: name,
+                detectedDormName: dormName,
                 lat: wifi.lat,
                 lng: wifi.lng,
               );
@@ -171,7 +234,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (!AppConfig.isConfigured) {
         DemoBackend.instance.verifySignupOtpDemo(email: e, code: _code.text);
         if (mounted) {
-          toast(context, 'GSB Wi-Fi ilk kaydınız ve e-posta doğrulamanız tamamlandı.');
+          final dormNote = _detectedDormName != null ? ' • $_detectedDormName' : '';
+          toast(context, 'GSB Wi-Fi ilk kaydınız tamamlandı$dormNote.');
           _enterLocalSession(UserRole.student);
         }
       } else {
@@ -187,6 +251,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final muted = mutedTextColor(context);
     final isRegister = _mode == _StudentAuthMode.register;
     final wifiAsync = ref.watch(gsbWifiStatusProvider);
     final wifi = wifiAsync.value ??
@@ -195,6 +262,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           message: 'GSB Wi-Fi bağlantısı kontrol ediliyor...',
         );
 
+    final liveDorm = (_detectedDormName?.trim().isNotEmpty == true)
+        ? _detectedDormName!.trim()
+        : (wifi.portalLastActionsDorm?.trim().isNotEmpty == true
+            ? wifi.portalLastActionsDorm!.trim()
+            : (wifi.portalDormName?.trim().isNotEmpty == true ? wifi.portalDormName!.trim() : null));
     final registerBlocked = isRegister && !_otpSent && !wifi.connected;
     final buttonLabel = isRegister
         ? (_otpSent ? 'Kodu Doğrula ve Hesabı Aç' : 'Kayıt Ol ve Kod Gönder')
@@ -212,30 +284,34 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Center(
                   child: Container(
-                    width: 80,
-                    height: 80,
+                    width: 74,
+                    height: 74,
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(colors: [AppColors.primary, Color(0xFF14B8A6)]),
-                      borderRadius: BorderRadius.circular(24),
+                      gradient: const LinearGradient(colors: [AppColors.primary, AppColors.primarySoft]),
+                      borderRadius: BorderRadius.circular(22),
                     ),
-                    child: const Icon(Icons.apartment_rounded, color: Colors.white, size: 42),
+                    child: const Icon(Icons.apartment_rounded, color: Colors.white, size: 38),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 Text(
                   'cepteYURT',
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -0.5),
+                  style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   'Malatya Yurt Öğrencileri Platformu',
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: Colors.black54),
+                  style: theme.textTheme.bodyMedium?.copyWith(color: muted),
                 ),
-                const SizedBox(height: 6),
-                const Center(
-                  child: Pill('Öğrenci Kaydı ve Girişi', color: AppColors.primary, icon: Icons.school_outlined),
+                const SizedBox(height: 8),
+                Center(
+                  child: Pill(
+                    'Öğrenci Kaydı ve Girişi',
+                    color: scheme.primary,
+                    icon: Icons.school_outlined,
+                  ),
                 ),
                 const SizedBox(height: 20),
                 SegmentedButton<_StudentAuthMode>(
@@ -259,6 +335,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   _GsbWifiCard(
                     status: wifi,
                     loading: wifiAsync.isLoading,
+                    liveLine: _gsbStatusLine,
                     onRetry: () => ref.invalidate(gsbWifiStatusProvider),
                     onRequestPermission: () async {
                       await GsbWifiService.requestLocationPermission();
@@ -274,22 +351,34 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.06),
+                      color: scheme.primary.withValues(alpha: isDark ? 0.14 : 0.06),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.primary.withValues(alpha: 0.16)),
+                      border: Border.all(color: scheme.primary.withValues(alpha: isDark ? 0.34 : 0.18)),
                     ),
-                    child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Icon(Icons.public, size: 18, color: AppColors.primary),
-                      SizedBox(width: 8),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(Icons.public, size: 18, color: scheme.primary),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'GSB Wi-Fi ile bir kez kayıt olduysanız mobil veri veya farklı ağlardan da güvenle giriş yapabilirsiniz.',
-                          style: TextStyle(fontSize: 12, color: Colors.black87, height: 1.3),
+                          style: TextStyle(fontSize: 12, color: scheme.onSurface, height: 1.35),
                         ),
                       ),
                     ]),
                   ),
                   const SizedBox(height: 14),
+                ],
+                if (isRegister && !_otpSent) ...[
+                  TextField(
+                    controller: _fullName,
+                    textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: 'Ad Soyad',
+                      prefixIcon: Icon(Icons.person_outline_rounded),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                 ],
                 TextField(
                   controller: _email,
@@ -329,7 +418,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   TextField(
                     controller: _passwordConfirm,
                     obscureText: _obscureConfirm,
-                    onSubmitted: (_) => _submitRegister(wifi),
+                    textInputAction: TextInputAction.next,
                     decoration: InputDecoration(
                       labelText: 'Şifre Tekrar',
                       prefixIcon: const Icon(Icons.lock_reset_outlined),
@@ -338,6 +427,87 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         icon: Icon(_obscureConfirm ? Icons.visibility_outlined : Icons.visibility_off_outlined),
                         onPressed: () => setState(() => _obscureConfirm = !_obscureConfirm),
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Row(children: [
+                          Icon(Icons.wifi_tethering_rounded, color: scheme.primary, size: 19),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'GSB Wi-Fi Bağlantı Bilgileri',
+                              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: scheme.onSurface),
+                            ),
+                          ),
+                        ]),
+                        const SizedBox(height: 4),
+                        Text(
+                          'T.C. ve GSB Wi-Fi şifreniz yalnızca cihazınızda şifreli tutulur; sunucularımıza gönderilmez ve tarafımızca görülmez. Hem otomatik bağlantı hem de yurt adınızı çekmek için kullanılır.',
+                          style: TextStyle(fontSize: 11.8, color: muted, height: 1.35),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _tc,
+                          keyboardType: TextInputType.number,
+                          maxLength: 11,
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(
+                            labelText: 'T.C. Kimlik Numarası (GSB Wi-Fi)',
+                            hintText: '11 haneli T.C. Kimlik No',
+                            prefixIcon: Icon(Icons.badge_outlined),
+                            counterText: '',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _gsbPassword,
+                          obscureText: _obscureGsbPwd,
+                          onSubmitted: (_) => _submitRegister(wifi),
+                          decoration: InputDecoration(
+                            labelText: 'GSB Wi-Fi Şifresi',
+                            prefixIcon: const Icon(Icons.key_outlined),
+                            suffixIcon: IconButton(
+                              tooltip: _obscureGsbPwd ? 'Şifreyi göster' : 'Şifreyi gizle',
+                              icon: Icon(_obscureGsbPwd ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                              onPressed: () => setState(() => _obscureGsbPwd = !_obscureGsbPwd),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextFormField(
+                          key: ValueKey('reg-dorm-${liveDorm ?? "pending"}'),
+                          initialValue: liveDorm ?? 'GSB bağlantısı sonrası otomatik alınacak',
+                          readOnly: true,
+                          enabled: false,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: liveDorm != null ? FontWeight.w700 : FontWeight.w500,
+                            color: liveDorm != null ? scheme.onSurface : muted,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: 'Kaldığı Yurt (GSB’den otomatik)',
+                            prefixIcon: Icon(
+                              Icons.lock_outline_rounded,
+                              color: liveDorm != null ? (isDark ? const Color(0xFF5FC29A) : AppColors.success) : muted,
+                            ),
+                            helperText: liveDorm != null
+                                ? 'GSB Wi-Fi bilgilerinden doğrulandı — değiştirilemez.'
+                                : 'Kayıt başlatıldığında GSB Wi-Fi’den otomatik çekilir.',
+                            disabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(
+                                color: liveDorm != null
+                                    ? (isDark ? const Color(0xFF5FC29A) : AppColors.success).withValues(alpha: 0.45)
+                                    : subtleBorderColor(context),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ]),
                     ),
                   ),
                 ],
@@ -371,12 +541,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       : Text(buttonLabel),
                 ),
                 if (registerBlocked)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
                     child: Text(
                       'GSB Wi-Fi ve Malatya konumu doğrulanmadan ilk kayıt butonu açılmaz.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: AppColors.danger, fontWeight: FontWeight.w600),
+                      style: TextStyle(fontSize: 12, color: scheme.error, fontWeight: FontWeight.w600),
                     ),
                   ),
                 if (_otpSent)
@@ -419,6 +589,7 @@ class _GsbWifiCard extends StatelessWidget {
   const _GsbWifiCard({
     required this.status,
     required this.loading,
+    this.liveLine,
     required this.onRetry,
     required this.onRequestPermission,
     required this.onOpenLocationSettings,
@@ -426,18 +597,24 @@ class _GsbWifiCard extends StatelessWidget {
 
   final GsbWifiStatus status;
   final bool loading;
+  final String? liveLine;
   final VoidCallback onRetry;
   final VoidCallback onRequestPermission;
   final VoidCallback onOpenLocationSettings;
 
   @override
   Widget build(BuildContext context) {
-    final accent = status.connected ? AppColors.success : AppColors.danger;
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = status.connected
+        ? (isDark ? const Color(0xFF5FC29A) : AppColors.success)
+        : (isDark ? const Color(0xFFE08585) : AppColors.danger);
+
     return Card(
-      color: accent.withValues(alpha: 0.06),
+      color: accent.withValues(alpha: isDark ? 0.14 : 0.06),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: accent.withValues(alpha: 0.35)),
+        side: BorderSide(color: accent.withValues(alpha: isDark ? 0.42 : 0.32)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -457,12 +634,12 @@ class _GsbWifiCard extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(
                   status.connected ? 'GSB Wi-Fi ve Malatya Doğrulandı' : 'GSB Wi-Fi ve Malatya Konumu Gerekli',
-                  style: TextStyle(fontWeight: FontWeight.w800, color: accent, fontSize: 13.5),
+                  style: TextStyle(fontWeight: FontWeight.w700, color: accent, fontSize: 13.5),
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  status.message,
-                  style: const TextStyle(fontSize: 12, color: Colors.black87, height: 1.3),
+                  liveLine ?? status.message,
+                  style: TextStyle(fontSize: 12, color: scheme.onSurface, height: 1.35),
                 ),
               ]),
             ),
@@ -471,12 +648,12 @@ class _GsbWifiCard extends StatelessWidget {
           Wrap(spacing: 6, runSpacing: 6, children: [
             Pill(
               'GSB Wi-Fi',
-              color: status.isGsbWifi ? AppColors.success : AppColors.danger,
+              color: status.isGsbWifi ? (isDark ? const Color(0xFF5FC29A) : AppColors.success) : (isDark ? const Color(0xFFE08585) : AppColors.danger),
               icon: status.isGsbWifi ? Icons.check_circle_outline : Icons.wifi_off,
             ),
             Pill(
               'Konum: Malatya',
-              color: status.inMalatya ? AppColors.success : AppColors.danger,
+              color: status.inMalatya ? (isDark ? const Color(0xFF5FC29A) : AppColors.success) : (isDark ? const Color(0xFFE08585) : AppColors.danger),
               icon: status.inMalatya ? Icons.location_on_outlined : Icons.location_off_outlined,
             ),
           ]),

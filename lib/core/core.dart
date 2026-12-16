@@ -12,53 +12,177 @@ class AppConfig {
 }
 
 // ------------------------------------------------------------------ Tema
+/// Şık, göz yormayan, sakin ve kurumsal **cepteYURT** renk paleti.
 class AppColors {
-  static const primary = Color(0xFF0F766E);
-  static const apricot = Color(0xFFF59E0B); // Malatya kayısısı
-  static const official = Color(0xFF0F766E);
-  static const community = Color(0xFF7C3AED);
-  static const danger = Color(0xFFDC2626);
-  static const success = Color(0xFF16A34A);
+  static const primary = Color(0xFF1F5E63); // Derin sakin teal-slate
+  static const primarySoft = Color(0xFF2E7277);
+  static const apricot = Color(0xFFB97D38); // Yumuşak Malatya kayısısı
+  static const official = Color(0xFF1F5E63);
+  static const community = Color(0xFF525B84); // Sakin indigo-slate
+  static const info = Color(0xFF3B6B8C); // Dingin arduvaz mavisi
+  static const danger = Color(0xFFA64545); // Yumuşak kiremit kırmızı
+  static const success = Color(0xFF2E6F56); // Adaçayı yeşili
+  static const neutral = Color(0xFF52606D);
+
+  // Açık tema yüzey & metin tonları
+  static const lightBg = Color(0xFFF5F7F8);
+  static const lightSurface = Color(0xFFFFFFFF);
+  static const lightBorder = Color(0xFFE5EBEF);
+  static const lightInk = Color(0xFF1C2730);
+  static const lightMuted = Color(0xFF5E6E7A);
+
+  // Koyu tema yüzey & metin tonları
+  static const darkBg = Color(0xFF0F151A);
+  static const darkSurface = Color(0xFF172027);
+  static const darkBorder = Color(0xFF26323C);
+  static const darkInk = Color(0xFFE6EDF2);
+  static const darkMuted = Color(0xFF97A7B4);
 }
+
+Color subtleBorderColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark ? AppColors.darkBorder : AppColors.lightBorder;
+
+Color mutedTextColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark ? AppColors.darkMuted : AppColors.lightMuted;
 
 ThemeData buildTheme({Brightness brightness = Brightness.light}) {
   final isDark = brightness == Brightness.dark;
-  final scheme = ColorScheme.fromSeed(
+  final bg = isDark ? AppColors.darkBg : AppColors.lightBg;
+  final surface = isDark ? AppColors.darkSurface : AppColors.lightSurface;
+  final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+  final ink = isDark ? AppColors.darkInk : AppColors.lightInk;
+  final muted = isDark ? AppColors.darkMuted : AppColors.lightMuted;
+  final primary = isDark ? const Color(0xFF5FA8AD) : AppColors.primary;
+
+  final baseScheme = ColorScheme.fromSeed(
     seedColor: AppColors.primary,
     secondary: AppColors.apricot,
     brightness: brightness,
   );
-  final bg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF6F8F8);
-  final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+  final scheme = baseScheme.copyWith(
+    primary: primary,
+    secondary: isDark ? const Color(0xFFD59D5D) : AppColors.apricot,
+    surface: surface,
+    onSurface: ink,
+    onSurfaceVariant: muted,
+    outlineVariant: border,
+    error: isDark ? const Color(0xFFD47878) : AppColors.danger,
+  );
+
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
     colorScheme: scheme,
     scaffoldBackgroundColor: bg,
-    appBarTheme: AppBarTheme(centerTitle: false, scrolledUnderElevation: 0, backgroundColor: bg),
+    dividerColor: border,
+    dividerTheme: DividerThemeData(color: border, thickness: 1, space: 1),
+    appBarTheme: AppBarTheme(
+      centerTitle: false,
+      scrolledUnderElevation: 0,
+      elevation: 0,
+      backgroundColor: bg,
+      foregroundColor: ink,
+      titleTextStyle: TextStyle(
+        color: ink,
+        fontSize: 18,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.2,
+      ),
+      iconTheme: IconThemeData(color: ink, size: 22),
+    ),
     cardTheme: CardThemeData(
       elevation: 0,
-      color: cardBg,
+      color: surface,
+      surfaceTintColor: Colors.transparent,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.07)),
+        side: BorderSide(color: border, width: 1),
       ),
+    ),
+    drawerTheme: DrawerThemeData(
+      backgroundColor: surface,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.horizontal(right: Radius.circular(24)),
+      ),
+    ),
+    listTileTheme: ListTileThemeData(
+      iconColor: muted,
+      textColor: ink,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: cardBg,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      fillColor: surface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: primary, width: 1.4),
+      ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
         minimumSize: const Size.fromHeight(48),
+        elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
       ),
     ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: ink,
+        side: BorderSide(color: border),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: surface,
+      selectedColor: primary.withValues(alpha: isDark ? 0.24 : 0.12),
+      side: BorderSide(color: border),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      labelStyle: TextStyle(fontSize: 12.5, color: ink, fontWeight: FontWeight.w500),
+    ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: cardBg,
-      indicatorColor: AppColors.primary.withValues(alpha: isDark ? 0.28 : 0.14),
+      height: 66,
+      elevation: 0,
+      backgroundColor: surface,
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: primary.withValues(alpha: isDark ? 0.24 : 0.11),
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return TextStyle(
+          fontSize: 11.5,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          color: selected ? primary : muted,
+        );
+      }),
+      iconTheme: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return IconThemeData(
+          size: 22,
+          color: selected ? primary : muted,
+        );
+      }),
+    ),
+    tabBarTheme: TabBarThemeData(
+      labelColor: primary,
+      unselectedLabelColor: muted,
+      indicatorColor: primary,
+      dividerColor: border,
+      labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+      unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
     ),
   );
 }
@@ -180,30 +304,53 @@ class EmptyState extends StatelessWidget {
   final Widget? action;
 
   @override
-  Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 56, color: Colors.black26),
-            const SizedBox(height: 12),
-            Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54)),
-            if (action != null) ...[const SizedBox(height: 16), action!],
-          ]),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final muted = mutedTextColor(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 52, color: muted.withValues(alpha: 0.45)),
+          const SizedBox(height: 12),
+          Text(message, textAlign: TextAlign.center, style: TextStyle(color: muted)),
+          if (action != null) ...[const SizedBox(height: 16), action!],
+        ]),
+      ),
+    );
+  }
 }
 
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.title, {super.key, this.trailing, this.padding = const EdgeInsets.fromLTRB(16, 20, 16, 8)});
+  const SectionTitle(
+    this.title, {
+    super.key,
+    this.trailing,
+    this.icon,
+    this.padding = const EdgeInsets.fromLTRB(16, 20, 16, 8),
+  });
   final String title;
   final Widget? trailing;
+  final IconData? icon;
   final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: padding,
         child: Row(children: [
-          Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+          if (icon != null) ...[
+            Icon(icon, size: 17, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(width: 7),
+          ],
+          Expanded(
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.1,
+                    fontSize: 15,
+                  ),
+            ),
+          ),
           ?trailing,
         ]),
       );
@@ -216,22 +363,37 @@ class Pill extends StatelessWidget {
   final IconData? icon;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (icon != null) ...[Icon(icon, size: 12, color: color), const SizedBox(width: 3)],
-          Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w600))),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgAlpha = isDark ? 0.2 : 0.1;
+    final effectiveText = (color == Colors.white) ? Colors.white : color;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: (color == Colors.white ? Colors.white : color).withValues(alpha: color == Colors.white ? 0.18 : bgAlpha),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (icon != null) ...[Icon(icon, size: 12, color: effectiveText), const SizedBox(width: 3)],
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 10.5, color: effectiveText, fontWeight: FontWeight.w700, letterSpacing: 0.1),
+          ),
+        ),
+      ]),
+    );
+  }
 }
 
 Color statusColor(String s) => switch (s) {
-      'iletildi' => Colors.blueGrey,
+      'iletildi' => AppColors.neutral,
       'inceleniyor' => AppColors.apricot,
-      'isleme_alindi' => Colors.blue,
+      'isleme_alindi' => AppColors.info,
       'cozuldu' => AppColors.success,
-      _ => Colors.grey,
+      _ => AppColors.neutral,
     };
 
 class VerifiedBadge extends StatelessWidget {
