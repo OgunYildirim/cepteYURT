@@ -5,6 +5,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/core.dart';
+import 'core/session_storage.dart';
 import 'data/demo_backend.dart';
 import 'data/providers.dart';
 import 'features/admin/admin_shell.dart';
@@ -19,11 +20,28 @@ import 'models/models.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('tr_TR');
+  SavedLocalSession? savedSession;
   if (AppConfig.isConfigured) {
     // ignore: deprecated_member_use
     await Supabase.initialize(url: AppConfig.url, anonKey: AppConfig.anonKey);
+  } else {
+    savedSession = await SessionStorage.load();
+    if (savedSession != null) {
+      SessionStorage.applyToDemoBackend(savedSession);
+    }
   }
-  runApp(ProviderScope(retry: (_, _) => null, child: const CepteYurtApp()));
+  runApp(
+    ProviderScope(
+      retry: (_, _) => null,
+      overrides: [
+        if (savedSession != null) ...[
+          demoModeProvider.overrideWith(() => DemoModeNotifier(initialActive: true)),
+          demoRoleProvider.overrideWith(() => DemoRoleNotifier(initialRole: savedSession!.role)),
+        ],
+      ],
+      child: const CepteYurtApp(),
+    ),
+  );
 }
 
 class CepteYurtApp extends ConsumerWidget {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -5,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/core.dart';
 import '../core/duty_pharmacy_service.dart';
 import '../core/gsb_wifi_service.dart';
+import '../core/session_storage.dart';
 import '../models/models.dart';
 import 'demo_backend.dart';
 import 'repos.dart';
@@ -32,27 +35,42 @@ class LaundryAlertsNotifier extends Notifier<Set<String>> {
 
 final laundryAlertsProvider = NotifierProvider<LaundryAlertsNotifier, Set<String>>(LaundryAlertsNotifier.new);
 
-/// Demo / Önizleme Modu durumu.
-/// Supabase yapılandırılmamışsa varsayılan olarak veya kullanıcı seçimiyle aktifleşir.
+/// Oturum durumu: kullanıcı giriş/kayıt yaptıktan sonra uygulama yeniden açılsa da
+/// çıkış yapılana kadar doğrudan ana sayfasında kalır.
 class DemoModeNotifier extends Notifier<bool> {
+  DemoModeNotifier({this.initialActive = false});
+  final bool initialActive;
+
   @override
-  bool build() => false;
+  bool build() => initialActive;
+
   void enable([UserRole role = UserRole.student]) {
     DemoBackend.instance.currentRole = role;
     state = true;
+    unawaited(SessionStorage.save(DemoBackend.instance.currentProfile));
   }
 
-  void disable() => state = false;
+  void disable() {
+    state = false;
+    unawaited(SessionStorage.clear());
+  }
 }
 
 final demoModeProvider = NotifierProvider<DemoModeNotifier, bool>(DemoModeNotifier.new);
 
 class DemoRoleNotifier extends Notifier<UserRole> {
+  DemoRoleNotifier({this.initialRole});
+  final UserRole? initialRole;
+
   @override
-  UserRole build() => DemoBackend.instance.currentRole;
+  UserRole build() => initialRole ?? DemoBackend.instance.currentRole;
+
   void setRole(UserRole role) {
     DemoBackend.instance.currentRole = role;
     state = role;
+    if (ref.read(demoModeProvider)) {
+      unawaited(SessionStorage.save(DemoBackend.instance.currentProfile));
+    }
   }
 }
 
@@ -113,7 +131,11 @@ final userIdProvider = StreamProvider<String?>((ref) async* {
 final profileProvider = FutureProvider<Profile?>((ref) async {
   final id = ref.watch(userIdProvider.select((v) => v.value));
   if (id == null) return null;
-  return ref.watch(coreRepoProvider).fetchProfile();
+  final profile = await ref.watch(coreRepoProvider).fetchProfile();
+  if (profile != null && _isDemoActive(ref)) {
+    unawaited(SessionStorage.save(profile));
+  }
+  return profile;
 });
 
 /// Oturum açıkken en son doğrulanmış profili `ProviderScope` içinde saklar;
