@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -50,12 +52,20 @@ class _DailyMenuTab extends ConsumerStatefulWidget {
 
 class _DailyMenuTabState extends ConsumerState<_DailyMenuTab> {
   int _day = 0;
-  late String _kind = DateTime.now().hour < 10 ? 'kahvalti' : 'aksam';
+  late String _kind;
+
+  @override
+  void initState() {
+    super.initState();
+    final h = ref.read(mealClockProvider)().hour;
+    _kind = (h >= 16 && h < 23) ? 'aksam' : 'kahvalti';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final dormId = ref.watch(meProvider).dormitoryId!;
-    final now = DateTime.now();
+    final me = ref.watch(meProvider);
+    final dormId = me.dormitoryId!;
+    final now = ref.watch(mealClockProvider)();
     final today = DateTime(now.year, now.month, now.day);
     final date = today.add(Duration(days: _day));
 
@@ -66,7 +76,7 @@ class _DailyMenuTabState extends ConsumerState<_DailyMenuTab> {
         final meal = meals.where((m) => m.date == date && m.kind == _kind).firstOrNull;
         return ListView(padding: const EdgeInsets.only(bottom: 32), children: [
           SizedBox(
-            height: 74,
+            height: 84,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -109,6 +119,15 @@ class _DailyMenuTabState extends ConsumerState<_DailyMenuTab> {
             const Padding(padding: EdgeInsets.all(32), child: EmptyState(message: 'Bu öğün için menü henüz girilmedi.', icon: Icons.no_meals_outlined))
           else
             _MealCard(meal: meal, canVote: !date.isAfter(today)),
+          if (!me.isStaff) ...[
+            const SizedBox(height: 16),
+            _MealCommentsSection(
+              dormId: dormId,
+              date: date,
+              kind: _kind,
+              mealId: meal?.id,
+            ),
+          ],
         ]);
       },
     );
@@ -212,6 +231,218 @@ class _MealCard extends ConsumerWidget {
     if (await run(context, () => ref.read(coreRepoProvider).setAttendance(meal.id, inCafeteria))) {
       ref.invalidate(mealExtrasProvider(meal.id));
     }
+  }
+}
+
+class _MealCommentsSection extends ConsumerStatefulWidget {
+  const _MealCommentsSection({
+    required this.dormId,
+    required this.date,
+    required this.kind,
+    this.mealId,
+  });
+
+  final String dormId, kind;
+  final String? mealId;
+  final DateTime date;
+
+  @override
+  ConsumerState<_MealCommentsSection> createState() => _MealCommentsSectionState();
+}
+
+class _MealCommentsSectionState extends ConsumerState<_MealCommentsSection> {
+  final _ctrl = TextEditingController();
+  Timer? _timer;
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = ref.watch(mealClockProvider)();
+    final today = DateTime(now.year, now.month, now.day);
+    final selectedDay = DateTime(widget.date.year, widget.date.month, widget.date.day);
+    final isToday = selectedDay == today;
+    final activeKind = activeMealCommentKind(now);
+    final isOpen = isToday && activeKind == widget.kind;
+    final kindLabel = widget.kind == 'kahvalti' ? 'Kahvaltı' : 'Akşam Yemeği';
+    final windowLabel = mealCommentWindowLabel(widget.kind);
+    final queryKey = (dormId: widget.dormId, date: selectedDay, kind: widget.kind);
+    final myId = ref.watch(meProvider).id;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              const Icon(Icons.forum_outlined, size: 19, color: AppColors.primary),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text('Günlük Yemekhane Yorumları', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+              ),
+              Pill(
+                isOpen ? 'Açık • $windowLabel' : 'Kapalı',
+                color: isOpen ? AppColors.success : AppColors.danger,
+              ),
+            ]),
+            const SizedBox(height: 6),
+            Text(
+              'Sabah kahvaltısı: 06:00–16:00 • Akşam yemeği: 16:00–23:00',
+              style: const TextStyle(fontSize: 11.5, color: Colors.black54),
+            ),
+            const SizedBox(height: 10),
+            if (!isOpen)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Icon(Icons.schedule_outlined, size: 18, color: Colors.black54),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      !isToday
+                          ? 'Günlük yorumlar yalnızca bugünün aktif öğünü için görüntülenir ve yazılabilir.'
+                          : activeKind == null
+                              ? 'Yemekhane yorumları şu anda kapalı. Yorumlar ertesi gün 06:00’da kahvaltı için yeniden açılacaktır.'
+                              : '$kindLabel yorum saati ($windowLabel) kapalı. Şu anda yalnızca bugünkü ${activeKind == 'kahvalti' ? 'Kahvaltı (06:00–16:00)' : 'Akşam Yemeği (16:00–23:00)'} yorumları açıktır.',
+                      style: const TextStyle(fontSize: 12.5, color: Colors.black87, height: 1.35),
+                    ),
+                  ),
+                ]),
+              )
+            else ...[
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: _ctrl,
+                    maxLength: 400,
+                    minLines: 1,
+                    maxLines: 3,
+                    decoration: InputDecoration(
+                      hintText: 'Bugünkü $kindLabel hakkında yorumunu yaz...',
+                      counterText: '',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  onPressed: _sending
+                      ? null
+                      : () async {
+                          final txt = _ctrl.text.trim();
+                          if (txt.length < 2) {
+                            return toast(context, 'Yorum en az 2 karakter olmalıdır.', error: true);
+                          }
+                          setState(() => _sending = true);
+                          final ok = await run(
+                            context,
+                            () => ref.read(coreRepoProvider).addMealComment(
+                                  dormId: widget.dormId,
+                                  mealId: widget.mealId,
+                                  kind: widget.kind,
+                                  body: txt,
+                                  now: ref.read(mealClockProvider)(),
+                                ),
+                            success: 'Yorumun paylaşıldı',
+                          );
+                          if (mounted) setState(() => _sending = false);
+                          if (ok) {
+                            _ctrl.clear();
+                            ref.invalidate(mealCommentsProvider(queryKey));
+                          }
+                        },
+                  icon: const Icon(Icons.send),
+                ),
+              ]),
+              const SizedBox(height: 12),
+              AsyncView<List<MealComment>>(
+                value: ref.watch(mealCommentsProvider(queryKey)),
+                onRetry: () => ref.invalidate(mealCommentsProvider(queryKey)),
+                builder: (list) {
+                  if (list.isEmpty) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text(
+                        'Bu öğün için henüz yorum yapılmadı. İlk yorumu sen yaz!',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12.5, color: Colors.black54),
+                      ),
+                    );
+                  }
+                  final names = ref.watch(profilesByIdsProvider(idsKey(list.map((e) => e.userId)))).value ?? {};
+                  return Column(children: [
+                    for (var i = 0; i < list.length; i++) ...[
+                      if (i > 0) const Divider(height: 12),
+                      Builder(builder: (context) {
+                        final cm = list[i];
+                        final author = names[cm.userId]?.name ?? 'Öğrenci';
+                        final mine = cm.userId == myId;
+                        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          CircleAvatar(
+                            radius: 15,
+                            backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+                            child: Text(
+                              author.isEmpty ? 'Ö' : author[0].toUpperCase(),
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.primary),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Row(children: [
+                                Flexible(
+                                  child: Text(author, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(fmtTime(cm.createdAt), style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                              ]),
+                              const SizedBox(height: 2),
+                              Text(cm.body, style: const TextStyle(fontSize: 13.5, height: 1.3)),
+                            ]),
+                          ),
+                          if (mine)
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              tooltip: 'Yorumu sil',
+                              icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
+                              onPressed: () async {
+                                if (!await confirm(context, 'Yorumun silinsin mi?', ok: 'Sil')) return;
+                                if (!context.mounted) return;
+                                if (await run(context, () => ref.read(coreRepoProvider).deleteMealComment(cm.id), success: 'Yorum silindi')) {
+                                  ref.invalidate(mealCommentsProvider(queryKey));
+                                }
+                              },
+                            ),
+                        ]);
+                      }),
+                    ],
+                  ]);
+                },
+              ),
+            ],
+          ]),
+        ),
+      ),
+    );
   }
 }
 

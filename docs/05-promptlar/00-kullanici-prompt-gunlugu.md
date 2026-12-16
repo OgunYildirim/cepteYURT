@@ -28,6 +28,7 @@
 | 21 | 2026-12-16 | GSB Wi-Fi ilk kayıt + e-posta/şifre/OTP + her ağdan giriş + personel kullanıcı adı/şifre | `02-kimlik-ve-roller/03-authentication-and-roles.md`, `gsb_wifi_service.dart`, `MainActivity.kt` |
 | 22 | 2026-12-16 | GitHub commit (`4c004ee`: `gsb wifi kontrolü v1`) | `main` branch |
 | 23 | 2026-12-16 | Ekranda `Demo` yazılı hiçbir şeyin kalmaması + tüm ham prompt’ların PDD’ye işlenmesi | Bu dosya + `12-ui-refinement-and-rebranding.md` + `lib/` UI temizliği |
+| 24 | 2026-12-16 | Öğrenciler arası 3 günlük toplu forum + saat pencereli günlük yemekhane yorumları (06–16 / 16–23) + iki ayrı commit | `05-official-modules.md`, `07-swap-and-community-modules.md`, `meals_screen.dart`, `forum_screens.dart` |
 
 ---
 
@@ -154,3 +155,10 @@
   - Tüm gerçek geliştirici prompt’ları birebir bu dosyaya (`00-kullanici-prompt-gunlugu.md`) kaydedildi.
   - Arayüzde görünür olan tüm `DEMO:` üst şeridi, `Canlı Önizleme / Demo Modu` kartı, `GSB Wi-Fi Bağlantı Simülasyonu (Demo)` anahtarı ve `Demo modu` / `Demo doğrulama kodu` / `Demo öğrenci hesabı` / `Demo kullanıcı adları` metinleri ekranlardan tamamen kaldırıldı.
   - `lib/core/gsb_wifi_service.dart` yalnızca gerçek ağ kontrolü yapacak şekilde sadeleştirildi; widget testleri `ProviderScope` override ile doğrulandı.
+
+### Prompt 24 — `2026-12-16T11:44:03Z`
+> Birde yine sadece öğrencilerin görebileceği öğrencilerin kendileri arasında konuşabileceği bir form widgetı buraa öğrenciler bir form açabilir diğer kullanıcılar o forma öneri tavsiye yorum yazabilir veya bir kullanıcı yazılmış diğer formlara cevap yazabilir ve formlar maxsimum 3 gün kalabilir şekilde ayarlanmalı kullanıcı isterse silebilir ve bir de yemek menüsü vardı ya oranın en altına bir de forum gibi ama yorum yazma olsun o yorumlarda sabah 6-4 arası sabah kahvaltısı için akşam 4-11 için akşam yemeği için bu saatler arasında olmalı diğer saatlerde yorumlar gözükmemeli yani amaç öğrencilerin o saatler arasındaki günlük olarak kahvaltı veya akşam yemeğine verdikleri yorumlardır yemek saati bittiğinde otomatik olarak yoruma kapalı olmalı ertesi gün yorum yapılabilir hale gelecektir. bunuda yine pdd dökümanında ilgili yere ekle ve ardından commit olarak yemekhane yorum eklendi ve bir diğer commit olarak toplu form eklendi şeklinde yap.
+
+- **Etkisi:**
+  - Commit `yemekhane yorum eklendi`: `meal_comments` tablosu, `current_meal_comment_kind()` SQL fonksiyonu, saat pencereli RLS (`06:00–16:00` kahvaltı, `16:00–23:00` akşam, diğer saatlerde kapalı/gizli), `MealsScreen` altındaki günlük yemekhane yorumları bileşeni ve testleri.
+  - Commit `toplu form eklendi`: `forum_topics` & `forum_comments` tabloları (maks. 3 gün ömürlü, yalnızca aktif öğrencilere açık RLS), yanıt/yorum ve silme destekli Öğrenci Toplu Forumu ekranları (`forum_screens.dart`) ve testleri.

@@ -33,6 +33,7 @@ class DemoBackend {
   final Map<String, int> myRatingsMap = {};
   final Map<String, bool> myAttendanceMap = {};
   late List<MealRequest> mealRequests;
+  late List<MealComment> mealComments;
   late List<Ticket> tickets;
   final Map<String, List<TicketEvent>> ticketEvents = {};
   final Map<String, List<LaundryMachine>> machinesByDorm = {};
@@ -851,6 +852,45 @@ class DemoBackend {
       AppNotification(id: 'n-1', type: 'announcement', title: '🚨 Planlı Sıcak Su Bakım Çalışması', body: 'Yarın 10:00 – 13:00 saatleri arasında sıcak su kesintisi yaşanacaktır.', isRead: false, createdAt: now.subtract(const Duration(hours: 3))),
       AppNotification(id: 'n-2', type: 'ticket', title: 'Talebiniz güncellendi', body: 'Teknik servis ekibine yönlendirildi, bugün kontrol edilecek.', isRead: false, createdAt: now.subtract(const Duration(hours: 2))),
       AppNotification(id: 'n-3', type: 'swap', title: 'Birebir becayiş eşleşmesi bulundu!', body: 'Beydağı A Blok Erkek Yurdu → İlhan Akıncı Erkek Yurdu yönünde karşılıklı ilan mevcut.', isRead: true, createdAt: now.subtract(const Duration(hours: 5))),
+    ];
+
+    mealComments = [
+      MealComment(
+        id: 'mc-1',
+        dormitoryId: 'dorm-4',
+        mealDate: today,
+        kind: 'kahvalti',
+        userId: 'user-student-2',
+        body: 'Bugün kahvaltıda menemen ve çay gayet sıcaktı, erkenden yetişmeye değer.',
+        createdAt: DateTime(today.year, today.month, today.day, 8, 15),
+      ),
+      MealComment(
+        id: 'mc-2',
+        dormitoryId: 'dorm-4',
+        mealDate: today,
+        kind: 'kahvalti',
+        userId: 'user-student-3',
+        body: 'Poğaçalar taze ama peynir porsiyonu biraz küçük kalmış.',
+        createdAt: DateTime(today.year, today.month, today.day, 9, 40),
+      ),
+      MealComment(
+        id: 'mc-3',
+        dormitoryId: 'dorm-4',
+        mealDate: today,
+        kind: 'aksam',
+        userId: 'user-student-2',
+        body: 'Akşam çorbası çok iyiydi, ana yemek porsiyonu doyurucu.',
+        createdAt: DateTime(today.year, today.month, today.day, 17, 50),
+      ),
+      MealComment(
+        id: 'mc-4',
+        dormitoryId: 'dorm-4',
+        mealDate: today,
+        kind: 'aksam',
+        userId: 'user-student-3',
+        body: '19:30 civarı sıra biraz uzuyor, erken inmek rahat oluyor.',
+        createdAt: DateTime(today.year, today.month, today.day, 18, 25),
+      ),
     ];
 
     reports = [

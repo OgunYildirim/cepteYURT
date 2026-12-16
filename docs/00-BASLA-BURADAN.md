@@ -12,11 +12,11 @@ docs/
 ├── 00-BASLA-BURADAN.md                         # Ana rehber, kriter tablosu ve izlenebilirlik matrisi
 ├── 01-analiz-ve-gereksinimler/                 # "Ne yapıyoruz, hangi yurtlar/ekranlar var?"
 │   ├── 01-project-overview.md                  # Problem, çözüm, 7 Malatya yurdu ve faz planı
-│   ├── 02-functional-requirements.md           # FR-001..FR-050 + NFR-001..NFR-008
+│   ├── 02-functional-requirements.md           # FR-001..FR-051 + NFR-001..NFR-008
 │   └── 07-screen-map-and-navigation.md         # 28+ ekran envanteri ve rol yönlendirme diyagramı
 ├── 02-mimari-ve-veritabani/                    # "Nasıl kurguladık, veriler ve güvenlik nerede?"
 │   ├── 03-technical-architecture.md            # Klasör mimarisi, Riverpod, çift modlu repo
-│   ├── 04-database-design.md                   # ER diyagramı, 34 tablo, 7 view, RPC, pg_cron
+│   ├── 04-database-design.md                   # ER diyagramı, 35 tablo, 7 view, RPC, pg_cron
 │   └── 06-authentication-authorization.md      # GSB Wi-Fi + .edu.tr OTP, staff_invites, RBAC ve RLS
 ├── 03-tasarim-ve-arayuz/                       # "Nasıl görünüyor?"
 │   └── 05-ui-ux-guidelines.md                  # 3 rolün renk ayrımı, tema ve responsive kurallar
@@ -64,7 +64,7 @@ docs/
 | --- | --- | --- | --- |
 | Platform | Flutter & Dart | Android, iOS, Web (Flutter 3.47+ / Dart 3.13+) | [03-technical-architecture.md](02-mimari-ve-veritabani/03-technical-architecture.md) |
 | Kapsanan Yurtlar | Malatya yurtları | **7 Yurt** (3 Kız, 4 Erkek) | [01-project-overview.md](01-analiz-ve-gereksinimler/01-project-overview.md) |
-| Veri Modeli | En az 15 tablo | **34 PostgreSQL tablosu**, 13 ENUM, 7 görünüm, 10+ RPC | [04-database-design.md](02-mimari-ve-veritabani/04-database-design.md) |
+| Veri Modeli | En az 15 tablo | **35 PostgreSQL tablosu**, 13 ENUM, 7 görünüm, 10+ RPC | [04-database-design.md](02-mimari-ve-veritabani/04-database-design.md) |
 | Mobil Ekran | En az 15 ekran | **28+ benzersiz ekran/alt görünüm** | [07-screen-map-and-navigation.md](01-analiz-ve-gereksinimler/07-screen-map-and-navigation.md) |
 | Backend & Canlılık | Remote backend | Supabase (PostgreSQL, Realtime, Storage, `pg_cron`) | `supabase/migrations/` |
 | Auth & Güvenlik | Auth + Backend RLS | İlk kayıtta **GSB Wi-Fi** + `.edu.tr` + şifre + OTP; sonrası her ağdan giriş; memur/admin kullanıcı adı + şifre; 34 tabloda RLS | [06-authentication-authorization.md](02-mimari-ve-veritabani/06-authentication-authorization.md) |

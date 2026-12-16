@@ -68,6 +68,9 @@
 - **FR-047:** Yönetici `staff_invites` tablosuna yeni personel/yönetici daveti ekleyip silebilmelidir.
 - **FR-048:** Yönetici `reports` tablosundaki açık şikayetleri inceleyerek ilgili ilanı yayından kaldırabilmeli (`status = 'removed'`) veya şikayeti kapatabilmelidir.
 
+### I. Günlük Yemekhane Yorumları
+- **FR-051:** Yemek menüsü ekranının en altında yalnızca öğrencilere açık günlük yemekhane yorum bölümü bulunmalıdır. Sabah kahvaltısı yorumları **06:00–16:00**, akşam yemeği yorumları **16:00–23:00** (`Europe/Istanbul`) saatleri arasında görünmeli ve yoruma açık olmalıdır. Diğer saatlerde yorumlar gizlenmeli ve yazmaya kapatılmalıdır; ertesi gün yeni tarihle otomatik açılmalıdır. Öğrenci kendi yorumunu silebilmelidir.
+
 ---
 
 ## 2. Fonksiyonel Olmayan Gereksinimler (NFR)

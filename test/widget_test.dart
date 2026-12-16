@@ -3,8 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:malatya_yurt/core/gsb_wifi_service.dart';
+import 'package:malatya_yurt/data/demo_backend.dart';
 import 'package:malatya_yurt/data/providers.dart';
+import 'package:malatya_yurt/features/modules/meals_screen.dart';
 import 'package:malatya_yurt/main.dart';
+import 'package:malatya_yurt/models/models.dart';
 
 void _expectNoDemoLabels() {
   expect(find.textContaining('DEMO', findRichText: true), findsNothing);
@@ -178,4 +181,90 @@ void main() {
     expect(find.textContaining('Hoş geldin'), findsOneWidget);
     _expectNoDemoLabels();
   });
+
+  test('Yemekhane yorum saat penceresi sınırları doğru çalışır (06–16 kahvaltı, 16–23 akşam)', () {
+    expect(activeMealCommentKind(DateTime(2026, 12, 16, 5, 59)), isNull);
+    expect(activeMealCommentKind(DateTime(2026, 12, 16, 6, 0)), 'kahvalti');
+    expect(activeMealCommentKind(DateTime(2026, 12, 16, 15, 59)), 'kahvalti');
+    expect(activeMealCommentKind(DateTime(2026, 12, 16, 16, 0)), 'aksam');
+    expect(activeMealCommentKind(DateTime(2026, 12, 16, 22, 59)), 'aksam');
+    expect(activeMealCommentKind(DateTime(2026, 12, 16, 23, 0)), isNull);
+  });
+
+  testWidgets('MealsScreen günlük yorumlar saatine göre açılır, eklenir/silinir ve gece gizlenir', (WidgetTester tester) async {
+    DemoBackend.instance.currentRole = UserRole.student;
+    final today = DateTime.now();
+
+    // 1. 09:00 → Kahvaltı yorumları açık, akşam yorumları kapalı ve gizli
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          demoModeProvider.overrideWith(() => _FixedBoolNotifier(true)),
+          meProvider.overrideWithValue(DemoBackend.instance.studentProfile),
+          mealClockProvider.overrideWithValue(() => DateTime(today.year, today.month, today.day, 9, 0)),
+        ],
+        child: const MaterialApp(home: MealsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final verticalScroll = find
+        .descendant(
+          of: find.byType(TabBarView),
+          matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down),
+        )
+        .first;
+    await tester.scrollUntilVisible(find.text('Günlük Yemekhane Yorumları'), 200, scrollable: verticalScroll);
+    expect(find.text('Açık • 06:00–16:00'), findsOneWidget);
+    expect(find.textContaining('menemen ve çay'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).last, 'Çaylar çok güzeldi!');
+    await tester.ensureVisible(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.send));
+    await tester.pumpAndSettle();
+    expect(find.text('Çaylar çok güzeldi!'), findsOneWidget);
+
+    // Kendi yorumunu silme akışı
+    await tester.ensureVisible(find.byTooltip('Yorumu sil').first);
+    await tester.tap(find.byTooltip('Yorumu sil').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Sil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Çaylar çok güzeldi!'), findsNothing);
+
+    // Akşam sekmesinde 09:00'da yorumlar gizli ve kapalı olmalı
+    await tester.scrollUntilVisible(find.text('Akşam Yemeği'), -200, scrollable: verticalScroll);
+    await tester.tap(find.text('Akşam Yemeği'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Günlük Yemekhane Yorumları'), 200, scrollable: verticalScroll);
+    expect(find.text('Kapalı'), findsOneWidget);
+    expect(find.textContaining('Akşam çorbası çok iyiydi'), findsNothing);
+
+    // 2. 23:30 → Yorumlar tamamen kapalı ve gizli
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('night'),
+        retry: (_, _) => null,
+        overrides: [
+          demoModeProvider.overrideWith(() => _FixedBoolNotifier(true)),
+          meProvider.overrideWithValue(DemoBackend.instance.studentProfile),
+          mealClockProvider.overrideWithValue(() => DateTime(today.year, today.month, today.day, 23, 30)),
+        ],
+        child: const MaterialApp(home: MealsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Günlük Yemekhane Yorumları'), 200, scrollable: verticalScroll);
+    expect(find.text('Kapalı'), findsOneWidget);
+    expect(find.textContaining('menemen ve çay'), findsNothing);
+    expect(find.textContaining('Akşam çorbası çok iyiydi'), findsNothing);
+  });
+}
+
+class _FixedBoolNotifier extends DemoModeNotifier {
+  _FixedBoolNotifier(this._val);
+  final bool _val;
+  @override
+  bool build() => _val;
 }

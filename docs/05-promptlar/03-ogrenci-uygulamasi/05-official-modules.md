@@ -32,6 +32,8 @@
 - **Puanlama kartı:** ortalama puan + oy sayısı; 5 yıldız ikonu; `myRating != null` veya gelecek gün ise butonlar pasif (`"Her öğrenci öğün başına 1 kez oy kullanabilir."`).
 - **Katılım kartı:** `"Yemekhaneden Yedim"` / `"Dışarıdan Yedim"` butonları ve canlı yüzde `LinearProgressIndicator`.
 - **Talep – İstek (`MealRequestsTab`):** `staff` parametresi ile memur raporunda salt-okunur yeniden kullanılabilsin. Öğrenci 280 karaktere kadar öneri ekleyebilir, kendi önerisini silebilir, diğerlerine `+1` destek verebilir.
+- **Saat Pencereli Günlük Yemekhane Yorumları (`_MealCommentsSection`):** `Menü & Puanlama` sekmesinin en altında yer alır (yalnızca öğrencilere açık). Sabah kahvaltısı yorumları **06:00–16:00**, akşam yemeği yorumları **16:00–23:00** arasında görünür ve yeni yoruma açıktır; diğer saatlerde (`23:00–06:00` veya aktif olmayan öğün/gün) yorumlar gizlenir ve yazma kapanır. Süre dolduğunda otomatik kapanır, ertesi gün yeniden açılır. Öğrenciler kendi yorumunu silebilir.
+  - *Geliştiricinin Verdiği Ham Prompt (Prompt 24 bölümü):* `"yemek menüsü vardı ya oranın en altına bir de forum gibi ama yorum yazma olsun o yorumlarda sabah 6-4 arası sabah kahvaltısı için akşam 4-11 için akşam yemeği için bu saatler arasında olmalı diğer saatlerde yorumlar gözükmemeli yani amaç öğrencilerin o saatler arasındaki günlük olarak kahvaltı veya akşam yemeğine verdikleri yorumlardır yemek saati bittiğinde otomatik olarak yoruma kapalı olmalı ertesi gün yorum yapılabilir hale gelecektir."`
 
 ### 4. Arıza / Bakım & Şikayet / Öneri Biletleri (`tickets_screens.dart`)
 - `TicketFormScreen(kind: 'ariza' | 'sikayet')`:

@@ -51,6 +51,27 @@ create policy notif_own_update on public.notifications for update to authenticat
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy notif_own_delete on public.notifications for delete to authenticated using (user_id = auth.uid());
 
+-- Günlük yemekhane yorumları: yalnızca aktif öğrenciler kendi yurdu + bugün + açık saat penceresi
+create policy meal_comments_read on public.meal_comments for select to authenticated using (
+  is_admin()
+  or (
+    is_active_student()
+    and dormitory_id = my_dorm()
+    and meal_date = (now() at time zone 'Europe/Istanbul')::date
+    and kind = current_meal_comment_kind()
+  )
+);
+create policy meal_comments_insert on public.meal_comments for insert to authenticated with check (
+  is_active_student()
+  and user_id = auth.uid()
+  and dormitory_id = my_dorm()
+  and meal_date = (now() at time zone 'Europe/Istanbul')::date
+  and kind = current_meal_comment_kind()
+);
+create policy meal_comments_delete on public.meal_comments for delete to authenticated using (
+  user_id = auth.uid() or is_admin()
+);
+
 -- ---- Duyurular ------------------------------------------------------------
 create policy ann_read on public.announcements for select to authenticated using (
   is_admin() or (dormitory_id = my_dorm() and (
@@ -260,7 +281,7 @@ create policy "post images: public read" on storage.objects for select
 -- =====================================================================
 alter publication supabase_realtime add table
   public.laundry_machines, public.messages, public.notifications,
-  public.community_posts, public.announcements;
+  public.community_posts, public.announcements, public.meal_comments;
 
 -- =====================================================================
 -- ZAMANLANMIŞ GÖREVLER (Supabase > Database > Extensions'dan pg_cron etkin olmalı)

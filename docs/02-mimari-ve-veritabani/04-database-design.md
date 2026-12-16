@@ -1,6 +1,6 @@
 # 04 — Veritabanı Tasarımı (Supabase / PostgreSQL)
 
-Veritabanı katmanı **34 ilişkisel tablo**, **13 ENUM tipi**, **7 güvenlik tanımlı görünüm**, **tetikleyiciler**, **atomik RPC fonksiyonları**, **3 Storage kovası**, **Realtime yayını** ve **2 `pg_cron` görevi** içerir. Kaynak dosyalar:
+Veritabanı katmanı **35 ilişkisel tablo**, **13 ENUM tipi**, **7 güvenlik tanımlı görünüm**, **tetikleyiciler**, **atomik RPC fonksiyonları**, **3 Storage kovası**, **Realtime yayını** ve **2 `pg_cron` görevi** içerir. Kaynak dosyalar:
 
 - [`supabase/migrations/0001_schema.sql`](../../supabase/migrations/0001_schema.sql)
 - [`supabase/migrations/0002_logic.sql`](../../supabase/migrations/0002_logic.sql)
@@ -63,7 +63,7 @@ erDiagram
 
 ---
 
-## 3. Tablo Kataloğu (34 Tablo)
+## 3. Tablo Kataloğu (35 Tablo)
 
 ### A. Çekirdek, Kimlik ve Sistem (8 Tablo)
 
@@ -78,7 +78,7 @@ erDiagram
 | `app_settings` | `key (text)` | `value (jsonb)` | `laundry_max_per_user=1`, `laundry_grace_minutes=10`, `gsb_enforce_registration=true`, `gsb_allowed_ssids` |
 | `notifications` | `id (uuid)` | `user_id → profiles`, `type`, `title`, `body`, `data (jsonb)`, `is_read`, `created_at` | `notifications_user_idx (user_id, created_at DESC)` |
 
-### B. Resmi Yurt İşlemleri (13 Tablo)
+### B. Resmi Yurt İşlemleri (14 Tablo)
 
 | Tablo | PK | Temel Alanlar & FK | Önemli Kısıtlar / İndeksler |
 | --- | --- | --- | --- |
@@ -86,6 +86,7 @@ erDiagram
 | `meals` | `id (uuid)` | `dormitory_id`, `meal_date`, `kind`, `items[]`, `calories`, `note` | `UNIQUE(dormitory_id, meal_date, kind)` |
 | `meal_ratings` | `(meal_id, user_id)` | `rating (1–5)`, `created_at` | Öğün başına tek oy |
 | `meal_attendance` | `(meal_id, user_id)` | `ate_in_cafeteria (bool)`, `created_at` | Yemekhaneden / Dışarıdan |
+| `meal_comments` | `id (uuid)` | `dormitory_id`, `meal_id (nullable)`, `meal_date`, `kind`, `user_id`, `body (2–400)`, `created_at` | RLS: `06:00–16:00` kahvaltı, `16:00–23:00` akşam (`Europe/Istanbul`), yalnızca aktif öğrenci + bugün |
 | `meal_requests` | `id (uuid)` | `dormitory_id`, `user_id`, `body (3–280)`, `created_at` | `char_length(body) BETWEEN 3 AND 280` |
 | `meal_request_supports` | `(request_id, user_id)` | — | Tekil `+1` destek |
 | `tickets` | `id (uuid)` | `dormitory_id`, `user_id`, `kind`, `category`, `block_name`, `room_no`, `description`, `photo_urls[]`, `is_anonymous`, `status` | Anonimlik yalnızca `sikayet`; arızada `room_no` zorunlu; en fazla 3 foto |

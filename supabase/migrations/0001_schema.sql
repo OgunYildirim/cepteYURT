@@ -189,6 +189,19 @@ create table public.meal_request_supports (
   primary key (request_id, user_id)
 );
 
+-- Günlük yemekhane yorumları (sabah 06:00–16:00 kahvaltı, 16:00–23:00 akşam yemeği)
+create table public.meal_comments (
+  id            uuid primary key default gen_random_uuid(),
+  dormitory_id  uuid not null references public.dormitories(id) on delete cascade,
+  meal_id       uuid references public.meals(id) on delete set null,
+  meal_date     date not null default ((now() at time zone 'Europe/Istanbul')::date),
+  kind          meal_kind not null,
+  user_id       uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  body          text not null check (char_length(trim(body)) between 2 and 400),
+  created_at    timestamptz not null default now()
+);
+create index meal_comments_window_idx on public.meal_comments (dormitory_id, meal_date, kind, created_at desc);
+
 -- ---------------------------------------------------------------------
 -- Arıza & şikayet biletleri
 -- ---------------------------------------------------------------------

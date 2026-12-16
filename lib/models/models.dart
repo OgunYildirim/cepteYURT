@@ -252,6 +252,49 @@ class MealRequest {
       );
 }
 
+/// Günlük yemekhane yorum saat penceresi:
+/// - 06:00–16:00 → `'kahvalti'`
+/// - 16:00–23:00 → `'aksam'`
+/// - Diğer saatler (23:00–06:00) → `null` (kapalı ve gizli)
+String? activeMealCommentKind(DateTime now) {
+  final h = now.hour;
+  if (h >= 6 && h < 16) return 'kahvalti';
+  if (h >= 16 && h < 23) return 'aksam';
+  return null;
+}
+
+bool isMealCommentWindowOpen(String kind, DateTime now) => activeMealCommentKind(now) == kind;
+
+String mealCommentWindowLabel(String kind) => kind == 'kahvalti' ? '06:00–16:00' : '16:00–23:00';
+
+class MealComment {
+  MealComment({
+    required this.id,
+    required this.dormitoryId,
+    required this.mealDate,
+    required this.kind,
+    required this.userId,
+    required this.body,
+    required this.createdAt,
+    this.mealId,
+  });
+
+  final String id, dormitoryId, kind, userId, body;
+  final String? mealId;
+  final DateTime mealDate, createdAt;
+
+  factory MealComment.fromJson(Map<String, dynamic> j) => MealComment(
+        id: j['id'],
+        dormitoryId: j['dormitory_id'],
+        mealId: j['meal_id'],
+        mealDate: DateTime.parse(j['meal_date'] as String),
+        kind: j['kind'],
+        userId: j['user_id'],
+        body: j['body'],
+        createdAt: _dt(j['created_at']),
+      );
+}
+
 // --------------------------------------------------------------- Bilet
 enum TicketStatus {
   iletildi('iletildi', 'İletildi'),

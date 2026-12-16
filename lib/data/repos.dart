@@ -595,6 +595,83 @@ class CoreRepo {
     await c.from('meals').delete().eq('id', id);
   }
 
+  Future<List<MealComment>> mealComments({
+    required String dormId,
+    required DateTime date,
+    required String kind,
+    required DateTime now,
+  }) async {
+    final day = DateTime(date.year, date.month, date.day);
+    final today = DateTime(now.year, now.month, now.day);
+    if (day != today || !isMealCommentWindowOpen(kind, now)) {
+      return const [];
+    }
+    if (isDemo) {
+      return demo!.mealComments
+          .where((m) =>
+              m.dormitoryId == dormId &&
+              m.kind == kind &&
+              DateTime(m.mealDate.year, m.mealDate.month, m.mealDate.day) == today)
+          .toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    }
+    final r = await c
+        .from('meal_comments')
+        .select()
+        .eq('dormitory_id', dormId)
+        .eq('meal_date', _d(today))
+        .eq('kind', kind)
+        .order('created_at', ascending: false);
+    return _rows(r).map(MealComment.fromJson).toList();
+  }
+
+  Future<void> addMealComment({
+    required String dormId,
+    String? mealId,
+    required String kind,
+    required String body,
+    required DateTime now,
+  }) async {
+    if (!isMealCommentWindowOpen(kind, now)) {
+      throw Exception('Bu öğün için yorum saati kapalı (${mealCommentWindowLabel(kind)}).');
+    }
+    final clean = body.trim();
+    if (clean.length < 2) throw Exception('Yorum en az 2 karakter olmalıdır.');
+    final today = DateTime(now.year, now.month, now.day);
+    if (isDemo) {
+      demo!.mealComments.insert(
+        0,
+        MealComment(
+          id: 'mc-${_uuid.v4()}',
+          dormitoryId: dormId,
+          mealId: mealId,
+          mealDate: today,
+          kind: kind,
+          userId: uid,
+          body: clean,
+          createdAt: now,
+        ),
+      );
+      return;
+    }
+    await c.from('meal_comments').insert({
+      'dormitory_id': dormId,
+      'meal_id': ?mealId,
+      'meal_date': _d(today),
+      'kind': kind,
+      'user_id': uid,
+      'body': clean,
+    });
+  }
+
+  Future<void> deleteMealComment(String id) async {
+    if (isDemo) {
+      demo!.mealComments.removeWhere((m) => m.id == id);
+      return;
+    }
+    await c.from('meal_comments').delete().eq('id', id);
+  }
+
   Future<List<MealRequest>> mealRequests() async {
     if (isDemo) {
       final list = List<MealRequest>.from(demo!.mealRequests);

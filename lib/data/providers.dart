@@ -172,6 +172,18 @@ final routesProvider = FutureProvider.autoDispose.family<List<TransportRoute>, S
 final mealRequestsProvider = FutureProvider.autoDispose<List<MealRequest>>(
     (ref) => ref.watch(coreRepoProvider).mealRequests());
 
+/// Günlük yemekhane yorum saat penceresi kontrolü için saat sağlayıcısı (testlerde override edilebilir).
+final mealClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+final mealCommentsProvider = FutureProvider.autoDispose.family<List<MealComment>, ({String dormId, DateTime date, String kind})>(
+  (ref, arg) => ref.watch(coreRepoProvider).mealComments(
+        dormId: arg.dormId,
+        date: arg.date,
+        kind: arg.kind,
+        now: ref.watch(mealClockProvider)(),
+      ),
+);
+
 // ---- Topluluk
 final swapListingsProvider = FutureProvider.autoDispose<List<SwapListing>>(
     (ref) => ref.watch(communityRepoProvider).swapListings());

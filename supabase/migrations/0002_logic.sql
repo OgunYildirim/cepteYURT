@@ -612,6 +612,21 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
+-- Günlük yemekhane yorum saat penceresi (Europe/Istanbul)
+-- 06:00–16:00: kahvalti | 16:00–23:00: aksam | diğer saatler: kapalı (null)
+-- ---------------------------------------------------------------------
+create or replace function public.current_meal_comment_kind(p_ts timestamptz default now()) returns meal_kind
+language sql stable set search_path = public as $$
+  select case
+    when (p_ts at time zone 'Europe/Istanbul')::time >= time '06:00'
+         and (p_ts at time zone 'Europe/Istanbul')::time < time '16:00' then 'kahvalti'::meal_kind
+    when (p_ts at time zone 'Europe/Istanbul')::time >= time '16:00'
+         and (p_ts at time zone 'Europe/Istanbul')::time < time '23:00' then 'aksam'::meal_kind
+    else null
+  end
+$$;
+
+-- ---------------------------------------------------------------------
 -- Süresi dolanları temizle (pg_cron: her 15 dk)
 -- ---------------------------------------------------------------------
 create or replace function public.cleanup_expired() returns void
@@ -620,6 +635,7 @@ begin
   update community_posts set status = 'closed' where status = 'open' and expires_at < now();
   delete from community_posts where kind in ('game', 'borrow') and expires_at < now() - interval '1 day';
   update swap_listings set status = 'archived' where status = 'active' and expires_at < now();
+  delete from meal_comments where meal_date < (now() at time zone 'Europe/Istanbul')::date - 7;
   delete from notifications where created_at < now() - interval '60 days';
 end $$;
 
