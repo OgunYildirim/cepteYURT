@@ -50,14 +50,28 @@ class CepteYurtApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
+    final locale = ref.watch(localeProvider);
+    final appearance = ref.watch(appearanceProvider);
     return MaterialApp(
       title: 'cepteYURT',
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(brightness: Brightness.light),
-      darkTheme: buildTheme(brightness: Brightness.dark),
+      theme: buildTheme(
+        brightness: Brightness.light,
+        seedColor: appearance.seedColor,
+        uiStyle: appearance.uiStyle,
+      ),
+      darkTheme: buildTheme(
+        brightness: Brightness.dark,
+        seedColor: appearance.seedColor,
+        uiStyle: appearance.uiStyle,
+      ),
       themeMode: themeMode,
-      locale: const Locale('tr', 'TR'),
-      supportedLocales: const [Locale('tr', 'TR')],
+      locale: locale,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(appearance.textScale)),
+        child: child ?? const SizedBox.shrink(),
+      ),
+      supportedLocales: const [Locale('tr', 'TR'), Locale('en', 'US')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
@@ -102,8 +116,9 @@ class AuthGate extends ConsumerWidget {
     }
 
     final uid = ref.watch(userIdProvider);
+    final pendingLoginOtp = ref.watch(pendingLoginOtpProvider);
     if (uid.isLoading) return const _Splash();
-    if (uid.value == null) return const LoginScreen();
+    if (uid.value == null || pendingLoginOtp) return const LoginScreen();
 
     final profile = ref.watch(profileProvider);
     return profile.when(

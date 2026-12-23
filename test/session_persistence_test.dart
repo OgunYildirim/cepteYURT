@@ -72,7 +72,10 @@ void main() {
     // Açıkça çıkış yapılınca oturum silinmeli ve LoginScreen dönmeli
     await tester.tap(find.text('Profil'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Çıkış Yap'), 200, scrollable: find.byType(Scrollable).last);
+    final profileScroll = find.byType(Scrollable).last;
+    await tester.scrollUntilVisible(find.text('Çıkış Yap'), 200, scrollable: profileScroll);
+    await tester.drag(profileScroll, const Offset(0, -120));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Çıkış Yap'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Çıkış Yap'));

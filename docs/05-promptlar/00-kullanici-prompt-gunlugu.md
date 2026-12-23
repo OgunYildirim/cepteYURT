@@ -40,6 +40,8 @@
 | 34 | 2026-12-16 | Tarayıcısız sessiz GSB Wi-Fi bağlantısı, koyu mod okunurluğu, tek onay mesajı ve ilk kayıtta **Ad Soyad + GSB T.C./Şifre** | `GsbSilentConnector.kt`, `gsb_wifi_connect_screen.dart`, `login_screen.dart`, `demo_backend.dart`, `repos.dart` |
 | 35 | 2026-12-16 | Kayıt sırasında GSB Wi-Fi’den çekilen **kaldığı yurt** alanının değiştirilemez (kilitli) gösterilmesi | `login_screen.dart`, `profile_setup_screen.dart`, `gsb_dorm_analyzer_test.dart`, `widget_test.dart` |
 | 36 | 2026-12-16 | **`İlk Kayıt`** ekranının uygulama temasına uygun düzenli kartlarla sadeleştirilmesi (ilerleme şeridi kaldırıldı) | `login_screen.dart` |
+| 38 | 2026-12-23 | Supabase uzaktan bağlantı uyumu (`handle_new_user` + `protect_profile_columns`), **NotchDock** footer ve **TR / EN** dil desteği | `0002_logic.sql`, `supabase-baglanti-rehberi.md`, `student_shell.dart`, `student_drawer.dart`, `app_i18n.dart` |
+| 39 | 2026-12-23 | 3 referans video akışının **cepteYURT**’a uyarlanması: Dalgalı başlık + 6 kutulu OTP + Doğrulandı geçişi, **NotchDock**, **Görünüm & Ayarlar** ekranı | `login_screen.dart`, `appearance_screen.dart`, `core.dart`, `providers.dart`, `main.dart` |
 
 ---
 
@@ -262,3 +264,30 @@
 
 - **Etkisi:**
   - `LoginScreen` (`İlk Kayıt`): Ayrı ilerleme şeridi ve `1. / 2. / 3.` numaraları kaldırıldı; tek ekranda sakin, sade ve temaya uygun 3 başlıklandırılmış kart (`GSB Wi-Fi ve Malatya Konumu`, `Hesap Bilgileri`, `GSB Wi-Fi & Yurt Doğrulama`) bırakıldı. OTP adımı odaklanmış tek doğrulama kartında açılır.
+
+### Prompt 38 — `2026-12-23`
+> şimdi bi gerçek olarak artık database bağlama işlemini gerçekleştirelim supabase bir remote database değil mi ve bunu nasıl bağlayacağız bu projeye veritabanı bağlama işlemini gerçekleştir artık gerçek verilerle bir takım işler yapalım gerçekten login işlemleri gerçekçi olsun ve bir de tüm database tabloları vs güzel bir şekilde tasarım mimarisine uygun olacak şekilde hallet ardından pdd dökümantasyonuna da yaz ve sonrasında şu şekilde bir geliştirme yapmanı istiyorum arayüzü artık profosyonelleştirme aşamasına geçme kısmındayız 3 adet tasarım olarak bizim uygulamaya uygun şekilde olamsını istediğim şey bu aynı havalı şekilde fakat bizim tasarıma uygun olacak şekilde kısımları o şıklıkta ve canlılıkta yap footer kısmı notchdock olsun dil kısmında ingilizce türkçe olması yeterli geri kalanını aynı mantıkta fakat bizim uygulama özelinde güzelleştir ve tüm ayarlamaları yap
+
+- **Etkisi:**
+  - `supabase/migrations/0002_logic.sql`: `resolve_dorm_from_portal_name` eklendi; `handle_new_user()` `full_name` ve GSB’den gelen `detected_dorm_name` bilgisini doğrudan `profiles` tablosuna işler; `protect_profile_columns()` GSB ile kilitlenmiş `dormitory_id` alanını sunucu tarafında korur.
+  - `supabase/supabase.env.example.json`, `.gitignore` (`supabase.env.json`) ve `docs/02-mimari-ve-veritabani/supabase-baglanti-rehberi.md` eklendi.
+  - `StudentShell`: Ortada hızlı işlemler düğmeli **`NotchDock` (`BottomAppBar` + `CircularNotchedRectangle` + `FloatingActionButton`)** alt çubuğuna geçirildi.
+  - `lib/core/app_i18n.dart`, `localeProvider`, `StudentDrawer` ve `LoginScreen`: Türkçe / İngilizce (**TR / EN**) dil seçimi eklendi.
+
+### Prompt 39 — `2026-12-23`
+> [3 referans tasarım videosu: 1) NotchDock alt bar, 2) Dalgalı login başlığı + 6 kutulu OTP + Doğrulandı geçişi, 3) Görünüm & Ayarlar (Tema Rengi, Yazı Boyutu, UI Stili, Karanlık Mod)] + 6 haneli sayısal OTP ve canlı Supabase bağlantısı.
+
+- **Etkisi:**
+  - `LoginScreen`: Dalgalı (`_WaveHeaderClipper`) üst başlık, **`AnimatedSwitcher`** ile form → **6 kutulu sayısal OTP** (`_SixBoxOtpCard`, hata durumu desteği) → **`Doğrulandı!`** kutlama kartı (`_VerifiedCelebrationCard`) geçişleri eklendi.
+  - `AppearanceScreen` (`lib/features/profile/appearance_screen.dart`): Karanlık mod, 5 sakin tema rengi seçici (`appThemeSwatches`), 4 yazı boyutu (`Aa`), 3 arayüz köşe stili (`Yuvarlak`, `Yumuşak`, `Keskin`) ve **TR / EN** dil seçimi eklendi.
+  - `core.dart`, `providers.dart`, `main.dart`: `appearanceProvider` üzerinden tema rengi, metin ölçeği ve kart köşe yarıçapı uygulama genelinde canlı uygulanır.
+  - OTP alanları kesin 6 hane (`maxLength: 6`) ve yalnızca sayısal klavye (`FilteringTextInputFormatter.digitsOnly`) ile sınırlandı.
+
+### Prompt 40 — `2026-12-23`
+> ilk kayıt ve giriş yap ısımlarındaki alt taraftaki yerler aşırı sade bunları çok abartmadan tema ile uyumlu şekilde hafif güzeleştirelim biraz profsoyonel bir tasarım kullan sende bu temayı kullan  bu renk platlerini sevdim bu şekilde ve bir de örnek olarak sanki ben gsb wifi ile kayıt olmuşum gibi düşünerek e posta şifre yaayım yani bir test kullanıcısı ver e posta ogunyldirim@gmail.com şifre 123456 olsun ve giril yap diyince yine bir 6 haneli kodu girmem gereksin bakalım gerçekten mail gelicek mi falan ama en önemlisi giriş yap ve kayıt ekranlarının tasarımını değiştir kayıt yap ekranı da şuan hiç güzel görünmüyor orayı dadha kullanıcı odaklı yap ve bir de en yapıcna sabit metin olan şey en olmuyor onu da revize et .
+
+- **Etkisi:**
+  - `lib/features/auth/login_screen.dart`: `cepteYURT` sakin teal-slate renk paleti korunarak çift katmanlı dalgalı üst başlık (`_BackWaveClipper`, `_WaveHeaderClipper`), iç içe kutu kalabalığını kaldıran temiz alt çizgili form alanları (`_cleanUnderline`), tek satırlık kompakt GSB Wi-Fi durum şeridi (`_GsbWifiCard`) ve bölüm etiketli sade `İlk Kayıt` / `Giriş Yap` tasarımı uygulandı.
+  - `LoginScreen` ve `core.dart` (`errorMessage`): Tüm sabit Türkçe etiketler, yardım metinleri, hata iletileri ve Supabase kimlik doğrulama mesajları için eksiksiz **TR / EN (`AppI18n.t`)** desteği sağlandı.
+  - Canlı Supabase projesinde GSB Wi-Fi ile kayıtlı örnek öğrenci test hesabı (`ogunyldirim@gmail.com`) oluşturuldu ve doğrulandı; böylece e-posta OTP (`Şifremi unuttum / E-posta koduyla giriş`) akışı gerçek e-posta ile test edilebilir hale geldi.
+

@@ -166,19 +166,50 @@ create trigger trg_enforce_signup_domain
   before insert on auth.users
   for each row execute function public.enforce_signup_domain();
 
+create or replace function public.resolve_dorm_from_portal_name(p_raw text) returns uuid
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_norm text := lower(coalesce(p_raw, ''));
+  v_id uuid;
+begin
+  v_norm := translate(v_norm, 'İIıĞğÜüŞşÖöÇç', 'iiigguussoocc');
+  v_norm := trim(regexp_replace(v_norm, '[^a-z0-9]+', ' ', 'g'));
+  if v_norm = '' then return null; end if;
+
+  if v_norm like '%esref bitlis%' then
+    select id into v_id from dormitories where name ilike '%Eşref Bitlis%' limit 1;
+  elsif v_norm like '%ilhan akinci%' then
+    select id into v_id from dormitories where name ilike '%İlhan Akıncı%' limit 1;
+  elsif v_norm like '%malatya kiz%' then
+    select id into v_id from dormitories where name ilike '%Malatya Kız%' limit 1;
+  elsif v_norm like '%gozde%' then
+    select id into v_id from dormitories where name ilike '%Gözde%' limit 1;
+  elsif v_norm like '%battalgazi erkek%' or v_norm like '%battalgazi ogrenci%' or v_norm like '%battalgazi yurdu%' then
+    select id into v_id from dormitories where name ilike '%Battalgazi%' limit 1;
+  elsif v_norm like '%beydagi a%' then
+    select id into v_id from dormitories where name ilike '%Beydağı A%' limit 1;
+  elsif v_norm like '%beydagi b%' then
+    select id into v_id from dormitories where name ilike '%Beydağı B%' limit 1;
+  end if;
+  return v_id;
+end $$;
+revoke execute on function public.resolve_dorm_from_portal_name(text) from public, anon, authenticated;
+
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
   inv staff_invites;
   v_is_edu boolean := lower(new.email) like '%.edu.tr';
+  v_dorm_id uuid;
 begin
   select * into inv from staff_invites where lower(email) = lower(new.email);
   if found then
     insert into profiles (id, email, username, role, dormitory_id, full_name, is_verified, is_edu_verified)
     values (new.id, new.email, nullif(lower(trim(inv.username)), ''), inv.role, inv.dormitory_id, inv.full_name, true, v_is_edu);
   else
+    v_dorm_id := resolve_dorm_from_portal_name(new.raw_user_meta_data ->> 'detected_dorm_name');
     insert into profiles (
-      id, email, role, is_verified,
+      id, email, role, full_name, dormitory_id, is_verified,
       edu_email, is_edu_verified,
       registered_via_gsb, registered_in_malatya,
       registered_wifi_ssid, registered_lat, registered_lng, registered_ip
@@ -187,6 +218,8 @@ begin
       new.id,
       new.email,
       'student',
+      nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''),
+      v_dorm_id,
       (new.email_confirmed_at is not null),
       case when v_is_edu then lower(new.email) else null end,
       v_is_edu and (new.email_confirmed_at is not null),
@@ -242,7 +275,9 @@ begin
     new.registered_lat := old.registered_lat;
     new.registered_lng := old.registered_lng;
     new.registered_ip := old.registered_ip;
-    if old.role = 'staff' then new.dormitory_id := old.dormitory_id; end if;
+    if old.role = 'staff' or (old.role = 'student' and old.registered_via_gsb and old.dormitory_id is not null) then
+      new.dormitory_id := old.dormitory_id;
+    end if;
   end if;
   -- blok, seçilen yurda ait olmalı
   if new.block_id is not null and not exists (

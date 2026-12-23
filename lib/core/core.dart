@@ -16,7 +16,7 @@ class AppConfig {
 class AppColors {
   static const primary = Color(0xFF1F5E63); // Derin sakin teal-slate
   static const primarySoft = Color(0xFF2E7277);
-  static const apricot = Color(0xFFB97D38); // Yumuşak Malatya kayısısı
+  static const apricot = Color(0xFFA0631E); // Dengeli, yüksek kontrastlı Malatya kayısısı
   static const official = Color(0xFF1F5E63);
   static const community = Color(0xFF525B84); // Sakin indigo-slate
   static const info = Color(0xFF3B6B8C); // Dingin arduvaz mavisi
@@ -45,28 +45,64 @@ Color subtleBorderColor(BuildContext context) =>
 Color mutedTextColor(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark ? AppColors.darkMuted : AppColors.lightMuted;
 
-ThemeData buildTheme({Brightness brightness = Brightness.light}) {
+enum AppUiStyle { rounded, soft, crisp }
+
+double uiRadiusFor(AppUiStyle style) => switch (style) {
+      AppUiStyle.rounded => 20.0,
+      AppUiStyle.soft => 14.0,
+      AppUiStyle.crisp => 8.0,
+    };
+
+const List<Color> appThemeSwatches = [
+  Color(0xFF1F5E63), // Teal-Slate (varsayılan)
+  Color(0xFF346282), // Arduvaz Mavi
+  Color(0xFF4B547D), // Sakin İndigo
+  Color(0xFF29664E), // Adaçayı Yeşil
+  Color(0xFFA0631E), // Malatya Kayısısı
+];
+
+Color _contrastOn(Color bg) =>
+    ThemeData.estimateBrightnessForColor(bg) == Brightness.dark ? Colors.white : AppColors.lightInk;
+
+ThemeData buildTheme({
+  Brightness brightness = Brightness.light,
+  Color seedColor = AppColors.primary,
+  AppUiStyle uiStyle = AppUiStyle.soft,
+}) {
   final isDark = brightness == Brightness.dark;
   final bg = isDark ? AppColors.darkBg : AppColors.lightBg;
   final surface = isDark ? AppColors.darkSurface : AppColors.lightSurface;
   final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
   final ink = isDark ? AppColors.darkInk : AppColors.lightInk;
   final muted = isDark ? AppColors.darkMuted : AppColors.lightMuted;
-  final primary = isDark ? const Color(0xFF5FA8AD) : AppColors.primary;
+  final radius = uiRadiusFor(uiStyle);
+  final primary = isDark ? Color.lerp(seedColor, Colors.white, 0.34)! : seedColor;
+  final onPrimary = _contrastOn(primary);
+  final secondary = isDark ? const Color(0xFFE0AC6D) : AppColors.apricot;
+  final onSecondary = _contrastOn(secondary);
+  final filledBg = isDark ? primary : seedColor;
+  final filledFg = _contrastOn(filledBg);
 
   final baseScheme = ColorScheme.fromSeed(
-    seedColor: AppColors.primary,
+    seedColor: seedColor,
     secondary: AppColors.apricot,
     brightness: brightness,
   );
   final scheme = baseScheme.copyWith(
     primary: primary,
-    secondary: isDark ? const Color(0xFFD59D5D) : AppColors.apricot,
+    onPrimary: onPrimary,
+    primaryContainer: primary.withValues(alpha: isDark ? 0.22 : 0.12),
+    onPrimaryContainer: isDark ? ink : seedColor,
+    secondary: secondary,
+    onSecondary: onSecondary,
+    secondaryContainer: secondary.withValues(alpha: isDark ? 0.22 : 0.14),
+    onSecondaryContainer: isDark ? ink : AppColors.apricot,
     surface: surface,
     onSurface: ink,
     onSurfaceVariant: muted,
     outlineVariant: border,
-    error: isDark ? const Color(0xFFD47878) : AppColors.danger,
+    error: isDark ? const Color(0xFFE08585) : AppColors.danger,
+    onError: isDark ? AppColors.lightInk : Colors.white,
   );
 
   return ThemeData(
@@ -96,7 +132,7 @@ ThemeData buildTheme({Brightness brightness = Brightness.light}) {
       surfaceTintColor: Colors.transparent,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(radius),
         side: BorderSide(color: border, width: 1),
       ),
     ),
@@ -131,12 +167,29 @@ ThemeData buildTheme({Brightness brightness = Brightness.light}) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: filledBg,
+        foregroundColor: filledFg,
         minimumSize: const Size.fromHeight(48),
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular((radius - 2).clamp(6.0, 18.0))),
         textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
+      ),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: filledBg,
+      foregroundColor: filledFg,
+      elevation: 2,
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        foregroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return isDark ? ink : seedColor;
+          return ink;
+        }),
+        backgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return primary.withValues(alpha: isDark ? 0.24 : 0.14);
+          return surface;
+        }),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -223,7 +276,25 @@ String fmtDuration(Duration d) {
 // ------------------------------------------------------------------ Yardımcılar
 String errorMessage(Object e) {
   if (e is PostgrestException) return e.message;
-  if (e is AuthException) return e.message;
+  if (e is AuthException) {
+    final m = e.message.toLowerCase();
+    if (m.contains('signups not allowed for otp')) {
+      return 'Bu e-posta ile kayıt bulunamadı. İlk kayıt için "İlk Kayıt" sekmesini (GSB Wi-Fi) kullanın.';
+    }
+    if (m.contains('invalid login credentials')) {
+      return 'E-posta veya şifre hatalı.';
+    }
+    if (m.contains('email not confirmed')) {
+      return 'E-posta adresiniz henüz doğrulanmamış. Gelen kutunuzdaki 6 haneli kodu onaylayın.';
+    }
+    if (m.contains('token has expired') || m.contains('otp_expired') || m.contains('invalid otp')) {
+      return 'Doğrulama kodu geçersiz veya süresi dolmuş. Tekrar kod isteyin.';
+    }
+    if (m.contains('already registered')) {
+      return 'Bu e-posta adresi zaten kayıtlı. "Giriş Yap" sekmesinden giriş yapabilirsiniz.';
+    }
+    return e.message;
+  }
   if (e is StorageException) return e.message;
   return e.toString().replaceFirst('Exception: ', '');
 }

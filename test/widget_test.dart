@@ -88,7 +88,10 @@ void main() {
     // Öğrenci panelinden normal Çıkış Yap
     await tester.tap(find.text('Profil'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Çıkış Yap'), 200, scrollable: find.byType(Scrollable).last);
+    final profileScroll = find.byType(Scrollable).last;
+    await tester.scrollUntilVisible(find.text('Çıkış Yap'), 200, scrollable: profileScroll);
+    await tester.drag(profileScroll, const Offset(0, -120));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Çıkış Yap'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Çıkış Yap'));
@@ -224,6 +227,8 @@ void main() {
     await tester.enterText(find.byType(TextField).last, '654321');
     await tester.ensureVisible(find.widgetWithText(FilledButton, 'Kodu Doğrula ve Hesabı Aç'));
     await tester.tap(find.widgetWithText(FilledButton, 'Kodu Doğrula ve Hesabı Aç'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Hoş geldin, Yeni'), findsOneWidget);

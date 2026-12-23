@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/app_i18n.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
@@ -55,7 +56,7 @@ class HomeScreen extends ConsumerWidget {
             ref.invalidate(announcementsProvider(dormId));
             ref.invalidate(weekMealsProvider(dormId));
           },
-          child: ListView(padding: const EdgeInsets.only(bottom: 28), children: [
+          child: ListView(padding: const EdgeInsets.only(bottom: 72), children: [
             // 1. Ferah Üst Çubuk (Sol Üç Çizgi + Karşılama + Bildirim)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 12, 10),
@@ -92,7 +93,7 @@ class HomeScreen extends ConsumerWidget {
                         Row(children: [
                           Flexible(
                             child: Text(
-                              'Hoş geldin, ${me.firstName}',
+                              '${AppI18n.t(context, 'Hoş geldin', 'Welcome')}, ${me.firstName}',
                               overflow: TextOverflow.ellipsis,
                               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                                     fontWeight: FontWeight.w700,
@@ -133,41 +134,41 @@ class HomeScreen extends ConsumerWidget {
                   ],
 
                   // Bugün Yurtta (Çamaşırhane, Ring, Günün Menüsü)
-                  const SectionTitle(
-                    'Bugün Yurtta',
+                  SectionTitle(
+                    AppI18n.t(context, 'Bugün Yurtta', 'Today in Dorm'),
                     icon: Icons.today_outlined,
-                    padding: EdgeInsets.fromLTRB(16, 18, 16, 8),
+                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
                   ),
                   _LiveDormStatusRow(dormId: dormId),
                   const SizedBox(height: 10),
                   _TodayMealStrip(dormId: dormId),
 
                   // Hızlı Araçlar (2×2 sakin beyaz kart ızgarası)
-                  const SectionTitle(
-                    'Hızlı Araçlar',
+                  SectionTitle(
+                    AppI18n.t(context, 'Hızlı Araçlar', 'Quick Tools'),
                     icon: Icons.dashboard_customize_outlined,
-                    padding: EdgeInsets.fromLTRB(16, 20, 16, 8),
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
                   ),
                   const _QuickToolsGrid(),
 
                   // Sabitlenen Kısayollar (maks. 4)
                   SectionTitle(
-                    'Sabitlenen Kısayollar',
+                    AppI18n.t(context, 'Sabitlenen Kısayollar', 'Pinned Shortcuts'),
                     icon: Icons.push_pin_outlined,
                     trailing: TextButton(
                       onPressed: onOpenServices,
-                      child: const Text('Tüm Hizmetler', style: TextStyle(fontSize: 12.5)),
+                      child: Text(AppI18n.t(context, 'Tüm Hizmetler', 'All Services'), style: const TextStyle(fontSize: 12.5)),
                     ),
                   ),
                   _Shortcuts(pinned: me.pinned, onOpenServices: onOpenServices),
 
                   // Son Duyurular
                   SectionTitle(
-                    'Son Duyurular',
+                    AppI18n.t(context, 'Son Duyurular', 'Latest Announcements'),
                     icon: Icons.campaign_outlined,
                     trailing: TextButton(
                       onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AnnouncementsScreen())),
-                      child: const Text('Tümü', style: TextStyle(fontSize: 12.5)),
+                      child: Text(AppI18n.t(context, 'Tümü', 'See All'), style: const TextStyle(fontSize: 12.5)),
                     ),
                   ),
                   if (list.isEmpty)

@@ -21,6 +21,51 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
 
 final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(ThemeModeNotifier.new);
 
+/// Video 3 (Appearance) uyumlu canlı görünüm ayarları (renk, yazı boyutu, köşe stili).
+class AppearanceState {
+  const AppearanceState({
+    this.seedColor = AppColors.primary,
+    this.textScale = 1.0,
+    this.uiStyle = AppUiStyle.soft,
+  });
+
+  final Color seedColor;
+  final double textScale;
+  final AppUiStyle uiStyle;
+
+  AppearanceState copyWith({Color? seedColor, double? textScale, AppUiStyle? uiStyle}) =>
+      AppearanceState(
+        seedColor: seedColor ?? this.seedColor,
+        textScale: textScale ?? this.textScale,
+        uiStyle: uiStyle ?? this.uiStyle,
+      );
+}
+
+class AppearanceNotifier extends Notifier<AppearanceState> {
+  @override
+  AppearanceState build() => const AppearanceState();
+
+  void setSeedColor(Color color) => state = state.copyWith(seedColor: color);
+  void setTextScale(double scale) => state = state.copyWith(textScale: scale);
+  void setUiStyle(AppUiStyle style) => state = state.copyWith(uiStyle: style);
+  void reset() => state = const AppearanceState();
+}
+
+final appearanceProvider = NotifierProvider<AppearanceNotifier, AppearanceState>(AppearanceNotifier.new);
+
+/// Uygulama dili (`tr` / `en`).
+class LocaleNotifier extends Notifier<Locale> {
+  @override
+  Locale build() => const Locale('tr', 'TR');
+
+  void setLanguage(String code) =>
+      state = code == 'en' ? const Locale('en', 'US') : const Locale('tr', 'TR');
+
+  void toggle() => setLanguage(state.languageCode == 'en' ? 'tr' : 'en');
+}
+
+final localeProvider = NotifierProvider<LocaleNotifier, Locale>(LocaleNotifier.new);
+
 class LaundryAlertsNotifier extends Notifier<Set<String>> {
   @override
   Set<String> build() => <String>{};
@@ -57,6 +102,16 @@ class DemoModeNotifier extends Notifier<bool> {
 }
 
 final demoModeProvider = NotifierProvider<DemoModeNotifier, bool>(DemoModeNotifier.new);
+
+/// Canlı Supabase şifreli giriş sonrasında 6 haneli e-posta OTP doğrulaması beklenirken
+/// `AuthGate`in ana sayfaya erken geçmesini engeller.
+class PendingLoginOtpNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void set(bool value) => state = value;
+}
+
+final pendingLoginOtpProvider = NotifierProvider<PendingLoginOtpNotifier, bool>(PendingLoginOtpNotifier.new);
 
 class DemoRoleNotifier extends Notifier<UserRole> {
   DemoRoleNotifier({this.initialRole});

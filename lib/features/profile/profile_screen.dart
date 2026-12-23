@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/app_i18n.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
 import '../auth/profile_setup_screen.dart';
+import 'appearance_screen.dart';
 import '../modules/chat_screens.dart';
 import '../modules/leave_screen.dart';
 import '../modules/notifications_screen.dart';
@@ -47,6 +50,7 @@ class ProfileScreen extends ConsumerWidget {
               TextField(
                 controller: code,
                 keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 maxLength: 6,
                 decoration: const InputDecoration(labelText: '6 haneli doğrulama kodu', counterText: ''),
               ),
@@ -101,6 +105,11 @@ class ProfileScreen extends ConsumerWidget {
         title: const Text('Profil & Taleplerim', style: TextStyle(fontWeight: FontWeight.w700)),
         actions: [
           IconButton(
+            tooltip: 'Görünüm & Ayarlar',
+            onPressed: () => _push(context, const AppearanceScreen()),
+            icon: const Icon(Icons.palette_outlined),
+          ),
+          IconButton(
             tooltip: themeMode == ThemeMode.dark ? 'Açık Tema' : 'Koyu Tema',
             onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
             icon: Icon(themeMode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
@@ -108,7 +117,7 @@ class ProfileScreen extends ConsumerWidget {
           IconButton(onPressed: () => _push(context, const ProfileSetupScreen(edit: true)), icon: const Icon(Icons.edit_outlined)),
         ],
       ),
-      body: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
+      body: ListView(padding: const EdgeInsets.only(bottom: 72), children: [
         // Dijital öğrenci kartı
         Padding(
           padding: const EdgeInsets.all(16),
@@ -236,16 +245,21 @@ class ProfileScreen extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: OutlinedButton.icon(
             onPressed: () async {
-              if (await confirm(context, 'Çıkış yapılsın mı?', ok: 'Çıkış Yap')) {
-                if (ref.read(demoModeProvider)) {
-                  ref.read(demoModeProvider.notifier).disable();
+              final isDemo = ref.read(demoModeProvider);
+              final demoNotifier = ref.read(demoModeProvider.notifier);
+              final repo = ref.read(coreRepoProvider);
+              final q = AppI18n.t(context, 'Çıkış yapılsın mı?', 'Sign out of your account?');
+              final ok = AppI18n.t(context, 'Çıkış Yap', 'Sign Out');
+              if (await confirm(context, q, ok: ok)) {
+                if (isDemo) {
+                  demoNotifier.disable();
                 } else {
-                  await ref.read(coreRepoProvider).signOut();
+                  await repo.signOut();
                 }
               }
             },
             icon: const Icon(Icons.logout),
-            label: const Text('Çıkış Yap'),
+            label: Text(AppI18n.t(context, 'Çıkış Yap', 'Sign Out')),
             style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
           ),
         ),
