@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
@@ -32,8 +33,14 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Bildirimler')),
-        body: AsyncView<List<AppNotification>>(
+        body: Column(children: [
+          AuraModuleHeader(
+            title: 'Bildirimler',
+            style: AuraStyle.centerArch,
+            seedColor: ref.watch(appearanceProvider).seedColor,
+          ),
+          Expanded(
+            child: AsyncView<List<AppNotification>>(
           value: ref.watch(notificationsProvider),
           onRetry: () => ref.invalidate(notificationsProvider),
           builder: (list) => list.isEmpty
@@ -56,5 +63,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   ),
                 ),
         ),
+          ),
+        ]),
       );
 }

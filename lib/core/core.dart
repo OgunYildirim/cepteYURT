@@ -274,8 +274,51 @@ String fmtDuration(Duration d) {
 }
 
 // ------------------------------------------------------------------ Yardımcılar
+bool isNetworkError(Object e) {
+  final raw = e.toString().toLowerCase();
+  return raw.contains('socketexception') ||
+      raw.contains('failed host lookup') ||
+      raw.contains('clientexception') ||
+      raw.contains('network is unreachable') ||
+      raw.contains('connection refused') ||
+      raw.contains('connection reset') ||
+      raw.contains('connection closed') ||
+      raw.contains('connection timed out') ||
+      raw.contains('timed out') ||
+      raw.contains('timeoutexception') ||
+      raw.contains('handshakeexception') ||
+      raw.contains('xmlhttprequest') ||
+      raw.contains('failed to fetch') ||
+      raw.contains('authretryablefetchexception') ||
+      raw.contains('no address associated with hostname') ||
+      raw.contains('software caused connection abort') ||
+      raw.contains('broken pipe') ||
+      raw.contains('httpexception');
+}
+
 String errorMessage(Object e) {
-  if (e is PostgrestException) return e.message;
+  if (isNetworkError(e)) {
+    return 'İnternet bağlantınızı kontrol edin ve tekrar deneyin.';
+  }
+  if (e is PostgrestException) {
+    final m = e.message.toLowerCase();
+    if (m.contains('jwt expired')) {
+      return 'Oturumunuzun süresi doldu, lütfen yeniden giriş yapın.';
+    }
+    if (m.contains('duplicate key')) {
+      return 'Bu kayıt zaten mevcut.';
+    }
+    if (m.contains('row-level security') || m.contains('permission denied')) {
+      return 'Bu işlem için yetkiniz bulunmuyor.';
+    }
+    if (m.contains('invalid input syntax') ||
+        m.contains('relation "') ||
+        m.contains('column "') ||
+        m.contains('violates ')) {
+      return 'İşlem şu anda gerçekleştirilemedi. Lütfen bilgilerinizi kontrol edip tekrar deneyin.';
+    }
+    return e.message;
+  }
   if (e is AuthException) {
     final m = e.message.toLowerCase();
     if (m.contains('signups not allowed for otp')) {
@@ -293,10 +336,29 @@ String errorMessage(Object e) {
     if (m.contains('already registered')) {
       return 'Bu e-posta adresi zaten kayıtlı. "Giriş Yap" sekmesinden giriş yapabilirsiniz.';
     }
+    if (m.contains('rate limit') || m.contains('over_email_send_rate_limit')) {
+      return 'Çok sık deneme yapıldı, lütfen biraz bekleyip tekrar deneyin.';
+    }
     return e.message;
   }
-  if (e is StorageException) return e.message;
-  return e.toString().replaceFirst('Exception: ', '');
+  if (e is StorageException) {
+    final m = e.message.toLowerCase();
+    if (m.contains('payload too large') || m.contains('size')) {
+      return 'Dosya boyutu çok büyük. Lütfen daha küçük bir görsel seçin.';
+    }
+    return 'Dosya yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.';
+  }
+  final cleaned = e.toString().replaceFirst('Exception: ', '').trim();
+  final lower = cleaned.toLowerCase();
+  if (cleaned.isEmpty ||
+      lower.contains('exception') ||
+      lower.contains('errno =') ||
+      lower.contains('uri=') ||
+      lower.contains('statuscode') ||
+      lower.contains('stacktrace')) {
+    return 'İşlem tamamlanamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.';
+  }
+  return cleaned;
 }
 
 void toast(BuildContext context, String message, {bool error = false}) {
@@ -351,20 +413,27 @@ class AsyncView<T> extends StatelessWidget {
   Widget build(BuildContext context) => value.when(
         data: builder,
         loading: () => const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator())),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.error_outline, size: 40, color: AppColors.danger),
-              const SizedBox(height: 8),
-              Text(errorMessage(e), textAlign: TextAlign.center),
-              if (onRetry != null) ...[
-                const SizedBox(height: 12),
-                OutlinedButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: const Text('Tekrar dene')),
-              ],
-            ]),
-          ),
-        ),
+        error: (e, _) {
+          final netErr = isNetworkError(e);
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(
+                  netErr ? Icons.wifi_off_rounded : Icons.error_outline,
+                  size: 42,
+                  color: netErr ? AppColors.apricot : AppColors.danger,
+                ),
+                const SizedBox(height: 10),
+                Text(errorMessage(e), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600)),
+                if (onRetry != null) ...[
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: const Text('Tekrar dene')),
+                ],
+              ]),
+            ),
+          );
+        },
       );
 }
 
