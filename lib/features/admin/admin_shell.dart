@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/aura_header.dart';
 import '../../core/core.dart';
-import '../../data/demo_backend.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
+import '../modules/competitions_store.dart';
+import '../modules/contact_screen.dart';
 import '../modules/notifications_screen.dart';
-import '../modules/tickets_screens.dart';
+import 'admin_content_tab.dart';
 
-/// Sistem Yöneticisi (Admin) Paneli — Öğrenci ve Yurt Memuru arayüzlerinden tamamen ayrıdır.
-/// 4 sekme: Genel Bakış, Yurtlar, Kullanıcı & Yetki, Moderasyon.
+/// Sistem Yöneticisi (Admin) Paneli — Öğrenci platformu yönetimi.
+/// 5 sekme: Genel Bakış, Yurtlar, İçerik, Kullanıcılar, Gelen Talepler.
 class AdminShell extends ConsumerStatefulWidget {
   const AdminShell({super.key, this.initialIndex = 0});
   final int initialIndex;
@@ -18,56 +20,87 @@ class AdminShell extends ConsumerStatefulWidget {
 }
 
 class _AdminShellState extends ConsumerState<AdminShell> {
-  static const _adminBg = Color(0xFF1C1917);
-  late int _index = widget.initialIndex.clamp(0, 3);
+  late int _index = widget.initialIndex.clamp(0, 4);
 
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(meProvider);
-    const titles = ['Genel Bakış & İstatistik', 'Yurtlar & Kapasite', 'Kullanıcı & Rol Yönetimi', 'Moderasyon & Raporlar'];
+    final seedColor = ref.watch(appearanceProvider).seedColor;
+    final adminName = (me.fullName ?? '').trim().isEmpty ? 'Admin' : me.fullName!.trim();
+    const titles = [
+      'Genel Bakış & İstatistik',
+      'Yurtlar & Kapasite',
+      'Yurt Hizmetleri & İçerik',
+      'Kullanıcı Yönetimi',
+      'Gelen Talepler',
+    ];
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: _adminBg,
-        foregroundColor: Colors.white,
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(titles[_index], style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Colors.white)),
-          Text('cepteYURT Sistem Yöneticisi • ${me.email}', style: const TextStyle(fontSize: 11, color: Colors.white70), overflow: TextOverflow.ellipsis),
-        ]),
-        actions: [
-          IconButton(
-            tooltip: 'Bildirimler',
-            icon: const Icon(Icons.notifications_outlined),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
-          ),
-          IconButton(
-            tooltip: 'Çıkış Yap',
-            icon: const Icon(Icons.logout),
-            onPressed: () async {
-              if (!await confirm(context, 'Yönetici oturumu kapatılsın mı?', ok: 'Çıkış Yap')) return;
-              if (ref.read(demoModeProvider)) {
-                ref.read(demoModeProvider.notifier).disable();
-              } else {
-                await ref.read(coreRepoProvider).signOut();
-              }
-            },
-          ),
-        ],
-      ),
-      body: IndexedStack(index: _index, children: const [
-        _AdminOverviewTab(),
-        _AdminDormsTab(),
-        _AdminUsersTab(),
-        _AdminModerationTab(),
+      body: Column(children: [
+        AuraHeader(
+          style: AuraStyle.diagonalGlow,
+          seedColor: seedColor,
+          height: 112,
+          child: Row(children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: const Icon(Icons.admin_panel_settings_rounded, color: Colors.white, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(titles[_index], style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17.5, color: Colors.white)),
+                const SizedBox(height: 2),
+                Text(
+                  'Hoş Geldin, $adminName • cepteYURT Yönetim',
+                  style: const TextStyle(fontSize: 11.5, color: Colors.white70),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ]),
+            ),
+            IconButton(
+              tooltip: 'Bildirimler',
+              icon: const Icon(Icons.notifications_outlined, color: Colors.white),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
+            ),
+            IconButton(
+              tooltip: 'Çıkış Yap',
+              icon: const Icon(Icons.logout_rounded, color: Colors.white),
+              onPressed: () async {
+                if (!await confirm(context, 'Yönetici oturumu kapatılsın mı?', ok: 'Çıkış Yap')) return;
+                if (ref.read(demoModeProvider)) {
+                  ref.read(demoModeProvider.notifier).disable();
+                } else {
+                  await ref.read(coreRepoProvider).signOut();
+                }
+              },
+            ),
+          ]),
+        ),
+        Expanded(
+          child: IndexedStack(index: _index, children: const [
+            _AdminOverviewTab(),
+            _AdminDormsTab(),
+            AdminContentTab(),
+            _AdminUsersTab(),
+            _AdminModerationTab(),
+          ]),
+        ),
       ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.bar_chart_outlined), selectedIcon: Icon(Icons.bar_chart, color: AppColors.apricot), label: 'Genel Bakış'),
-          NavigationDestination(icon: Icon(Icons.apartment_outlined), selectedIcon: Icon(Icons.apartment, color: AppColors.apricot), label: 'Yurtlar'),
-          NavigationDestination(icon: Icon(Icons.manage_accounts_outlined), selectedIcon: Icon(Icons.manage_accounts, color: AppColors.apricot), label: 'Yetki & Rol'),
-          NavigationDestination(icon: Icon(Icons.gavel_outlined), selectedIcon: Icon(Icons.gavel, color: AppColors.apricot), label: 'Moderasyon'),
+          NavigationDestination(icon: Icon(Icons.bar_chart_outlined), selectedIcon: Icon(Icons.bar_chart, color: AppColors.primary), label: 'Genel Bakış'),
+          NavigationDestination(icon: Icon(Icons.apartment_outlined), selectedIcon: Icon(Icons.apartment, color: AppColors.primary), label: 'Yurtlar'),
+          NavigationDestination(icon: Icon(Icons.tune_rounded), selectedIcon: Icon(Icons.tune_rounded, color: AppColors.primary), label: 'İçerik'),
+          NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people, color: AppColors.primary), label: 'Kullanıcılar'),
+          NavigationDestination(icon: Icon(Icons.inbox_outlined), selectedIcon: Icon(Icons.inbox, color: AppColors.primary), label: 'Talepler'),
         ],
       ),
     );
@@ -75,93 +108,103 @@ class _AdminShellState extends ConsumerState<AdminShell> {
 }
 
 // =====================================================================
-// 1. Genel Bakış & Yurtlar Arası Raporlama
+// 1. Genel Bakış & Yurtlar Özeti
 // =====================================================================
 class _AdminOverviewTab extends ConsumerWidget {
   const _AdminOverviewTab();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tickets = ref.watch(staffTicketsProvider);
     final dorms = ref.watch(dormsProvider).value ?? [];
-    final reports = ref.watch(moderationReportsProvider).value ?? [];
     final users = ref.watch(adminProfilesProvider).value ?? [];
-    final openReports = reports.where((r) => r.status == 'open').length;
+    final contactReqs = ref.watch(contactRequestsProvider);
+    final comp = ref.watch(competitionsProvider);
+    final openContacts = contactReqs.where((c) => !c.isResolved).length;
+    final compEntries = comp.entries.where((e) => e.competitionId == comp.activeEvent.id).length;
+    final totalUsers = users.length;
+    final verifiedUsers = users.where((u) => u.isVerified).length;
 
-    return AsyncView<List<Ticket>>(
-      value: tickets,
-      onRetry: () => ref.invalidate(staffTicketsProvider),
-      builder: (all) {
-        final faultCount = all.where((t) => t.isFault).length;
-        final complaintCount = all.length - faultCount;
-        final solvedCount = all.where((t) => t.status == TicketStatus.cozuldu).length;
-        final solveRate = all.isEmpty ? 0 : ((solvedCount / all.length) * 100).round();
-
-        return RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(staffTicketsProvider);
-            ref.invalidate(dormsProvider);
-            ref.invalidate(adminProfilesProvider);
-            ref.invalidate(moderationReportsProvider);
-          },
-          child: ListView(padding: const EdgeInsets.all(16), children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Sistem Özeti (${dorms.length} Yurt)', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                  const SizedBox(height: 12),
-                  Row(children: [
-                    _MetricBox(label: 'Toplam Talep', value: '${all.length}', color: AppColors.primary),
-                    const SizedBox(width: 8),
-                    _MetricBox(label: 'Arıza', value: '$faultCount', color: AppColors.danger),
-                    const SizedBox(width: 8),
-                    _MetricBox(label: 'Şikayet', value: '$complaintCount', color: AppColors.apricot),
-                    const SizedBox(width: 8),
-                    _MetricBox(label: 'Çözüm %', value: '%$solveRate', color: AppColors.success),
-                  ]),
-                  const SizedBox(height: 10),
-                  Row(children: [
-                    _MetricBox(label: 'Yurt Sayısı', value: '${dorms.length}', color: const Color(0xFF1C1917)),
-                    const SizedBox(width: 8),
-                    _MetricBox(label: 'Kayıtlı Kişi', value: '${users.length}', color: const Color(0xFF1E3A5F)),
-                    const SizedBox(width: 8),
-                    _MetricBox(label: 'Açık Rapor', value: '$openReports', color: AppColors.community),
-                  ]),
-                ]),
-              ),
-            ),
-            const SectionTitle('Yurt Bazlı Talep Dağılımı', padding: EdgeInsets.fromLTRB(0, 20, 0, 8)),
-            Card(
-              child: Column(children: [
-                for (var i = 0; i < dorms.length; i++) ...[
-                  if (i > 0) const Divider(height: 1),
-                  ListTile(
-                    leading: CircleAvatar(
-                      radius: 16,
-                      backgroundColor: (dorms[i].isFemale ? const Color(0xFFDB2777) : const Color(0xFF2563EB)).withValues(alpha: 0.12),
-                      child: Text(dorms[i].isFemale ? 'K' : 'E', style: TextStyle(fontWeight: FontWeight.w800, color: dorms[i].isFemale ? const Color(0xFFDB2777) : const Color(0xFF2563EB))),
-                    ),
-                    title: Text(dorms[i].name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-                    subtitle: Text('${dorms[i].laundryCount} makine • ${dorms[i].typeLabel}'),
-                    trailing: Pill('${all.where((t) => t.dormitoryId == dorms[i].id).length} kayıt'),
-                  ),
-                ],
-              ]),
-            ),
-            const SectionTitle('Son Gelen Talepler (Tüm Yurtlar)', padding: EdgeInsets.fromLTRB(0, 20, 0, 8)),
-            if (all.isEmpty)
-              const Padding(padding: EdgeInsets.all(16), child: Text('Henüz talep yok.', style: TextStyle(color: Colors.black54)))
-            else
-              for (final t in all.take(5))
-                TicketTile(
-                  t: t,
-                  showRequester: true,
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TicketDetailScreen(ticket: t, staffView: true))),
-                ),
-          ]),
-        );
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(dormsProvider);
+        ref.invalidate(adminProfilesProvider);
       },
+      child: ListView(padding: const EdgeInsets.all(16), children: [
+        AuraCard(
+          tint: AppColors.primary,
+          variant: 0,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Expanded(
+                  child: Text('Canlı Platform Özeti', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                ),
+                Pill('$verifiedUsers Doğrulanmış', color: AppColors.success),
+              ]),
+              const SizedBox(height: 12),
+              Row(children: [
+                _MetricBox(label: 'Toplam Kullanıcı', value: '$totalUsers', color: AppColors.primary),
+                const SizedBox(width: 8),
+                _MetricBox(label: 'Yurt Sayısı', value: '${dorms.length}', color: AppColors.info),
+                const SizedBox(width: 8),
+                _MetricBox(label: 'Yarışma Kayıt', value: '$compEntries', color: AppColors.apricot),
+                const SizedBox(width: 8),
+                _MetricBox(label: 'Gelen Talep', value: '$openContacts', color: AppColors.community),
+              ]),
+            ]),
+          ),
+        ),
+        const SectionTitle('Yurtlara Göre Kullanıcı Dağılımı', icon: Icons.apartment_outlined, padding: EdgeInsets.fromLTRB(0, 20, 0, 8)),
+        AuraCard(
+          tint: AppColors.info,
+          variant: 1,
+          child: Column(children: [
+            for (var i = 0; i < dorms.length; i++) ...[
+              if (i > 0) const Divider(height: 1),
+              () {
+                final d = dorms[i];
+                final count = users.where((u) => u.dormitoryId == d.id).length;
+                final ratio = totalUsers == 0 ? 0.0 : (count / totalUsers).clamp(0.0, 1.0);
+                final tint = d.isFemale ? const Color(0xFFDB2777) : const Color(0xFF2563EB);
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      CircleAvatar(
+                        radius: 15,
+                        backgroundColor: tint.withValues(alpha: 0.12),
+                        child: Text(d.isFemale ? 'K' : 'E', style: TextStyle(fontWeight: FontWeight.w800, color: tint, fontSize: 12)),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(d.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                          Text(
+                            '${d.typeLabel} Yurdu',
+                            style: TextStyle(fontSize: 11.5, color: mutedTextColor(context)),
+                          ),
+                        ]),
+                      ),
+                      Pill('$count kişi', color: tint),
+                    ]),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: ratio,
+                        minHeight: 5,
+                        backgroundColor: tint.withValues(alpha: 0.12),
+                        valueColor: AlwaysStoppedAnimation<Color>(tint),
+                      ),
+                    ),
+                  ]),
+                );
+              }(),
+            ],
+          ]),
+        ),
+      ]),
     );
   }
 }
@@ -186,7 +229,7 @@ class _MetricBox extends StatelessWidget {
 }
 
 // =====================================================================
-// 2. Yurtlar, Koordinatlar ve Kapasite Yönetimi
+// 2. Yurtlar, Koordinatlar ve Çamaşır/Kurutma Kapasitesi Yönetimi
 // =====================================================================
 class _AdminDormsTab extends ConsumerWidget {
   const _AdminDormsTab();
@@ -200,6 +243,7 @@ class _AdminDormsTab extends ConsumerWidget {
     final lat = TextEditingController(text: existing?.lat?.toString() ?? '');
     final lng = TextEditingController(text: existing?.lng?.toString() ?? '');
     final count = TextEditingController(text: '${existing?.laundryCount ?? 17}');
+    final dryerCount = TextEditingController(text: '${existing?.dryerCount ?? 8}');
     String type = existing?.type ?? 'kiz';
 
     final ok = await showDialog<bool>(
@@ -239,7 +283,11 @@ class _AdminDormsTab extends ConsumerWidget {
               const SizedBox(height: 10),
               TextField(controller: stop, decoration: const InputDecoration(labelText: 'En Yakın Durak')),
               const SizedBox(height: 10),
-              TextField(controller: count, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Çamaşır Makinesi Sayısı (1–60)')),
+              Row(children: [
+                Expanded(child: TextField(controller: count, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Çamaşır Makinesi'))),
+                const SizedBox(width: 8),
+                Expanded(child: TextField(controller: dryerCount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Kurutma Makinesi'))),
+              ]),
             ]),
           ),
           actions: [
@@ -264,6 +312,7 @@ class _AdminDormsTab extends ConsumerWidget {
                 lat: double.tryParse(lat.text.replaceAll(',', '.')),
                 lng: double.tryParse(lng.text.replaceAll(',', '.')),
                 laundryCount: int.tryParse(count.text) ?? 17,
+                dryerCount: int.tryParse(dryerCount.text) ?? 8,
               ),
               success: 'Yeni yurt eklendi',
             )
@@ -278,10 +327,14 @@ class _AdminDormsTab extends ConsumerWidget {
                 lat: double.tryParse(lat.text.replaceAll(',', '.')),
                 lng: double.tryParse(lng.text.replaceAll(',', '.')),
                 laundryCount: int.tryParse(count.text) ?? existing.laundryCount,
+                dryerCount: int.tryParse(dryerCount.text) ?? existing.dryerCount,
               ),
               success: 'Yurt bilgileri güncellendi',
             );
-      if (done) ref.invalidate(dormsProvider);
+      if (done) {
+        ref.invalidate(dormsProvider);
+        if (existing != null) ref.invalidate(machinesProvider(existing.id));
+      }
     }
     name.dispose();
     addr.dispose();
@@ -291,6 +344,7 @@ class _AdminDormsTab extends ConsumerWidget {
     lat.dispose();
     lng.dispose();
     count.dispose();
+    dryerCount.dispose();
   }
 
   @override
@@ -309,16 +363,22 @@ class _AdminDormsTab extends ConsumerWidget {
             separatorBuilder: (_, _) => const SizedBox(height: 10),
             itemBuilder: (_, i) {
               final d = list[i];
-              return Card(
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: (d.isFemale ? const Color(0xFFDB2777) : const Color(0xFF2563EB)).withValues(alpha: 0.12),
-                    child: Icon(Icons.apartment, color: d.isFemale ? const Color(0xFFDB2777) : const Color(0xFF2563EB)),
+              final tint = d.isFemale ? const Color(0xFFDB2777) : const Color(0xFF2563EB);
+              return AuraCard(
+                tint: tint,
+                variant: i,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: tint.withValues(alpha: 0.12),
+                      child: Icon(Icons.apartment, color: tint),
+                    ),
+                    title: Text(d.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                    subtitle: Text('${d.typeLabel} • ${d.laundryCount} çamaşır, ${d.dryerCount} kurutma\n${d.fullAddress}'),
+                    isThreeLine: true,
+                    trailing: IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () => _dormDialog(context, ref, d)),
                   ),
-                  title: Text(d.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-                  subtitle: Text('${d.typeLabel} • ${d.laundryCount} makine\n${d.fullAddress}'),
-                  isThreeLine: true,
-                  trailing: IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () => _dormDialog(context, ref, d)),
                 ),
               );
             },
@@ -328,7 +388,7 @@ class _AdminDormsTab extends ConsumerWidget {
 }
 
 // =====================================================================
-// 3. Merkezi Kullanıcı, Rol ve Personel Davet Yönetimi
+// 3. Öğrenci & Yönetici Hesap Yönetimi (Yurt Memuru olmadan)
 // =====================================================================
 class _AdminUsersTab extends ConsumerStatefulWidget {
   const _AdminUsersTab();
@@ -337,78 +397,12 @@ class _AdminUsersTab extends ConsumerStatefulWidget {
 }
 
 class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
-  bool _showInvites = false;
   UserRole? _roleFilter;
-
-  Future<void> _inviteDialog(BuildContext context, List<Dormitory> dorms) async {
-    final email = TextEditingController();
-    final username = TextEditingController();
-    final fullName = TextEditingController();
-    String? dormId = dorms.firstOrNull?.id;
-    String role = 'staff';
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, setSt) => AlertDialog(
-          title: const Text('Personel / Yönetici Yetkilendir'),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Kurumsal E-posta')),
-              const SizedBox(height: 10),
-              TextField(controller: username, decoration: const InputDecoration(labelText: 'Kullanıcı Adı (ör. memur.battalgazi)')),
-              const SizedBox(height: 10),
-              TextField(controller: fullName, decoration: const InputDecoration(labelText: 'Ad Soyad')),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                initialValue: role,
-                decoration: const InputDecoration(labelText: 'Rol'),
-                items: const [
-                  DropdownMenuItem(value: 'staff', child: Text('Yurt Memuru')),
-                  DropdownMenuItem(value: 'admin', child: Text('Sistem Yöneticisi')),
-                ],
-                onChanged: (v) => setSt(() => role = v ?? 'staff'),
-              ),
-              const SizedBox(height: 10),
-              if (role == 'staff')
-                DropdownButtonFormField<String>(
-                  initialValue: dormId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Görevli Olduğu Yurt'),
-                  items: [for (final d in dorms) DropdownMenuItem(value: d.id, child: Text(d.name, overflow: TextOverflow.ellipsis))],
-                  onChanged: (v) => setSt(() => dormId = v),
-                ),
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
-            FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(80, 40)), onPressed: () => Navigator.pop(c, true), child: const Text('Yetkilendir')),
-          ],
-        ),
-      ),
-    );
-    if (ok == true && email.text.trim().contains('@') && context.mounted) {
-      if (await run(
-        context,
-        () => ref.read(coreRepoProvider).inviteStaff(
-              email: email.text.trim().toLowerCase(),
-              username: username.text.trim(),
-              role: role,
-              dormId: role == 'staff' ? dormId : null,
-              fullName: fullName.text.trim(),
-            ),
-        success: 'Personel daveti kaydedildi',
-      )) {
-        ref.invalidate(staffInvitesProvider);
-      }
-    }
-    email.dispose();
-    username.dispose();
-    fullName.dispose();
-  }
+  String? _dormFilter;
+  String _query = '';
 
   Future<void> _editUserDialog(BuildContext context, Profile u, List<Dormitory> dorms) async {
-    UserRole role = u.role;
+    UserRole role = u.role == UserRole.staff ? UserRole.student : u.role;
     bool blocked = u.isBlocked;
     String? dormId = u.dormitoryId;
     final ok = await showDialog<bool>(
@@ -423,7 +417,6 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
                 decoration: const InputDecoration(labelText: 'Rol'),
                 items: const [
                   DropdownMenuItem(value: UserRole.student, child: Text('Öğrenci')),
-                  DropdownMenuItem(value: UserRole.staff, child: Text('Yurt Memuru')),
                   DropdownMenuItem(value: UserRole.admin, child: Text('Sistem Yöneticisi')),
                 ],
                 onChanged: (v) => setSt(() => role = v ?? role),
@@ -455,7 +448,7 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
       if (await run(
         context,
         () => ref.read(coreRepoProvider).adminUpdateUser(userId: u.id, role: role, isBlocked: blocked, dormitoryId: dormId),
-        success: 'Kullanıcı yetkileri güncellendi',
+        success: 'Kullanıcı bilgileri güncellendi',
       )) {
         ref.invalidate(adminProfilesProvider);
       }
@@ -466,174 +459,239 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
   Widget build(BuildContext context) {
     final dorms = ref.watch(dormsProvider).value ?? [];
     final dormMap = {for (final d in dorms) d.id: d.name};
+    final q = _query.trim().toLowerCase();
 
-    return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _inviteDialog(context, dorms),
-        icon: const Icon(Icons.person_add_alt_1),
-        label: const Text('Personel Davet Et'),
-      ),
-      body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: false, label: Text('Kullanıcılar & Roller'), icon: Icon(Icons.people_outline)),
-              ButtonSegment(value: true, label: Text('Personel Davetleri'), icon: Icon(Icons.mail_lock_outlined)),
-            ],
-            selected: {_showInvites},
-            onSelectionChanged: (s) => setState(() => _showInvites = s.first),
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: TextField(
+          onChanged: (v) => setState(() => _query = v),
+          decoration: const InputDecoration(
+            hintText: 'Ad veya e-posta ile ara…',
+            prefixIcon: Icon(Icons.search, size: 20),
+            isDense: true,
           ),
         ),
-        if (!_showInvites) ...[
-          ChipBar<UserRole?>(
-            options: const [null, UserRole.student, UserRole.staff, UserRole.admin],
-            selected: _roleFilter,
-            onSelected: (v) => setState(() => _roleFilter = v),
-            label: (r) => switch (r) {
-              null => 'Tümü',
-              UserRole.student => 'Öğrenci',
-              UserRole.staff => 'Yurt Memuru',
-              UserRole.admin => 'Yönetici',
-            },
-          ),
-          Expanded(
-            child: AsyncView<List<Profile>>(
-              value: ref.watch(adminProfilesProvider),
-              onRetry: () => ref.invalidate(adminProfilesProvider),
-              builder: (all) {
-                final list = _roleFilter == null ? all : all.where((u) => u.role == _roleFilter).toList();
-                return ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                  itemCount: list.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (_, i) {
-                    final u = list[i];
-                    return Card(
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: (u.isBlocked ? AppColors.danger : AppColors.primary).withValues(alpha: 0.12),
-                          child: Icon(u.isBlocked ? Icons.block : Icons.person_outline, color: u.isBlocked ? AppColors.danger : AppColors.primary),
-                        ),
-                        title: Row(children: [
-                          Flexible(child: Text(u.fullName ?? u.email, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
-                          const SizedBox(width: 6),
-                          Pill(u.roleLabel, color: switch (u.role) { UserRole.admin => AppColors.apricot, UserRole.staff => const Color(0xFF1E3A5F), UserRole.student => AppColors.primary }),
-                        ]),
-                        subtitle: Text('${u.username?.isNotEmpty == true ? '@${u.username} • ' : ''}${u.email}\n${dormMap[u.dormitoryId] ?? 'Yurt atanmamış'}${u.isBlocked ? ' • ENGELLİ' : ''}'),
-                        isThreeLine: true,
-                        trailing: IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () => _editUserDialog(context, u, dorms)),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: DropdownButtonFormField<String?>(
+          initialValue: _dormFilter,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Yurda Göre Filtrele', isDense: true),
+          items: [
+            const DropdownMenuItem<String?>(value: null, child: Text('Tüm Yurtlar')),
+            for (final d in dorms) DropdownMenuItem<String?>(value: d.id, child: Text(d.name, overflow: TextOverflow.ellipsis)),
+          ],
+          onChanged: (v) => setState(() => _dormFilter = v),
+        ),
+      ),
+      const SizedBox(height: 8),
+      ChipBar<UserRole?>(
+        options: const [null, UserRole.student, UserRole.admin],
+        selected: _roleFilter,
+        onSelected: (v) => setState(() => _roleFilter = v),
+        label: (r) => switch (r) {
+          null => 'Tümü',
+          UserRole.student => 'Öğrenci',
+          UserRole.admin => 'Yönetici',
+          UserRole.staff => 'Diğer',
+        },
+      ),
+      Expanded(
+        child: AsyncView<List<Profile>>(
+          value: ref.watch(adminProfilesProvider),
+          onRetry: () => ref.invalidate(adminProfilesProvider),
+          builder: (all) {
+            final filtered = all.where((u) {
+              if (u.role == UserRole.staff) return false;
+              if (_roleFilter != null && u.role != _roleFilter) return false;
+              if (_dormFilter != null && u.dormitoryId != _dormFilter) return false;
+              if (q.isNotEmpty) {
+                final hay = '${u.fullName ?? ''} ${u.email} ${u.username ?? ''}'.toLowerCase();
+                if (!hay.contains(q)) return false;
+              }
+              return true;
+            }).toList();
+            if (filtered.isEmpty) {
+              return const EmptyState(message: 'Eşleşen kullanıcı bulunamadı.', icon: Icons.people_outline);
+            }
+            return ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              itemCount: filtered.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              itemBuilder: (_, i) {
+                final u = filtered[i];
+                final tint = u.isBlocked ? AppColors.danger : (u.role == UserRole.admin ? AppColors.apricot : AppColors.primary);
+                return AuraCard(
+                  tint: tint,
+                  variant: i,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: tint.withValues(alpha: 0.12),
+                        child: Icon(u.isBlocked ? Icons.block : Icons.person_outline, color: tint),
                       ),
-                    );
-                  },
+                      title: Row(children: [
+                        Flexible(child: Text(u.fullName ?? u.email, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
+                        const SizedBox(width: 6),
+                        Pill(u.role == UserRole.admin ? 'Yönetici' : 'Öğrenci', color: tint),
+                        if (u.isEduVerified) ...[
+                          const SizedBox(width: 4),
+                          const Icon(Icons.verified_rounded, size: 15, color: AppColors.primary),
+                        ],
+                      ]),
+                      subtitle: Text('${u.username?.isNotEmpty == true ? '@${u.username} • ' : ''}${u.email}\n${dormMap[u.dormitoryId] ?? 'Yurt atanmamış'}${u.registeredViaGsb ? ' • GSB' : ''}${u.isBlocked ? ' • ENGELLİ' : ''}'),
+                      isThreeLine: true,
+                      trailing: IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () => _editUserDialog(context, u, dorms)),
+                    ),
+                  ),
                 );
               },
-            ),
-          ),
-        ] else
-          Expanded(
-            child: AsyncView<List<StaffInvite>>(
-              value: ref.watch(staffInvitesProvider),
-              onRetry: () => ref.invalidate(staffInvitesProvider),
-              builder: (list) => list.isEmpty
-                  ? const EmptyState(message: 'Henüz personel daveti yok.', icon: Icons.mail_lock_outlined)
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                      itemCount: list.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 8),
-                      itemBuilder: (_, i) {
-                        final inv = list[i];
-                        return Card(
-                          child: ListTile(
-                            leading: const CircleAvatar(backgroundColor: Color(0x1F1E3A5F), child: Icon(Icons.badge_outlined, color: Color(0xFF1E3A5F))),
-                            title: Text(inv.fullName?.isNotEmpty == true ? inv.fullName! : inv.email, style: const TextStyle(fontWeight: FontWeight.w700)),
-                            subtitle: Text('${inv.username?.isNotEmpty == true ? '@${inv.username} • ' : ''}${inv.email}\n${inv.role == UserRole.admin ? 'Sistem Yöneticisi' : 'Yurt Memuru • ${dormMap[inv.dormitoryId] ?? '-'}'}'),
-                            isThreeLine: true,
-                            trailing: IconButton(
-                              icon: const Icon(Icons.delete_outline, color: AppColors.danger),
-                              onPressed: () async {
-                                if (!await confirm(context, 'Davet silinsin mi?', body: inv.email, ok: 'Sil')) return;
-                                if (!context.mounted) return;
-                                if (await run(context, () => ref.read(coreRepoProvider).deleteStaffInvite(inv.email), success: 'Davet kaldırıldı')) {
-                                  ref.invalidate(staffInvitesProvider);
-                                }
-                              },
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ),
-      ]),
-    );
+            );
+          },
+        ),
+      ),
+    ]);
   }
 }
 
 // =====================================================================
-// 4. İçerik Moderasyonu & Şikayet Raporları
+// 4. Gelen Talepler (İletişim Formu & E-posta)
 // =====================================================================
-class _AdminModerationTab extends ConsumerWidget {
+class _AdminModerationTab extends ConsumerStatefulWidget {
   const _AdminModerationTab();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final reports = ref.watch(moderationReportsProvider);
-    final repo = ref.read(communityRepoProvider);
+  ConsumerState<_AdminModerationTab> createState() => _AdminModerationTabState();
+}
 
-    return AsyncView<List<ModerationReport>>(
-      value: reports,
-      onRetry: () => ref.invalidate(moderationReportsProvider),
-      builder: (list) => list.isEmpty
-          ? const EmptyState(message: 'İncelenecek şikayet / moderasyon kaydı yok.', icon: Icons.verified_user_outlined)
-          : ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: list.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (_, i) {
-                final r = list[i];
-                final open = r.status == 'open';
-                return Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        Pill(r.targetLabel, color: AppColors.community),
-                        const SizedBox(width: 6),
-                        Pill(open ? 'Açık' : 'Kapatıldı', color: open ? AppColors.apricot : AppColors.success),
-                        const Spacer(),
-                        Text(timeAgo(r.createdAt), style: const TextStyle(fontSize: 12, color: Colors.black54)),
-                      ]),
-                      const SizedBox(height: 8),
-                      Text('Şikayet nedeni: ${r.reason}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 10),
-                      if (open)
-                        Wrap(spacing: 8, runSpacing: 8, children: [
-                          FilledButton.tonalIcon(
-                            style: FilledButton.styleFrom(minimumSize: const Size(120, 36), foregroundColor: AppColors.danger),
-                            onPressed: () async {
-                              if (await run(context, () => repo.resolveReport(r, removeTarget: true), success: 'İçerik yayından kaldırıldı')) {
-                                ref.invalidate(moderationReportsProvider);
-                              }
-                            },
-                            icon: const Icon(Icons.delete_forever_outlined, size: 18),
-                            label: const Text('İlanı Kaldır'),
-                          ),
-                          OutlinedButton(
-                            style: OutlinedButton.styleFrom(minimumSize: const Size(110, 36)),
-                            onPressed: () async {
-                              if (await run(context, () => repo.resolveReport(r, removeTarget: false), success: 'Şikayet kapatıldı')) {
-                                ref.invalidate(moderationReportsProvider);
-                              }
-                            },
-                            child: const Text('Sorun Yok (Kapat)'),
-                          ),
+class _AdminModerationTabState extends ConsumerState<_AdminModerationTab> {
+  String _filter = 'all'; // all | open | resolved
+
+  @override
+  Widget build(BuildContext context) {
+    final allReqs = ref.watch(contactRequestsProvider);
+    final muted = mutedTextColor(context);
+    final list = switch (_filter) {
+      'open' => allReqs.where((r) => !r.isResolved).toList(),
+      'resolved' => allReqs.where((r) => r.isResolved).toList(),
+      _ => allReqs,
+    };
+
+    return Column(children: [
+      const SizedBox(height: 10),
+      ChipBar<String>(
+        options: const ['all', 'open', 'resolved'],
+        selected: _filter,
+        onSelected: (v) => setState(() => _filter = v),
+        label: (v) => switch (v) {
+          'open' => 'Açık (${allReqs.where((r) => !r.isResolved).length})',
+          'resolved' => 'Çözüldü (${allReqs.where((r) => r.isResolved).length})',
+          _ => 'Tümü (${allReqs.length})',
+        },
+      ),
+      Expanded(
+        child: list.isEmpty
+            ? const EmptyState(
+                message: 'Henüz iletişim formu veya e-posta üzerinden gelen talep yok.',
+                icon: Icons.inbox_outlined,
+              )
+            : ListView.separated(
+                padding: const EdgeInsets.all(16),
+                itemCount: list.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                itemBuilder: (_, i) {
+                  final req = list[i];
+                  final isEmail = req.channel == 'email';
+                  return AuraCard(
+                    tint: req.isResolved ? AppColors.success : AppColors.info,
+                    variant: i,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          Pill(isEmail ? 'E-posta' : 'Form', color: isEmail ? AppColors.apricot : AppColors.info),
+                          const SizedBox(width: 6),
+                          Pill(req.subject, color: AppColors.primary),
+                          const Spacer(),
+                          Pill(req.isResolved ? 'Çözüldü' : 'Açık', color: req.isResolved ? AppColors.success : AppColors.apricot),
                         ]),
-                    ]),
-                  ),
-                );
-              },
-            ),
-    );
+                        const SizedBox(height: 8),
+                        Text(
+                          '${req.userName}${req.dormName.isEmpty ? '' : ' • ${req.dormName}'}',
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                        ),
+                        if (req.contactInfo.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text('İletişim: ${req.contactInfo}', style: TextStyle(fontSize: 11.5, color: muted)),
+                        ],
+                        const SizedBox(height: 6),
+                        Text(req.message, style: const TextStyle(fontSize: 13, height: 1.35)),
+                        if (req.adminReply.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: AppColors.success.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text('Yönetici Yanıtı: ${req.adminReply}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          ),
+                        ],
+                        if (!req.isResolved) ...[
+                          const SizedBox(height: 10),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(minimumSize: const Size(140, 36)),
+                              onPressed: () async {
+                                final replyCtrl = TextEditingController();
+                                final ok = await showDialog<bool>(
+                                  context: context,
+                                  builder: (c) => AlertDialog(
+                                    title: const Text('Talebi Yanıtla & Çöz'),
+                                    content: TextField(
+                                      controller: replyCtrl,
+                                      maxLines: 3,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Öğrenciye Gönderilecek Yanıt',
+                                        hintText: 'Örn. Talebin incelendi ve çözüme kavuşturuldu.',
+                                      ),
+                                    ),
+                                    actions: [
+                                      TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+                                      FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Gönder & Çöz')),
+                                    ],
+                                  ),
+                                );
+                                if (ok == true && context.mounted) {
+                                  final reply = replyCtrl.text.trim();
+                                  await ref.read(contactRequestsProvider.notifier).resolve(req.id, reply: reply);
+                                  if (req.userId.isNotEmpty) {
+                                    await ref.read(coreRepoProvider).sendAdminNotification(
+                                          userId: req.userId,
+                                          title: 'Talebiniz Yanıtlandı (${req.subject})',
+                                          body: reply.isEmpty ? 'İletişim talebiniz yönetici tarafından çözüldü olarak işaretlendi.' : reply,
+                                        );
+                                  }
+                                  if (context.mounted) toast(context, 'Talep çözüldü ve öğrenciye bildirim gönderildi.');
+                                }
+                                replyCtrl.dispose();
+                              },
+                              icon: const Icon(Icons.reply_rounded, size: 17),
+                              label: const Text('Yanıtla & Çöz'),
+                            ),
+                          ),
+                        ],
+                      ]),
+                    ),
+                  );
+                },
+              ),
+      ),
+    ]);
   }
 }
