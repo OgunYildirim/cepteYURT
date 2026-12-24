@@ -1735,11 +1735,103 @@ class CommunityRepo {
   Future<List<Place>> places() async {
     if (isDemo) {
       final list = List<Place>.from(demo!.places);
-      list.sort((a, b) => b.avgRating.compareTo(a.avgRating));
+      list.sort((a, b) {
+        if (a.isSponsored != b.isSponsored) return a.isSponsored ? -1 : 1;
+        return b.avgRating.compareTo(a.avgRating);
+      });
       return list;
     }
     final r = await c.from('place_view').select().order('avg_rating', ascending: false);
-    return _rows(r).map(Place.fromJson).toList();
+    final list = _rows(r).map(Place.fromJson).toList();
+    list.sort((a, b) {
+      if (a.isSponsored != b.isSponsored) return a.isSponsored ? -1 : 1;
+      return b.avgRating.compareTo(a.avgRating);
+    });
+    return list;
+  }
+
+  Future<void> savePlaceAdmin({
+    String? id,
+    required String name,
+    required List<String> tags,
+    String? description,
+    String? transportNote,
+    String? address,
+    bool discount = false,
+    bool isSponsored = false,
+    String? campaignText,
+  }) async {
+    if (isDemo) {
+      final item = Place(
+        id: id ?? 'pl-${_uuid.v4()}',
+        name: name,
+        tags: tags,
+        description: description,
+        address: address,
+        transportNote: transportNote,
+        studentDiscount: discount,
+        isSponsored: isSponsored,
+        campaignText: campaignText,
+        avgRating: 5,
+        voteCount: 1,
+      );
+      if (id == null) {
+        demo!.places.insert(0, item);
+      } else {
+        final idx = demo!.places.indexWhere((e) => e.id == id);
+        if (idx != -1) {
+          final old = demo!.places[idx];
+          demo!.places[idx] = Place(
+            id: old.id,
+            name: name,
+            tags: tags,
+            description: description,
+            address: address,
+            transportNote: transportNote,
+            studentDiscount: discount,
+            isSponsored: isSponsored,
+            campaignText: campaignText,
+            avgRating: old.avgRating,
+            voteCount: old.voteCount,
+            myRating: old.myRating,
+          );
+        }
+      }
+      return;
+    }
+    final payload = <String, dynamic>{
+      'name': name,
+      'tags': tags,
+      'description': description,
+      'transport_note': transportNote,
+      'address': address,
+      'student_discount': discount,
+      'is_sponsored': isSponsored,
+      'campaign_text': campaignText,
+    };
+    try {
+      if (id == null) {
+        await c.from('places').insert(payload);
+      } else {
+        await c.from('places').update(payload).eq('id', id);
+      }
+    } catch (_) {
+      payload.remove('is_sponsored');
+      payload.remove('campaign_text');
+      if (id == null) {
+        await c.from('places').insert(payload);
+      } else {
+        await c.from('places').update(payload).eq('id', id);
+      }
+    }
+  }
+
+  Future<void> deletePlace(String id) async {
+    if (isDemo) {
+      demo!.places.removeWhere((e) => e.id == id);
+      return;
+    }
+    await c.from('places').delete().eq('id', id);
   }
 
   Future<void> addPlace({required String name, required List<String> tags, String? description, String? transportNote, String? address, bool discount = false}) async {

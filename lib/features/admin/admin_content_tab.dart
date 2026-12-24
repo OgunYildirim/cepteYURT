@@ -7,6 +7,7 @@ import '../../data/providers.dart';
 import '../../models/models.dart';
 import '../modules/competitions_store.dart';
 import '../modules/meals_screen.dart';
+import '../modules/places_screen.dart';
 
 /// Admin İçerik Yönetimi: Uygulama güncellemesi gerektirmeden
 /// yemek menüsü (tek gün veya toplu aylık) ve yarışma odası yönetimi.
@@ -333,12 +334,25 @@ class _AdminContentTabState extends ConsumerState<AdminContentTab> {
         icon: Icons.notifications_active_outlined,
         tint: AppColors.community,
         badge: 'Duyuru',
-        title: 'Toplu Bildirim Gönder',
-        subtitle: 'Tüm öğrencilere veya seçili yurda anlık bildirim',
+        title: 'Bildirim & Zamanlayıcı',
+        subtitle: 'Tüm yurtlara, tek yurda veya tek kişiye anlık / zamanlı bildirim',
         page: () => Scaffold(
               body: Column(children: [
-                AuraModuleHeader(title: 'Toplu Bildirim Gönder', style: AuraStyle.diagonalGlow, seedColor: seedColor),
+                AuraModuleHeader(title: 'Bildirim & Zamanlayıcı Merkezi', style: AuraStyle.diagonalGlow, seedColor: seedColor),
                 Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [_AdminBroadcastCard(dorms: dorms)])),
+              ]),
+            ),
+      ),
+      (
+        icon: Icons.place_outlined,
+        tint: AppColors.apricot,
+        badge: 'Reklam & Mekan',
+        title: 'Mekan & Reklam Yönetimi',
+        subtitle: 'Sponsorlu kafe, kampanya ve Malatya mekan önerileri',
+        page: () => Scaffold(
+              body: Column(children: [
+                AuraModuleHeader(title: 'Mekan & Reklam Yönetimi', style: AuraStyle.centerArch, seedColor: seedColor),
+                const Expanded(child: SingleChildScrollView(padding: EdgeInsets.all(16), child: _AdminPlacesCard())),
               ]),
             ),
       ),
@@ -1324,6 +1338,182 @@ class _AdminBroadcastCardState extends ConsumerState<_AdminBroadcastCard> {
             onPressed: _sending ? null : _send,
             icon: Icon(_scheduled ? Icons.alarm_add_rounded : Icons.send_rounded),
             label: Text(_sending ? 'Gönderiliyor...' : (_scheduled ? 'Zamanlayıcıyı Gönder' : 'Bildirimi Gönder')),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _AdminPlacesCard extends ConsumerWidget {
+  const _AdminPlacesCard();
+
+  Future<void> _placeDialog(BuildContext context, WidgetRef ref, [Place? existing]) async {
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final descCtrl = TextEditingController(text: existing?.description ?? '');
+    final addrCtrl = TextEditingController(text: existing?.address ?? '');
+    final transCtrl = TextEditingController(text: existing?.transportNote ?? '');
+    final campaignCtrl = TextEditingController(text: existing?.campaignText ?? '');
+    final tags = <String>{...?existing?.tags};
+    bool discount = existing?.studentDiscount ?? false;
+    bool sponsored = existing?.isSponsored ?? false;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setSt) => AlertDialog(
+          title: Text(existing == null ? 'Mekan / Reklam Ekle' : 'Mekanı Düzenle'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Mekan Adı')),
+              const SizedBox(height: 10),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Reklam / Sponsorlu Mekan', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                subtitle: const Text('En üstte “Reklam” rozeti ve kampanya kutusuyla gösterilir.', style: TextStyle(fontSize: 11.5)),
+                value: sponsored,
+                onChanged: (v) => setSt(() => sponsored = v),
+              ),
+              if (sponsored) ...[
+                TextField(
+                  controller: campaignCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Kampanya / Reklam Başlığı',
+                    hintText: 'Örn. Öğrencilere %20 İndirim • Kahve + Tatlı 120 ₺',
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final e in placeTags.entries)
+                  FilterChip(
+                    label: Text(e.value, style: const TextStyle(fontSize: 11.5)),
+                    selected: tags.contains(e.key),
+                    onSelected: (v) => setSt(() => v ? tags.add(e.key) : tags.remove(e.key)),
+                  ),
+              ]),
+              const SizedBox(height: 10),
+              TextField(controller: descCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Açıklama')),
+              const SizedBox(height: 8),
+              TextField(controller: addrCtrl, decoration: const InputDecoration(labelText: 'Adres')),
+              const SizedBox(height: 8),
+              TextField(controller: transCtrl, decoration: const InputDecoration(labelText: 'Ulaşım Notu')),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Öğrenci İndirimi Var', style: TextStyle(fontSize: 13)),
+                value: discount,
+                onChanged: (v) => setSt(() => discount = v),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Kaydet')),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && nameCtrl.text.trim().isNotEmpty && context.mounted) {
+      final done = await run(
+        context,
+        () => ref.read(communityRepoProvider).savePlaceAdmin(
+              id: existing?.id,
+              name: nameCtrl.text.trim(),
+              tags: tags.isEmpty ? ['sosyal'] : tags.toList(),
+              description: descCtrl.text.trim().isEmpty ? null : descCtrl.text.trim(),
+              address: addrCtrl.text.trim().isEmpty ? null : addrCtrl.text.trim(),
+              transportNote: transCtrl.text.trim().isEmpty ? null : transCtrl.text.trim(),
+              discount: discount,
+              isSponsored: sponsored,
+              campaignText: sponsored && campaignCtrl.text.trim().isNotEmpty ? campaignCtrl.text.trim() : null,
+            ),
+        success: existing == null ? 'Mekan eklendi' : 'Mekan güncellendi',
+      );
+      if (done) ref.invalidate(placesProvider);
+    }
+    nameCtrl.dispose();
+    descCtrl.dispose();
+    addrCtrl.dispose();
+    transCtrl.dispose();
+    campaignCtrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final placesAsync = ref.watch(placesProvider);
+    final muted = mutedTextColor(context);
+
+    return AuraCard(
+      tint: AppColors.apricot,
+      variant: 6,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const Icon(Icons.place_outlined, color: AppColors.apricot),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text('Malatya Mekanları & Reklam', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+            ),
+            FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(minimumSize: const Size(110, 34)),
+              onPressed: () => _placeDialog(context, ref),
+              icon: const Icon(Icons.add, size: 16),
+              label: const Text('Mekan Ekle', style: TextStyle(fontSize: 12)),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+            'Sponsorlu kafe/mekan ekleyip “Reklam” etiketi ve kampanya mesajıyla öğrencilerin en üstünde gösterebilirsin.',
+            style: TextStyle(fontSize: 12, color: muted),
+          ),
+          const SizedBox(height: 12),
+          placesAsync.when(
+            loading: () => const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator())),
+            error: (e, _) => Text(errorMessage(e), style: const TextStyle(color: AppColors.danger, fontSize: 12)),
+            data: (list) {
+              if (list.isEmpty) return Text('Henüz mekan eklenmemiş.', style: TextStyle(fontSize: 12.5, color: muted));
+              return Column(children: [
+                for (final p in list)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Row(children: [
+                      Flexible(child: Text(p.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5))),
+                      if (p.isSponsored) ...[
+                        const SizedBox(width: 6),
+                        const Pill('Reklam', color: AppColors.apricot),
+                      ],
+                    ]),
+                    subtitle: Text(
+                      p.isSponsored && (p.campaignText ?? '').isNotEmpty
+                          ? p.campaignText!
+                          : (p.description ?? p.address ?? ''),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11.5, color: muted),
+                    ),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      IconButton(
+                        tooltip: 'Düzenle',
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        onPressed: () => _placeDialog(context, ref, p),
+                      ),
+                      IconButton(
+                        tooltip: 'Sil',
+                        icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
+                        onPressed: () async {
+                          final ok = await run(
+                            context,
+                            () => ref.read(communityRepoProvider).deletePlace(p.id),
+                            success: 'Mekan kaldırıldı',
+                          );
+                          if (ok) ref.invalidate(placesProvider);
+                        },
+                      ),
+                    ]),
+                  ),
+              ]);
+            },
           ),
         ]),
       ),

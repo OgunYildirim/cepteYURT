@@ -638,12 +638,27 @@ class ChatMessage {
 
 // --------------------------------------------------------------- Mekan
 class Place {
-  Place({required this.id, required this.name, required this.tags, required this.avgRating, required this.voteCount, this.description, this.address, this.lat, this.lng, this.transportNote, this.studentDiscount = false, this.myRating});
+  Place({
+    required this.id,
+    required this.name,
+    required this.tags,
+    required this.avgRating,
+    required this.voteCount,
+    this.description,
+    this.address,
+    this.lat,
+    this.lng,
+    this.transportNote,
+    this.studentDiscount = false,
+    this.isSponsored = false,
+    this.campaignText,
+    this.myRating,
+  });
   final String id, name;
   final List<String> tags;
-  final String? description, address, transportNote;
+  final String? description, address, transportNote, campaignText;
   final double? lat, lng;
-  final bool studentDiscount;
+  final bool studentDiscount, isSponsored;
   final double avgRating;
   final int voteCount;
   final int? myRating;
@@ -658,6 +673,8 @@ class Place {
         lng: _dbl(j['lng']),
         transportNote: j['transport_note'],
         studentDiscount: j['student_discount'] == true,
+        isSponsored: j['is_sponsored'] == true,
+        campaignText: j['campaign_text'],
         avgRating: _dbl(j['avg_rating']) ?? 0,
         voteCount: _int(j['vote_count']),
         myRating: j['my_rating'] as int?,

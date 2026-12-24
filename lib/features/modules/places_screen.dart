@@ -53,16 +53,46 @@ class _PlaceCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => AuraCard(
-        tint: Theme.of(context).colorScheme.primary,
+        tint: p.isSponsored ? AppColors.apricot : Theme.of(context).colorScheme.primary,
         variant: p.id.hashCode.abs(),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Expanded(child: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+              Expanded(
+                child: Row(children: [
+                  Flexible(child: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+                  if (p.isSponsored) ...[
+                    const SizedBox(width: 8),
+                    const Pill('Reklam', color: AppColors.apricot, icon: Icons.campaign_outlined),
+                  ],
+                ]),
+              ),
               const Icon(Icons.star_rounded, color: AppColors.apricot, size: 20),
               Text(' ${p.avgRating.toStringAsFixed(1)} (${p.voteCount})'),
             ]),
+            if (p.isSponsored && (p.campaignText ?? '').trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.apricot.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.apricot.withValues(alpha: 0.35)),
+                ),
+                child: Row(children: [
+                  const Icon(Icons.local_offer_rounded, size: 16, color: AppColors.apricot),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      p.campaignText!.trim(),
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: AppColors.apricot),
+                    ),
+                  ),
+                ]),
+              ),
+            ],
             const SizedBox(height: 6),
             Wrap(spacing: 6, runSpacing: 4, children: [
               for (final t in p.tags) Pill(placeTags[t] ?? t),
