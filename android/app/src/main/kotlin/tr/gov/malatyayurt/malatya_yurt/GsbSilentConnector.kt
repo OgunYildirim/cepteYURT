@@ -71,6 +71,7 @@ object GsbSilentConnector {
             activeHandler = handler
             var autoFilledOnce = false
             var historyClicked = false
+            var sessionKickCount = 0
             var pollCount = 0
 
             fun finish(
@@ -120,6 +121,7 @@ object GsbSilentConnector {
                 if (view == null || finished) return
                 val canFill = creds != null && !autoFilledOnce
                 val canClickHistory = !historyClicked
+                val canKickSession = sessionKickCount < 3
                 val tcJson = JSONObject.quote(creds?.first.orEmpty())
                 val pwdJson = JSONObject.quote(creds?.second.orEmpty())
 
@@ -180,11 +182,52 @@ object GsbSilentConnector {
                           }
                         }
                       }
-                      // 3. Hata mesajı varsa auth_error dön.
+                      // 2b. Başka cihazda aktif oturum uyarısı / onay penceresi varsa sormadan sonlandır.
+                      if (${if (canKickSession) "true" else "false"}) {
+                        var pageText = norm(document.body ? (document.body.innerText || '') : '');
+                        var hasMultiSession = pageText.indexOf('aktif oturum') !== -1 ||
+                          pageText.indexOf('baska bir cihaz') !== -1 ||
+                          pageText.indexOf('baska cihaz') !== -1 ||
+                          pageText.indexOf('maksimum') !== -1 ||
+                          pageText.indexOf('oturumunuz bulunmaktadir') !== -1 ||
+                          pageText.indexOf('oturumu sonlandir') !== -1;
+
+                        // Görünür PrimeFaces onay diyaloğu varsa Evet / Devam / Sonlandır tıkla
+                        var dialogs = document.querySelectorAll('.ui-confirm-dialog, .ui-dialog');
+                        for (var d = 0; d < dialogs.length; d++) {
+                          var st = window.getComputedStyle(dialogs[d]);
+                          if (st && st.display !== 'none' && st.visibility !== 'hidden') {
+                            var dBtns = dialogs[d].querySelectorAll('button, a, input[type="button"], input[type="submit"]');
+                            for (var db = 0; db < dBtns.length; db++) {
+                              var dt = norm(dBtns[db].innerText || dBtns[db].textContent || dBtns[db].value || '');
+                              if (dt.indexOf('evet') !== -1 || dt.indexOf('sonlandir') !== -1 || dt.indexOf('kapat') !== -1 || dt.indexOf('devam') !== -1 || dt.indexOf('onayla') !== -1) {
+                                dBtns[db].click();
+                                return JSON.stringify({ state: 'kicked_other_session', dorm: '' });
+                              }
+                            }
+                          }
+                        }
+
+                        // Sayfa içindeki "Oturumu Sonlandır" / "Diğer Oturumu Kapat" butonunu tıkla
+                        var allBtns = document.querySelectorAll('button, a, input[type="button"], input[type="submit"]');
+                        for (var b = 0; b < allBtns.length; b++) {
+                          var bt = norm(allBtns[b].innerText || allBtns[b].textContent || allBtns[b].value || '');
+                          if (bt.indexOf('sonlandir') !== -1 ||
+                              bt.indexOf('oturumu kapat') !== -1 ||
+                              bt.indexOf('oturum kapat') !== -1 ||
+                              bt.indexOf('diger oturum') !== -1 ||
+                              (hasMultiSession && (bt.indexOf('cikis') !== -1 || bt.indexOf('evet') !== -1 || bt.indexOf('devam') !== -1))) {
+                            allBtns[b].click();
+                            return JSON.stringify({ state: 'kicked_other_session', dorm: '' });
+                          }
+                        }
+                      }
+                      // 3. Hata mesajı varsa (çoklu oturum değilse) auth_error dön.
                       var errEl = document.querySelector('.ui-messages-error, .ui-growl-item');
                       if (errEl && passField) {
                         var et = norm(errEl.innerText || '');
-                        if (et.indexOf('hata') !== -1 || et.indexOf('yanlis') !== -1 || et.indexOf('gecersiz') !== -1 || et.indexOf('invalid') !== -1 || et.indexOf('wrong') !== -1) {
+                        var isMultiErr = et.indexOf('aktif oturum') !== -1 || et.indexOf('baska') !== -1 || et.indexOf('maksimum') !== -1;
+                        if (!isMultiErr && (et.indexOf('hata') !== -1 || et.indexOf('yanlis') !== -1 || et.indexOf('gecersiz') !== -1 || et.indexOf('invalid') !== -1 || et.indexOf('wrong') !== -1)) {
                           return JSON.stringify({ state: 'auth_error', dorm: '' });
                         }
                       }
@@ -255,6 +298,11 @@ object GsbSilentConnector {
                                 } else {
                                     handler.postDelayed({ inspectPage(view) }, 650L)
                                 }
+                            }
+                            "kicked_other_session" -> {
+                                sessionKickCount += 1
+                                autoFilledOnce = false
+                                handler.postDelayed({ inspectPage(view) }, 800L)
                             }
                             "submitted" -> {
                                 autoFilledOnce = true

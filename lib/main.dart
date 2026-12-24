@@ -117,33 +117,67 @@ class AuthGate extends ConsumerWidget {
 
     final uid = ref.watch(userIdProvider);
     final pendingLoginOtp = ref.watch(pendingLoginOtpProvider);
-    if (uid.isLoading) return const _Splash();
-    if (uid.value == null || pendingLoginOtp) return const LoginScreen();
 
-    final profile = ref.watch(profileProvider);
-    return profile.when(
-      loading: () => const _Splash(),
-      error: (e, _) => Scaffold(
-        body: AsyncView<void>(
-          value: AsyncError(e, StackTrace.empty),
-          builder: (_) => const SizedBox(),
-          onRetry: () => ref.invalidate(profileProvider),
+    Widget target;
+    if (uid.isLoading) {
+      target = const _Splash(key: ValueKey('auth-splash'));
+    } else if (uid.value == null || pendingLoginOtp) {
+      target = const LoginScreen(key: ValueKey('auth-login'));
+    } else {
+      final profile = ref.watch(profileProvider);
+      target = profile.when(
+        loading: () => const _Splash(key: ValueKey('auth-profile-load')),
+        error: (e, _) => Scaffold(
+          key: const ValueKey('auth-error'),
+          body: AsyncView<void>(
+            value: AsyncError(e, StackTrace.empty),
+            builder: (_) => const SizedBox(),
+            onRetry: () => ref.invalidate(profileProvider),
+          ),
+        ),
+        data: (p) {
+          if (p == null) return const LoginScreen(key: ValueKey('auth-login-null'));
+          return switch (p.role) {
+            UserRole.admin => const AdminShell(key: ValueKey('shell-admin')),
+            UserRole.staff => const StaffShell(key: ValueKey('shell-staff')),
+            UserRole.student => p.needsSetup
+                ? const ProfileSetupScreen(key: ValueKey('shell-setup'))
+                : const StudentShell(key: ValueKey('shell-student')),
+          };
+        },
+      );
+    }
+
+    final still = MediaQuery.disableAnimationsOf(context);
+    final isSigningOut = uid.value == null || pendingLoginOtp;
+    return AnimatedSwitcher(
+      duration: (still || isSigningOut) ? Duration.zero : const Duration(milliseconds: 620),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        alignment: Alignment.center,
+        children: [
+          if (!isSigningOut) ...previousChildren,
+          ?currentChild,
+        ],
+      ),
+      transitionBuilder: (child, anim) => FadeTransition(
+        opacity: anim,
+        child: SlideTransition(
+          position: anim.drive(Tween<Offset>(begin: const Offset(0, 0.03), end: Offset.zero)),
+          child: ScaleTransition(
+            scale: anim.drive(Tween<double>(begin: 0.965, end: 1.0)),
+            child: child,
+          ),
         ),
       ),
-      data: (p) {
-        if (p == null) return const LoginScreen();
-        return switch (p.role) {
-          UserRole.admin => const AdminShell(),
-          UserRole.staff => const StaffShell(),
-          UserRole.student => p.needsSetup ? const ProfileSetupScreen() : const StudentShell(),
-        };
-      },
+      child: target,
     );
   }
 }
 
 class _Splash extends StatelessWidget {
-  const _Splash();
+  const _Splash({super.key});
   @override
   Widget build(BuildContext context) => const Scaffold(body: Center(child: CircularProgressIndicator()));
 }

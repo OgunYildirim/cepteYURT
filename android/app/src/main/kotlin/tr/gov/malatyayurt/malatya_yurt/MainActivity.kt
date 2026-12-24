@@ -1,9 +1,13 @@
 package tr.gov.malatyayurt.malatya_yurt
 
 import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.core.app.NotificationCompat
 import android.location.Location
 import android.location.LocationManager
 import android.net.ConnectivityManager
@@ -26,12 +30,31 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val wifiChannelName = "tr.gov.cepteyurt/wifi"
+    private val notifChannelName = "tr.gov.cepteyurt/notifications"
+    private val notifChannelId = "cepteyurt_alerts"
     private val locationReqCode = 4401
+    private val notifReqCode = 4402
     private var pendingPermResult: MethodChannel.Result? = null
+    private var pendingNotifPermResult: MethodChannel.Result? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        ensureNotificationChannel()
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notifChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "requestPermission" -> requestNotificationPermission(result)
+                    "showNotification" -> {
+                        val id = call.argument<Int>("id") ?: (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+                        val title = call.argument<String>("title") ?: "cepteYURT"
+                        val body = call.argument<String>("body") ?: ""
+                        showSystemNotification(id, title, body)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, wifiChannelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -139,7 +162,85 @@ class MainActivity : FlutterActivity() {
             val granted = hasLocationPermission()
             pendingPermResult?.success(granted)
             pendingPermResult = null
+        } else if (requestCode == notifReqCode) {
+            val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            } else {
+                true
+            }
+            pendingNotifPermResult?.success(granted)
+            pendingNotifPermResult = null
         }
+    }
+
+    private fun ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (nm.getNotificationChannel(notifChannelId) == null) {
+                val ch = NotificationChannel(
+                    notifChannelId,
+                    "cepteYURT Bildirimleri",
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    description = "Duyuru, mesaj, becayiş, yemek saati ve arıza bildirimleri"
+                    enableVibration(true)
+                }
+                nm.createNotificationChannel(ch)
+            }
+        }
+    }
+
+    private fun requestNotificationPermission(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            result.success(true)
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            result.success(true)
+            return
+        }
+        pendingNotifPermResult?.success(false)
+        pendingNotifPermResult = result
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            notifReqCode,
+        )
+    }
+
+    private fun showSystemNotification(id: Int, title: String, body: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+        ensureNotificationChannel()
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pending = PendingIntent.getActivity(
+            this,
+            id,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notif = NotificationCompat.Builder(this, notifChannelId)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .build()
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(id, notif)
     }
 
     private fun readSsid(caps: NetworkCapabilities?): String? {

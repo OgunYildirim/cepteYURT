@@ -6,6 +6,7 @@ import '../../core/gsb_dorm_analyzer.dart';
 import '../../core/gsb_wifi_service.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
+import '../auth/auth_motion.dart';
 
 const roomTypes = {'tek': 'Tek kişilik', 'cift': '2 kişilik', 'uc': '3 kişilik', 'dort': '4 kişilik', 'diger': 'Diğer'};
 const classLabels = {0: 'Hazırlık', 1: '1. Sınıf', 2: '2. Sınıf', 3: '3. Sınıf', 4: '4. Sınıf', 5: '5. Sınıf', 6: '6. Sınıf', 7: 'Yüksek Lisans', 8: 'Doktora'};
@@ -346,9 +347,10 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                 ),
               ]),
               const SizedBox(height: 24),
-              FilledButton(
+              MotionPrimaryButton(
+                state: _busy ? SubmitButtonState.busy : SubmitButtonState.idle,
                 onPressed: _busy ? null : _save,
-                child: _busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Kaydet'),
+                label: const Text('Kaydet'),
               ),
             ]),
           );
