@@ -317,8 +317,8 @@ class DemoBackend {
       ),
       Dormitory(
         id: 'dorm-4',
-        name: 'İlhan Akıncı Erkek Öğrenci Yurdu',
-        type: 'erkek',
+        name: 'İlhan Akıncı Kız Öğrenci Yurdu',
+        type: 'kiz',
         address: 'Üniversite Mah. Üniversite Bulvarı No: 5',
         district: 'Battalgazi / Malatya',
         postalCode: '44210',

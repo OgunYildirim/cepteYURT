@@ -1736,7 +1736,7 @@ class CommunityRepo {
     if (isDemo) {
       final list = List<Place>.from(demo!.places);
       list.sort((a, b) {
-        if (a.isSponsored != b.isSponsored) return a.isSponsored ? -1 : 1;
+        if (a.isActiveSponsored != b.isActiveSponsored) return a.isActiveSponsored ? -1 : 1;
         return b.avgRating.compareTo(a.avgRating);
       });
       return list;
@@ -1744,7 +1744,7 @@ class CommunityRepo {
     final r = await c.from('place_view').select().order('avg_rating', ascending: false);
     final list = _rows(r).map(Place.fromJson).toList();
     list.sort((a, b) {
-      if (a.isSponsored != b.isSponsored) return a.isSponsored ? -1 : 1;
+      if (a.isActiveSponsored != b.isActiveSponsored) return a.isActiveSponsored ? -1 : 1;
       return b.avgRating.compareTo(a.avgRating);
     });
     return list;
@@ -1760,6 +1760,7 @@ class CommunityRepo {
     bool discount = false,
     bool isSponsored = false,
     String? campaignText,
+    DateTime? sponsorExpiresAt,
   }) async {
     if (isDemo) {
       final item = Place(
@@ -1772,6 +1773,7 @@ class CommunityRepo {
         studentDiscount: discount,
         isSponsored: isSponsored,
         campaignText: campaignText,
+        sponsorExpiresAt: sponsorExpiresAt,
         avgRating: 5,
         voteCount: 1,
       );
@@ -1791,6 +1793,7 @@ class CommunityRepo {
             studentDiscount: discount,
             isSponsored: isSponsored,
             campaignText: campaignText,
+            sponsorExpiresAt: sponsorExpiresAt,
             avgRating: old.avgRating,
             voteCount: old.voteCount,
             myRating: old.myRating,
@@ -1808,6 +1811,7 @@ class CommunityRepo {
       'student_discount': discount,
       'is_sponsored': isSponsored,
       'campaign_text': campaignText,
+      'sponsor_expires_at': sponsorExpiresAt?.toUtc().toIso8601String(),
     };
     try {
       if (id == null) {
@@ -1818,6 +1822,7 @@ class CommunityRepo {
     } catch (_) {
       payload.remove('is_sponsored');
       payload.remove('campaign_text');
+      payload.remove('sponsor_expires_at');
       if (id == null) {
         await c.from('places').insert(payload);
       } else {

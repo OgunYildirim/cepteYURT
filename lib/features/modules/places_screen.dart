@@ -53,7 +53,7 @@ class _PlaceCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => AuraCard(
-        tint: p.isSponsored ? AppColors.apricot : Theme.of(context).colorScheme.primary,
+        tint: p.isActiveSponsored ? AppColors.apricot : Theme.of(context).colorScheme.primary,
         variant: p.id.hashCode.abs(),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
@@ -62,7 +62,7 @@ class _PlaceCard extends ConsumerWidget {
               Expanded(
                 child: Row(children: [
                   Flexible(child: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
-                  if (p.isSponsored) ...[
+                  if (p.isActiveSponsored) ...[
                     const SizedBox(width: 8),
                     const Pill('Reklam', color: AppColors.apricot, icon: Icons.campaign_outlined),
                   ],
@@ -71,7 +71,7 @@ class _PlaceCard extends ConsumerWidget {
               const Icon(Icons.star_rounded, color: AppColors.apricot, size: 20),
               Text(' ${p.avgRating.toStringAsFixed(1)} (${p.voteCount})'),
             ]),
-            if (p.isSponsored && (p.campaignText ?? '').trim().isNotEmpty) ...[
+            if (p.isActiveSponsored && (p.campaignText ?? '').trim().isNotEmpty) ...[
               const SizedBox(height: 8),
               Container(
                 width: double.infinity,

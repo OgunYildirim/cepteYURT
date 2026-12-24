@@ -83,12 +83,12 @@ class _AdminShellState extends ConsumerState<AdminShell> {
           ]),
         ),
         Expanded(
-          child: IndexedStack(index: _index, children: const [
-            _AdminOverviewTab(),
-            _AdminDormsTab(),
-            AdminContentTab(),
-            _AdminUsersTab(),
-            _AdminModerationTab(),
+          child: IndexedStack(index: _index, children: [
+            _AdminOverviewTab(onNavigateTab: (i) => setState(() => _index = i)),
+            const _AdminDormsTab(),
+            const AdminContentTab(),
+            const _AdminUsersTab(),
+            const _AdminModerationTab(),
           ]),
         ),
       ]),
@@ -111,7 +111,8 @@ class _AdminShellState extends ConsumerState<AdminShell> {
 // 1. Genel Bakış & Yurtlar Özeti
 // =====================================================================
 class _AdminOverviewTab extends ConsumerWidget {
-  const _AdminOverviewTab();
+  const _AdminOverviewTab({required this.onNavigateTab});
+  final ValueChanged<int> onNavigateTab;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -144,13 +145,13 @@ class _AdminOverviewTab extends ConsumerWidget {
               ]),
               const SizedBox(height: 12),
               Row(children: [
-                _MetricBox(label: 'Toplam Kullanıcı', value: '$totalUsers', color: AppColors.primary),
+                _MetricBox(label: 'Toplam Kullanıcı', value: '$totalUsers', color: AppColors.primary, onTap: () => onNavigateTab(3)),
                 const SizedBox(width: 8),
-                _MetricBox(label: 'Yurt Sayısı', value: '${dorms.length}', color: AppColors.info),
+                _MetricBox(label: 'Yurt Sayısı', value: '${dorms.length}', color: AppColors.info, onTap: () => onNavigateTab(1)),
                 const SizedBox(width: 8),
-                _MetricBox(label: 'Yarışma Kayıt', value: '$compEntries', color: AppColors.apricot),
+                _MetricBox(label: 'Yarışma Kayıt', value: '$compEntries', color: AppColors.apricot, onTap: () => onNavigateTab(2)),
                 const SizedBox(width: 8),
-                _MetricBox(label: 'Gelen Talep', value: '$openContacts', color: AppColors.community),
+                _MetricBox(label: 'Gelen Talep', value: '$openContacts', color: AppColors.community, onTap: () => onNavigateTab(4)),
               ]),
             ]),
           ),
@@ -210,20 +211,25 @@ class _AdminOverviewTab extends ConsumerWidget {
 }
 
 class _MetricBox extends StatelessWidget {
-  const _MetricBox({required this.label, required this.value, required this.color});
+  const _MetricBox({required this.label, required this.value, required this.color, this.onTap});
   final String label, value;
   final Color color;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Expanded(
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
-          decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
-          child: Column(children: [
-            Text(value, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: color)),
-            const SizedBox(height: 2),
-            Text(label, textAlign: TextAlign.center, style: TextStyle(fontSize: 10, color: color, fontWeight: FontWeight.w700)),
-          ]),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
+            child: Column(children: [
+              Text(value, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: color)),
+              const SizedBox(height: 2),
+              Text(label, textAlign: TextAlign.center, style: TextStyle(fontSize: 10, color: color, fontWeight: FontWeight.w700)),
+            ]),
+          ),
         ),
       );
 }
@@ -279,7 +285,7 @@ class _AdminDormsTab extends ConsumerWidget {
                 Expanded(child: TextField(controller: lng, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Boylam (Lng)'))),
               ]),
               const SizedBox(height: 10),
-              TextField(controller: phone, decoration: const InputDecoration(labelText: 'Danışma Telefonu')),
+              TextField(controller: phone, decoration: const InputDecoration(labelText: 'İletişim Numarası')),
               const SizedBox(height: 10),
               TextField(controller: stop, decoration: const InputDecoration(labelText: 'En Yakın Durak')),
               const SizedBox(height: 10),
@@ -641,51 +647,56 @@ class _AdminModerationTabState extends ConsumerState<_AdminModerationTab> {
                             child: Text('Yönetici Yanıtı: ${req.adminReply}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                           ),
                         ],
-                        if (!req.isResolved) ...[
-                          const SizedBox(height: 10),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: FilledButton.tonalIcon(
-                              style: FilledButton.styleFrom(minimumSize: const Size(140, 36)),
-                              onPressed: () async {
-                                final replyCtrl = TextEditingController();
-                                final ok = await showDialog<bool>(
-                                  context: context,
-                                  builder: (c) => AlertDialog(
-                                    title: const Text('Talebi Yanıtla & Çöz'),
-                                    content: TextField(
-                                      controller: replyCtrl,
-                                      maxLines: 3,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Öğrenciye Gönderilecek Yanıt',
-                                        hintText: 'Örn. Talebin incelendi ve çözüme kavuşturuldu.',
-                                      ),
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: FilledButton.tonalIcon(
+                            style: FilledButton.styleFrom(minimumSize: const Size(140, 36)),
+                            onPressed: () async {
+                              final replyCtrl = TextEditingController(text: req.adminReply);
+                              final ok = await showDialog<bool>(
+                                context: context,
+                                builder: (c) => AlertDialog(
+                                  title: Text(req.isResolved ? 'Yanıtı Düzenle' : 'Talebi Yanıtla & Çöz'),
+                                  content: TextField(
+                                    controller: replyCtrl,
+                                    maxLines: 3,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Öğrenciye Gönderilecek Yanıt',
+                                      hintText: 'Örn. Talebin incelendi ve çözüme kavuşturuldu.',
                                     ),
-                                    actions: [
-                                      TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
-                                      FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Gönder & Çöz')),
-                                    ],
                                   ),
-                                );
-                                if (ok == true && context.mounted) {
-                                  final reply = replyCtrl.text.trim();
-                                  await ref.read(contactRequestsProvider.notifier).resolve(req.id, reply: reply);
-                                  if (req.userId.isNotEmpty) {
-                                    await ref.read(coreRepoProvider).sendAdminNotification(
-                                          userId: req.userId,
-                                          title: 'Talebiniz Yanıtlandı (${req.subject})',
-                                          body: reply.isEmpty ? 'İletişim talebiniz yönetici tarafından çözüldü olarak işaretlendi.' : reply,
-                                        );
-                                  }
-                                  if (context.mounted) toast(context, 'Talep çözüldü ve öğrenciye bildirim gönderildi.');
+                                  actions: [
+                                    TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+                                    FilledButton(
+                                      onPressed: () => Navigator.pop(c, true),
+                                      child: Text(req.isResolved ? 'Yanıtı Güncelle' : 'Gönder & Çöz'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (ok == true && context.mounted) {
+                                final reply = replyCtrl.text.trim();
+                                await ref.read(contactRequestsProvider.notifier).resolve(req.id, reply: reply);
+                                if (req.userId.isNotEmpty) {
+                                  await ref.read(coreRepoProvider).sendAdminNotification(
+                                        userId: req.userId,
+                                        title: req.isResolved
+                                            ? 'Talep Yanıtı Güncellendi (${req.subject})'
+                                            : 'Talebiniz Yanıtlandı (${req.subject})',
+                                        body: reply.isEmpty ? 'İletişim talebiniz yönetici tarafından çözüldü olarak işaretlendi.' : reply,
+                                      );
                                 }
-                                replyCtrl.dispose();
-                              },
-                              icon: const Icon(Icons.reply_rounded, size: 17),
-                              label: const Text('Yanıtla & Çöz'),
-                            ),
+                                if (context.mounted) {
+                                  toast(context, req.isResolved ? 'Yanıt güncellendi.' : 'Talep çözüldü ve öğrenciye bildirim gönderildi.');
+                                }
+                              }
+                              replyCtrl.dispose();
+                            },
+                            icon: Icon(req.isResolved ? Icons.edit_outlined : Icons.reply_rounded, size: 17),
+                            label: Text(req.isResolved ? 'Yanıtı Düzenle' : 'Yanıtla & Çöz'),
                           ),
-                        ],
+                        ),
                       ]),
                     ),
                   );

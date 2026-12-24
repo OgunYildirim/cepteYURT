@@ -652,6 +652,7 @@ class Place {
     this.studentDiscount = false,
     this.isSponsored = false,
     this.campaignText,
+    this.sponsorExpiresAt,
     this.myRating,
   });
   final String id, name;
@@ -659,9 +660,20 @@ class Place {
   final String? description, address, transportNote, campaignText;
   final double? lat, lng;
   final bool studentDiscount, isSponsored;
+  final DateTime? sponsorExpiresAt;
   final double avgRating;
   final int voteCount;
   final int? myRating;
+
+  bool get isActiveSponsored =>
+      isSponsored && (sponsorExpiresAt == null || sponsorExpiresAt!.isAfter(DateTime.now()));
+
+  int? get sponsorRemainingDays {
+    if (!isSponsored || sponsorExpiresAt == null) return null;
+    final diff = sponsorExpiresAt!.difference(DateTime.now());
+    if (diff.isNegative) return 0;
+    return (diff.inHours / 24).ceil();
+  }
 
   factory Place.fromJson(Map<String, dynamic> j) => Place(
         id: j['id'],
@@ -675,6 +687,7 @@ class Place {
         studentDiscount: j['student_discount'] == true,
         isSponsored: j['is_sponsored'] == true,
         campaignText: j['campaign_text'],
+        sponsorExpiresAt: _dtn(j['sponsor_expires_at']),
         avgRating: _dbl(j['avg_rating']) ?? 0,
         voteCount: _int(j['vote_count']),
         myRating: j['my_rating'] as int?,

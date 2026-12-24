@@ -34,7 +34,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
         title: const Text('Yurt iletişim bilgileri'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Danışma telefonu')),
+            TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'İletişim numarası')),
             const SizedBox(height: 12),
             TextField(controller: address, maxLines: 2, decoration: const InputDecoration(labelText: 'Açık adres')),
             const SizedBox(height: 12),

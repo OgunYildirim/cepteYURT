@@ -150,7 +150,7 @@ void main() {
       'Eşref Bitlis Kız Öğrenci Yurdu',
       'Malatya Kız Öğrenci Yurdu',
       'Gözde Kız Öğrenci Yurdu',
-      'İlhan Akıncı Erkek Öğrenci Yurdu',
+      'İlhan Akıncı Kız Öğrenci Yurdu',
       'Beydağı A Blok Erkek Öğrenci Yurdu',
       'Beydağı B Blok Erkek Öğrenci Yurdu',
       'Battalgazi Erkek Öğrenci Yurdu',

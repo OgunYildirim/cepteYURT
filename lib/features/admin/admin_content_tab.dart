@@ -1354,6 +1354,9 @@ class _AdminPlacesCard extends ConsumerWidget {
     final addrCtrl = TextEditingController(text: existing?.address ?? '');
     final transCtrl = TextEditingController(text: existing?.transportNote ?? '');
     final campaignCtrl = TextEditingController(text: existing?.campaignText ?? '');
+    final daysCtrl = TextEditingController(
+      text: '${existing?.sponsorRemainingDays ?? 30}',
+    );
     final tags = <String>{...?existing?.tags};
     bool discount = existing?.studentDiscount ?? false;
     bool sponsored = existing?.isSponsored ?? false;
@@ -1382,6 +1385,23 @@ class _AdminPlacesCard extends ConsumerWidget {
                     hintText: 'Örn. Öğrencilere %20 İndirim • Kahve + Tatlı 120 ₺',
                   ),
                 ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: daysCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Reklam Süresi (Gün)',
+                    hintText: 'Örn. 7, 15, 30',
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(spacing: 6, children: [
+                  for (final d in [7, 15, 30])
+                    ActionChip(
+                      label: Text('$d gün', style: const TextStyle(fontSize: 11.5)),
+                      onPressed: () => setSt(() => daysCtrl.text = '$d'),
+                    ),
+                ]),
                 const SizedBox(height: 10),
               ],
               Wrap(spacing: 6, runSpacing: 6, children: [
@@ -1414,6 +1434,8 @@ class _AdminPlacesCard extends ConsumerWidget {
       ),
     );
     if (ok == true && nameCtrl.text.trim().isNotEmpty && context.mounted) {
+      final days = int.tryParse(daysCtrl.text.trim());
+      final expiresAt = sponsored && days != null && days > 0 ? DateTime.now().add(Duration(days: days)) : null;
       final done = await run(
         context,
         () => ref.read(communityRepoProvider).savePlaceAdmin(
@@ -1426,6 +1448,7 @@ class _AdminPlacesCard extends ConsumerWidget {
               discount: discount,
               isSponsored: sponsored,
               campaignText: sponsored && campaignCtrl.text.trim().isNotEmpty ? campaignCtrl.text.trim() : null,
+              sponsorExpiresAt: expiresAt,
             ),
         success: existing == null ? 'Mekan eklendi' : 'Mekan güncellendi',
       );
@@ -1436,6 +1459,7 @@ class _AdminPlacesCard extends ConsumerWidget {
     addrCtrl.dispose();
     transCtrl.dispose();
     campaignCtrl.dispose();
+    daysCtrl.dispose();
   }
 
   @override
@@ -1481,7 +1505,12 @@ class _AdminPlacesCard extends ConsumerWidget {
                       Flexible(child: Text(p.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5))),
                       if (p.isSponsored) ...[
                         const SizedBox(width: 6),
-                        const Pill('Reklam', color: AppColors.apricot),
+                        Pill(
+                          p.sponsorRemainingDays == null
+                              ? 'Reklam'
+                              : (p.sponsorRemainingDays == 0 ? 'Süresi Doldu' : 'Reklam • ${p.sponsorRemainingDays}g'),
+                          color: p.sponsorRemainingDays == 0 ? AppColors.danger : AppColors.apricot,
+                        ),
                       ],
                     ]),
                     subtitle: Text(

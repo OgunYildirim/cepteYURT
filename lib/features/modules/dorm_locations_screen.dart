@@ -98,7 +98,7 @@ class _DormCard extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.phone_outlined),
                   title: Text(d.phone ?? 'Telefon bilgisi girilmemiş'),
-                  subtitle: const Text('Danışma'),
+                  subtitle: const Text('İletişim Numarası'),
                   onTap: d.phone == null ? null : () => _open(context, Uri(scheme: 'tel', path: d.phone!.replaceAll(' ', ''))),
                 ),
                 ListTile(
