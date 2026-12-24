@@ -58,6 +58,9 @@ class DemoBackend {
   late List<PersonalNote> notes;
   late List<AppNotification> notifications;
   late List<Map<String, dynamic>> reports;
+  final Map<String, Set<String>> blockedByUser = {};
+
+  Set<String> get blockedUserIds => blockedByUser.putIfAbsent(currentProfile.id, () => <String>{});
 
   final Map<String, String> _demoPasswords = {};
   final Map<String, String> _pendingSignupPasswords = {};
@@ -282,6 +285,7 @@ class DemoBackend {
         phone: '0422 502 09 94',
         nearestStop: 'Kampüs Doğu Durağı (Trambüs & 17B)',
         laundryCount: 17,
+        dryerCount: 8,
       ),
       Dormitory(
         id: 'dorm-2',
@@ -295,6 +299,7 @@ class DemoBackend {
         phone: '0422 341 05 08',
         nearestStop: 'Üniversite Ana Giriş Durağı',
         laundryCount: 15,
+        dryerCount: 6,
       ),
       Dormitory(
         id: 'dorm-3',
@@ -308,6 +313,7 @@ class DemoBackend {
         phone: null,
         nearestStop: 'Teknopark / Yurtlar Durağı',
         laundryCount: 14,
+        dryerCount: 6,
       ),
       Dormitory(
         id: 'dorm-4',
@@ -321,6 +327,7 @@ class DemoBackend {
         phone: '0422 503 00 71',
         nearestStop: 'Üniversite Merkez Durağı',
         laundryCount: 17,
+        dryerCount: 8,
       ),
       Dormitory(
         id: 'dorm-5',
@@ -334,6 +341,7 @@ class DemoBackend {
         phone: '0422 371 16 71',
         nearestStop: 'Elazığ Yolu / Beydağı Durağı',
         laundryCount: 17,
+        dryerCount: 8,
       ),
       Dormitory(
         id: 'dorm-6',
@@ -347,6 +355,7 @@ class DemoBackend {
         phone: '0422 371 16 71',
         nearestStop: 'Elazığ Yolu / Beydağı Durağı',
         laundryCount: 17,
+        dryerCount: 8,
       ),
       Dormitory(
         id: 'dorm-7',
@@ -360,6 +369,7 @@ class DemoBackend {
         phone: '0422 311 11 45',
         nearestStop: 'Battalgazi / Elazığ Yolu Durağı (Trambüs & 17B)',
         laundryCount: 17,
+        dryerCount: 8,
       ),
     ];
 
@@ -385,7 +395,7 @@ class DemoBackend {
       blockId: 'dorm-4-a',
       roomType: 'uc',
       roomNo: '304',
-      pinned: const ['meals', 'laundry', 'swap', 'fault'],
+      pinned: const ['meals', 'laundry', 'swap', 'canteen'],
       leaveQuota: 30,
       curfewReminder: '23:00',
       prefs: const {'announcements': true, 'tickets': true, 'swaps': true, 'meal_reminder': true},
@@ -409,10 +419,10 @@ class DemoBackend {
 
     adminProfile = Profile(
       id: 'user-admin-1',
-      email: 'yonetici@cepteyurt.gov.tr',
-      username: 'yonetici',
+      email: 'admin@cepteyurt.com',
+      username: 'admin',
       role: UserRole.admin,
-      fullName: 'Sistem Yöneticisi',
+      fullName: 'Admin',
       dormitoryId: 'dorm-4',
       isVerified: true,
     );
@@ -631,6 +641,7 @@ class DemoBackend {
           LaundryMachine(
             id: '${d.id}-m-$n',
             number: n,
+            kind: 'camasir',
             status: n == 3 || n == 11
                 ? 'dolu'
                 : n == 7
@@ -641,6 +652,14 @@ class DemoBackend {
                 : n == 11
                     ? now.add(const Duration(hours: 1, minutes: 15))
                     : null,
+          ),
+        for (var n = 1; n <= d.dryerCount; n++)
+          LaundryMachine(
+            id: '${d.id}-d-$n',
+            number: n,
+            kind: 'kurutma',
+            status: n == 1 ? 'dolu' : 'bos',
+            endsAt: n == 1 ? now.add(const Duration(minutes: 25)) : null,
           ),
       ];
     }
@@ -1074,9 +1093,15 @@ class DemoBackend {
   void notifyMachines() => _machineCtrl.add(null);
 
   Stream<List<ChatMessage>> watchMessages(String convId) async* {
-    yield List<ChatMessage>.from(messagesByConv[convId] ?? const []);
+    List<ChatMessage> sorted() {
+      final list = List<ChatMessage>.from(messagesByConv[convId] ?? const []);
+      list.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      return list;
+    }
+
+    yield sorted();
     await for (final _ in _msgCtrl.stream) {
-      yield List<ChatMessage>.from(messagesByConv[convId] ?? const []);
+      yield sorted();
     }
   }
 
@@ -1113,7 +1138,48 @@ class DemoBackend {
     return id;
   }
 
+  void blockUser(String blockerId, String targetId) {
+    if (blockerId == targetId) return;
+    blockedByUser.putIfAbsent(blockerId, () => <String>{}).add(targetId);
+    notifyMessages();
+  }
+
+  void unblockUser(String blockerId, String targetId) {
+    blockedByUser[blockerId]?.remove(targetId);
+    notifyMessages();
+  }
+
+  bool isBlockedBetween(String a, String b) =>
+      (blockedByUser[a]?.contains(b) ?? false) || (blockedByUser[b]?.contains(a) ?? false);
+
+  void deleteAccount(String userId) {
+    managedUsers.removeWhere((u) => u.id == userId);
+    posts.removeWhere((p) => p.userId == userId);
+    swapListings.removeWhere((s) => s.userId == userId);
+    forumTopics.removeWhere((t) => t.userId == userId);
+    for (final list in forumCommentsByTopic.values) {
+      list.removeWhere((c) => c.userId == userId);
+    }
+    mezatItems.removeWhere((m) => m.userId == userId);
+    mealComments.removeWhere((c) => c.userId == userId);
+    leaves.clear();
+    notes.clear();
+    notifications.clear();
+    blockedByUser.remove(userId);
+    for (final s in blockedByUser.values) {
+      s.remove(userId);
+    }
+  }
+
   void addSystemOrUserMessage(String convId, String senderId, String body) {
+    final conv = conversations.where((c) => c.id == convId).firstOrNull;
+    if (conv != null && !conv.isGroup) {
+      final existing = messagesByConv[convId] ?? const [];
+      final otherIds = existing.map((m) => m.senderId).where((id) => id != senderId).toSet();
+      if (otherIds.any((other) => isBlockedBetween(senderId, other))) {
+        throw Exception('Engelleme nedeniyle bu kullanıcıya mesaj gönderemezsiniz.');
+      }
+    }
     messagesByConv.putIfAbsent(convId, () => []).add(
           ChatMessage(
             id: 'm-${DateTime.now().microsecondsSinceEpoch}',

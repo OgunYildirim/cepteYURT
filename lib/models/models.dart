@@ -25,12 +25,13 @@ class Dormitory {
     this.phone,
     this.nearestStop,
     this.laundryCount = 17,
+    this.dryerCount = 8,
   });
 
   final String id, name, type, address, district;
   final String? postalCode, phone, nearestStop;
   final double? lat, lng;
-  final int laundryCount;
+  final int laundryCount, dryerCount;
 
   bool get isFemale => type == 'kiz';
   String get typeLabel => isFemale ? 'Kız' : 'Erkek';
@@ -48,6 +49,7 @@ class Dormitory {
         phone: j['phone'],
         nearestStop: j['nearest_stop'],
         laundryCount: _int(j['laundry_machine_count']),
+        dryerCount: j.containsKey('dryer_machine_count') ? _int(j['dryer_machine_count']) : 8,
       );
 }
 
@@ -381,10 +383,19 @@ class TicketEvent {
 
 // --------------------------------------------------------------- Çamaşırhane
 class LaundryMachine {
-  LaundryMachine({required this.id, required this.number, required this.status, this.endsAt});
-  final String id, status; // bos | dolu | arizali
+  LaundryMachine({
+    required this.id,
+    required this.number,
+    required this.status,
+    this.kind = 'camasir',
+    this.endsAt,
+  });
+  final String id, status, kind; // status: bos | dolu | arizali | kind: camasir | kurutma
   final int number;
   final DateTime? endsAt;
+
+  bool get isDryer => kind == 'kurutma';
+  String get kindLabel => isDryer ? 'Kurutma' : 'Çamaşır';
 
   Duration? get remaining {
     if (status != 'dolu' || endsAt == null) return null;
@@ -401,6 +412,7 @@ class LaundryMachine {
         id: j['id'],
         number: _int(j['number']),
         status: j['status'],
+        kind: (j['machine_kind'] as String?) ?? 'camasir',
         endsAt: _dtn(j['ends_at']),
       );
 }
@@ -590,14 +602,22 @@ class PostResponse {
 
 // --------------------------------------------------------------- Sohbet
 class Conversation {
-  Conversation({required this.id, required this.kind, required this.isGroup, required this.createdAt, this.title});
+  Conversation({
+    required this.id,
+    required this.kind,
+    required this.isGroup,
+    required this.createdAt,
+    this.refId,
+    this.title,
+  });
   final String id, kind;
-  final String? title;
+  final String? refId, title;
   final bool isGroup;
   final DateTime createdAt;
   factory Conversation.fromJson(Map<String, dynamic> j) => Conversation(
         id: j['id'],
         kind: j['kind'],
+        refId: j['ref_id'],
         title: j['title'],
         isGroup: j['is_group'] == true,
         createdAt: _dt(j['created_at']),

@@ -200,7 +200,11 @@ class _MeCacheNotifier extends Notifier<Profile?> {
   Profile? build() {
     ref.listen<AsyncValue<Profile?>>(profileProvider, (_, next) {
       final nextProfile = next.value;
-      if (nextProfile != null) state = nextProfile;
+      if (nextProfile != null) {
+        Future.microtask(() {
+          if (ref.mounted) state = nextProfile;
+        });
+      }
     });
     return ref.read(profileProvider).value;
   }
@@ -306,6 +310,9 @@ final notesProvider = FutureProvider.autoDispose<List<PersonalNote>>(
 
 final moderationReportsProvider = FutureProvider.autoDispose<List<ModerationReport>>(
     (ref) => ref.watch(communityRepoProvider).moderationReports());
+
+final blockedUserIdsProvider = FutureProvider.autoDispose<Set<String>>(
+    (ref) => ref.watch(communityRepoProvider).blockedUserIds());
 
 final adminProfilesProvider = FutureProvider.autoDispose<List<Profile>>(
     (ref) => ref.watch(coreRepoProvider).adminProfiles());

@@ -5,10 +5,21 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/gsb_wifi_service.dart';
+import '../core/session_storage.dart';
 import '../models/models.dart';
 import 'demo_backend.dart';
 
 const _uuid = Uuid();
+
+class _MemoryAuthStorage extends GotrueAsyncStorage {
+  final Map<String, String> _mem = {};
+  @override
+  Future<String?> getItem({required String key}) async => _mem[key];
+  @override
+  Future<void> setItem({required String key, required String value}) async => _mem[key] = value;
+  @override
+  Future<void> removeItem({required String key}) async => _mem.remove(key);
+}
 
 typedef Json = Map<String, dynamic>;
 List<Json> _rows(dynamic r) => (r as List).cast<Json>();
@@ -99,14 +110,25 @@ class CoreRepo {
     );
   }
 
-  /// İsteğe bağlı `.edu.tr` doğrulama kodu gönderimi (canlı ortamda Edge Function ile OTP doğrulanır).
+  /// İsteğe bağlı `.edu.tr` doğrulama kodu gönderimi:
+  /// Kullanıcının şahsi giriş e-postasını değiştirmeden `.edu.tr` adresine 6 haneli OTP gönderir.
+  GoTrueClient _isolatedAuthClient() {
+    final baseUrl = c.rest.url.replaceFirst(RegExp(r'/rest/v1/?$'), '');
+    final apiKey = c.rest.headers['apikey'] ?? const String.fromEnvironment('SUPABASE_ANON_KEY');
+    return GoTrueClient(
+      url: '$baseUrl/auth/v1',
+      headers: {'apikey': apiKey},
+      asyncStorage: _MemoryAuthStorage(),
+    );
+  }
+
   Future<void> sendEduVerificationOtp(String eduEmail) async {
     final e = eduEmail.trim().toLowerCase();
     if (!e.endsWith('.edu.tr')) {
       throw Exception('Lütfen .edu.tr uzantılı bir üniversite e-postası girin.');
     }
     if (isDemo) return;
-    await c.auth.updateUser(UserAttributes(email: e));
+    await _isolatedAuthClient().signInWithOtp(email: e, shouldCreateUser: true);
   }
 
   Future<void> confirmEduVerificationOtp(String eduEmail, String code) async {
@@ -115,7 +137,17 @@ class CoreRepo {
       demo!.verifyOptionalEduDemo(eduEmail: e, code: code);
       return;
     }
-    await c.auth.verifyOTP(email: e, token: code.trim(), type: OtpType.emailChange);
+    final token = code.trim();
+    if (token.length != 6) {
+      throw Exception('Lütfen 6 haneli doğrulama kodunu eksiksiz girin.');
+    }
+    final auth = _isolatedAuthClient();
+    try {
+      await auth.verifyOTP(email: e, token: token, type: OtpType.email);
+    } on AuthException {
+      await auth.verifyOTP(email: e, token: token, type: OtpType.signup);
+    }
+    await c.rpc('verify_student_edu_email', params: {'p_edu_email': e});
   }
 
   Future<void> verifySignupOtp(String email, String code) async {
@@ -168,7 +200,19 @@ class CoreRepo {
   }
 
   Future<void> signOut() async {
+    await SessionStorage.clear();
     if (isDemo) return;
+    await c.auth.signOut();
+  }
+
+  /// App Store & Google Play uyumlu uygulama içi kalıcı hesap silme.
+  Future<void> deleteAccount() async {
+    await SessionStorage.clear();
+    if (isDemo) {
+      demo!.deleteAccount(uid);
+      return;
+    }
+    await c.rpc('delete_my_account');
     await c.auth.signOut();
   }
 
@@ -282,11 +326,13 @@ class CoreRepo {
     double? lat,
     double? lng,
     required int laundryCount,
+    int? dryerCount,
   }) async {
     if (isDemo) {
       final idx = demo!.dorms.indexWhere((d) => d.id == dormId);
       if (idx != -1) {
         final d = demo!.dorms[idx];
+        final nextDryer = dryerCount ?? d.dryerCount;
         demo!.dorms[idx] = Dormitory(
           id: d.id,
           name: name,
@@ -299,11 +345,21 @@ class CoreRepo {
           phone: phone,
           nearestStop: nearestStop,
           laundryCount: laundryCount,
+          dryerCount: nextDryer,
         );
+        final current = demo!.machinesByDorm[dormId] ?? [];
+        final byKey = {for (final m in current) '${m.kind}-${m.number}': m};
+        demo!.machinesByDorm[dormId] = [
+          for (var n = 1; n <= laundryCount; n++)
+            byKey['camasir-$n'] ?? LaundryMachine(id: '$dormId-m-$n', number: n, kind: 'camasir', status: 'bos'),
+          for (var n = 1; n <= nextDryer; n++)
+            byKey['kurutma-$n'] ?? LaundryMachine(id: '$dormId-d-$n', number: n, kind: 'kurutma', status: 'bos'),
+        ];
+        demo!.notifyMachines();
       }
       return;
     }
-    await c.from('dormitories').update({
+    final payload = <String, dynamic>{
       'name': name,
       'address': address,
       'phone': phone,
@@ -311,7 +367,14 @@ class CoreRepo {
       'lat': lat,
       'lng': lng,
       'laundry_machine_count': laundryCount,
-    }).eq('id', dormId);
+      'dryer_machine_count': ?dryerCount,
+    };
+    try {
+      await c.from('dormitories').update(payload).eq('id', dormId);
+    } catch (_) {
+      payload.remove('dryer_machine_count');
+      await c.from('dormitories').update(payload).eq('id', dormId);
+    }
   }
 
   Future<void> createDorm({
@@ -325,6 +388,7 @@ class CoreRepo {
     double? lat,
     double? lng,
     int laundryCount = 17,
+    int dryerCount = 8,
   }) async {
     if (isDemo) {
       final id = 'dorm-${_uuid.v4().substring(0, 8)}';
@@ -340,6 +404,7 @@ class CoreRepo {
         phone: phone,
         nearestStop: nearestStop,
         laundryCount: laundryCount,
+        dryerCount: dryerCount,
       ));
       demo!.blocksByDorm[id] = [
         DormBlock(id: '$id-a', dormitoryId: id, name: 'A Blok'),
@@ -347,11 +412,13 @@ class CoreRepo {
       ];
       demo!.machinesByDorm[id] = [
         for (var n = 1; n <= laundryCount; n++)
-          LaundryMachine(id: '$id-m-$n', number: n, status: 'bos'),
+          LaundryMachine(id: '$id-m-$n', number: n, kind: 'camasir', status: 'bos'),
+        for (var n = 1; n <= dryerCount; n++)
+          LaundryMachine(id: '$id-d-$n', number: n, kind: 'kurutma', status: 'bos'),
       ];
       return;
     }
-    await c.from('dormitories').insert({
+    final payload = <String, dynamic>{
       'name': name,
       'dorm_type': type,
       'address': address,
@@ -362,7 +429,14 @@ class CoreRepo {
       'lat': lat,
       'lng': lng,
       'laundry_machine_count': laundryCount,
-    });
+      'dryer_machine_count': dryerCount,
+    };
+    try {
+      await c.from('dormitories').insert(payload);
+    } catch (_) {
+      payload.remove('dryer_machine_count');
+      await c.from('dormitories').insert(payload);
+    }
   }
 
   Future<void> inviteStaff({
@@ -938,7 +1012,7 @@ class CoreRepo {
         if (idx != -1) {
           final m = list[idx];
           if (m.isBroken) throw Exception('Bu makine arızalı.');
-          list[idx] = LaundryMachine(id: m.id, number: m.number, status: 'dolu', endsAt: DateTime.now().add(Duration(minutes: minutes)));
+          list[idx] = LaundryMachine(id: m.id, number: m.number, kind: m.kind, status: 'dolu', endsAt: DateTime.now().add(Duration(minutes: minutes)));
           demo!.myActiveMachines.add(machineId);
           demo!.notifyMachines();
           return;
@@ -955,7 +1029,7 @@ class CoreRepo {
         final idx = list.indexWhere((m) => m.id == machineId);
         if (idx != -1) {
           final m = list[idx];
-          list[idx] = LaundryMachine(id: m.id, number: m.number, status: 'bos');
+          list[idx] = LaundryMachine(id: m.id, number: m.number, kind: m.kind, status: 'bos');
           demo!.myActiveMachines.remove(machineId);
           demo!.notifyMachines();
           return;
@@ -972,7 +1046,7 @@ class CoreRepo {
         final idx = list.indexWhere((m) => m.id == machineId);
         if (idx != -1) {
           final m = list[idx];
-          list[idx] = LaundryMachine(id: m.id, number: m.number, status: status);
+          list[idx] = LaundryMachine(id: m.id, number: m.number, kind: m.kind, status: status);
           demo!.myActiveMachines.remove(machineId);
           demo!.notifyMachines();
           return;
@@ -983,9 +1057,36 @@ class CoreRepo {
     await c.rpc('staff_set_machine_status', params: {'p_machine': machineId, 'p_status': status});
   }
 
+  /// Öğrencilerin kısıt olmadan makineyi arızalı işaretlemesi veya arızayı kaldırması.
+  Future<void> studentSetMachineFault(String machineId, {required bool broken}) async {
+    final status = broken ? 'arizali' : 'bos';
+    if (isDemo) {
+      for (final list in demo!.machinesByDorm.values) {
+        final idx = list.indexWhere((m) => m.id == machineId);
+        if (idx != -1) {
+          final m = list[idx];
+          list[idx] = LaundryMachine(id: m.id, number: m.number, kind: m.kind, status: status);
+          demo!.myActiveMachines.remove(machineId);
+          demo!.notifyMachines();
+          return;
+        }
+      }
+      return;
+    }
+    try {
+      await c.rpc('student_set_machine_status', params: {'p_machine': machineId, 'p_status': status});
+    } catch (_) {
+      await c.from('laundry_machines').update({'status': status, 'ends_at': null}).eq('id', machineId);
+    }
+  }
+
   // ---- Kantin
   Future<List<CanteenItem>> canteen(String dormId) async {
-    if (isDemo) return List<CanteenItem>.from(demo!.canteenItems);
+    if (isDemo) {
+      return demo!.canteenItems
+          .where((e) => e.dormitoryId == null || e.dormitoryId == dormId)
+          .toList();
+    }
     final r = await c
         .from('canteen_items')
         .select()
@@ -995,7 +1096,7 @@ class CoreRepo {
     return _rows(r).map(CanteenItem.fromJson).toList();
   }
 
-  Future<void> saveCanteenItem({String? id, required String dormId, required String category, required String name, required double price}) async {
+  Future<void> saveCanteenItem({String? id, String? dormId, required String category, required String name, required double price}) async {
     if (isDemo) {
       final item = CanteenItem(id: id ?? 'c-${_uuid.v4()}', category: category, name: name, price: price, updatedAt: DateTime.now(), dormitoryId: dormId);
       if (id == null) {
@@ -1010,7 +1111,7 @@ class CoreRepo {
     if (id == null) {
       await c.from('canteen_items').insert(v);
     } else {
-      await c.from('canteen_items').update({'category': category, 'name': name, 'price': price}).eq('id', id);
+      await c.from('canteen_items').update({'dormitory_id': dormId, 'category': category, 'name': name, 'price': price}).eq('id', id);
     }
   }
 
@@ -1098,6 +1199,69 @@ class CoreRepo {
     if (isDemo) return List<AppNotification>.from(demo!.notifications);
     final r = await c.from('notifications').select().order('created_at', ascending: false).limit(100);
     return _rows(r).map(AppNotification.fromJson).toList();
+  }
+
+  Future<void> sendAdminNotification({
+    required String userId,
+    required String title,
+    required String body,
+  }) async {
+    if (userId.isEmpty) return;
+    if (isDemo) {
+      demo!.notifications.insert(
+        0,
+        AppNotification(
+          id: 'n-${_uuid.v4()}',
+          type: 'admin_reply',
+          title: title,
+          body: body,
+          isRead: false,
+          createdAt: DateTime.now(),
+        ),
+      );
+      return;
+    }
+    await c.from('notifications').insert({
+      'user_id': userId,
+      'type': 'admin_reply',
+      'title': title,
+      'body': body,
+    });
+  }
+
+  Future<int> sendBroadcastNotification({
+    String? dormId,
+    required String title,
+    required String body,
+  }) async {
+    if (isDemo) {
+      demo!.notifications.insert(
+        0,
+        AppNotification(
+          id: 'n-${_uuid.v4()}',
+          type: 'admin_broadcast',
+          title: title,
+          body: body,
+          isRead: false,
+          createdAt: DateTime.now(),
+        ),
+      );
+      return demo!.managedUsers.where((u) => u.role == UserRole.student && (dormId == null || u.dormitoryId == dormId)).length;
+    }
+    var q = c.from('profiles').select('id').eq('role', 'student').eq('is_blocked', false);
+    if (dormId != null) q = q.eq('dormitory_id', dormId);
+    final rows = _rows(await q);
+    if (rows.isEmpty) return 0;
+    await c.from('notifications').insert([
+      for (final r in rows)
+        {
+          'user_id': r['id'],
+          'type': 'admin_broadcast',
+          'title': title,
+          'body': body,
+        },
+    ]);
+    return rows.length;
   }
 
   Stream<int> unreadCount() {
@@ -1500,6 +1664,24 @@ class CommunityRepo {
     return _rows(r).map(Conversation.fromJson).toList();
   }
 
+  Future<MezatItem?> mezatItemById(String id) async {
+    if (isDemo) return demo!.mezatItems.where((m) => m.id == id).firstOrNull;
+    final r = await c.from('mezat_items').select().eq('id', id).maybeSingle();
+    return r == null ? null : MezatItem.fromJson(r);
+  }
+
+  Future<SwapListing?> swapListingById(String id) async {
+    if (isDemo) return demo!.swapListings.where((l) => l.id == id).firstOrNull;
+    final r = await c.from('swap_listings').select().eq('id', id).maybeSingle();
+    return r == null ? null : SwapListing.fromJson(r);
+  }
+
+  Future<Post?> postById(String id) async {
+    if (isDemo) return demo!.posts.where((p) => p.id == id).firstOrNull;
+    final r = await c.from('community_posts').select().eq('id', id).maybeSingle();
+    return r == null ? null : Post.fromJson(r);
+  }
+
   Future<String?> conversationByRef(String kind, String refId) async {
     if (isDemo) {
       final p = demo!.posts.where((e) => e.id == refId).firstOrNull;
@@ -1516,7 +1698,7 @@ class CommunityRepo {
         .from('messages')
         .stream(primaryKey: ['id'])
         .eq('conversation_id', conversationId)
-        .order('created_at')
+        .order('created_at', ascending: true)
         .map((rows) => rows.map(ChatMessage.fromJson).toList());
   }
 
@@ -1898,17 +2080,62 @@ class CommunityRepo {
     return res as String;
   }
 
-  // ---- Moderasyon
+  // ---- Engelleme & Moderasyon
+  Future<Set<String>> blockedUserIds() async {
+    if (isDemo) {
+      return Set<String>.from(demo!.blockedUserIds);
+    }
+    final r = await c.from('user_blocks').select('blocked_id').eq('blocker_id', uid);
+    return _rows(r).map((e) => e['blocked_id'] as String).toSet();
+  }
+
+  Future<void> blockUser(String targetUserId) async {
+    if (targetUserId == uid) return;
+    if (isDemo) {
+      demo!.blockUser(uid, targetUserId);
+      return;
+    }
+    await c.from('user_blocks').upsert({
+      'blocker_id': uid,
+      'blocked_id': targetUserId,
+    });
+  }
+
+  Future<void> unblockUser(String targetUserId) async {
+    if (isDemo) {
+      demo!.unblockUser(uid, targetUserId);
+      return;
+    }
+    await c.from('user_blocks').delete().eq('blocker_id', uid).eq('blocked_id', targetUserId);
+  }
+
   Future<void> report(String targetType, String targetId, String reason) async {
     if (isDemo) {
       demo!.reports.insert(0, {
         'id': 'rep-${_uuid.v4()}',
+        'reporter_id': uid,
         'target_type': targetType,
         'target_id': targetId,
         'reason': reason,
         'status': 'open',
         'created_at': DateTime.now(),
       });
+      final openCount = demo!.reports
+          .where((r) => r['target_type'] == targetType && r['target_id'] == targetId && r['status'] == 'open')
+          .length;
+      if (openCount >= 3) {
+        await resolveReport(
+          ModerationReport(
+            id: demo!.reports.first['id'] as String,
+            targetType: targetType,
+            targetId: targetId,
+            reason: reason,
+            status: 'open',
+            createdAt: DateTime.now(),
+          ),
+          removeTarget: true,
+        );
+      }
       return;
     }
     await c.from('reports').insert({'reporter_id': uid, 'target_type': targetType, 'target_id': targetId, 'reason': reason});
@@ -1943,6 +2170,7 @@ class CommunityRepo {
           demo!.mezatPhones.remove(r.targetId);
         }
         if (r.targetType == 'place') demo!.places.removeWhere((p) => p.id == r.targetId);
+        if (r.targetType == 'meal_comment') demo!.mealComments.removeWhere((m) => m.id == r.targetId);
       }
       return;
     }
@@ -1955,6 +2183,8 @@ class CommunityRepo {
         await c.from('forum_topics').delete().eq('id', r.targetId);
       } else if (r.targetType == 'forum_comment') {
         await c.from('forum_comments').delete().eq('id', r.targetId);
+      } else if (r.targetType == 'meal_comment') {
+        await c.from('meal_comments').delete().eq('id', r.targetId);
       } else if (r.targetType == 'mezat_item') {
         await c.from('mezat_items').update({'status': 'removed'}).eq('id', r.targetId);
       } else if (r.targetType == 'place') {
