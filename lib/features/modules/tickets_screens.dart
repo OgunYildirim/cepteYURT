@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../data/repos.dart';
@@ -204,36 +205,42 @@ class TicketTile extends StatelessWidget {
   final bool showRequester;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-        child: Card(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Icon(t.isFault ? Icons.build_circle_outlined : Icons.campaign_outlined, size: 20, color: AppColors.primary),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(t.category, style: const TextStyle(fontWeight: FontWeight.w700))),
-                  Pill(t.status.label, color: statusColor(t.status.db)),
-                ]),
-                const SizedBox(height: 6),
-                Text(t.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black54)),
-                const SizedBox(height: 6),
-                Text([
-                  t.kindLabel,
-                  if (t.blockName != null) t.blockName!,
-                  if (t.roomNo != null) 'Oda ${t.roomNo}',
-                  if (showRequester) t.isAnonymous ? 'Anonim' : (t.requesterName ?? ''),
-                  timeAgo(t.createdAt),
-                ].where((s) => s.isNotEmpty).join(' • '), style: const TextStyle(fontSize: 12, color: Colors.black45)),
-              ]),
+  Widget build(BuildContext context) {
+    final muted = mutedTextColor(context);
+    final tint = t.isFault ? Theme.of(context).colorScheme.primary : AppColors.apricot;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: AuraCard(
+        tint: tint,
+        variant: t.category.length,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(t.isFault ? Icons.build_circle_outlined : Icons.campaign_outlined, size: 20, color: tint),
+              const SizedBox(width: 8),
+              Expanded(child: Text(t.category, style: const TextStyle(fontWeight: FontWeight.w700))),
+              Pill(t.status.label, color: statusColor(t.status.db)),
+            ]),
+            const SizedBox(height: 6),
+            Text(t.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted)),
+            const SizedBox(height: 6),
+            Text(
+              [
+                t.kindLabel,
+                if (t.blockName != null) t.blockName!,
+                if (t.roomNo != null) 'Oda ${t.roomNo}',
+                if (showRequester) t.isAnonymous ? 'Anonim' : (t.requesterName ?? ''),
+                timeAgo(t.createdAt),
+              ].where((s) => s.isNotEmpty).join(' • '),
+              style: TextStyle(fontSize: 12, color: muted),
             ),
-          ),
+          ]),
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// Talep detayı + durum zaman çizelgesi (öğrenci) / yanıt paneli (personel)
@@ -303,11 +310,19 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
           onRetry: () => ref.invalidate(ticketEventsProvider((t.id, widget.staffView))),
           builder: (list) => Column(children: [
             for (final e in list.reversed)
-              Card(
-                child: ListTile(
-                  leading: Icon(e.isStaff ? Icons.support_agent : Icons.person_outline, color: e.isStaff ? AppColors.primary : Colors.black45),
-                  title: Text(e.message ?? e.status.label),
-                  subtitle: Text('${e.isStaff ? 'Yurt Memuru' : 'Öğrenci'} • ${e.status.label} • ${fmtDateTime(e.createdAt)}'),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: AuraCard(
+                  tint: Theme.of(context).colorScheme.primary,
+                  variant: e.id.hashCode.abs(),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: ListTile(
+                      leading: Icon(e.isStaff ? Icons.support_agent : Icons.person_outline, color: e.isStaff ? Theme.of(context).colorScheme.primary : mutedTextColor(context)),
+                      title: Text(e.message ?? e.status.label),
+                      subtitle: Text('${e.isStaff ? 'Yurt Memuru' : 'Öğrenci'} • ${e.status.label} • ${fmtDateTime(e.createdAt)}'),
+                    ),
+                  ),
                 ),
               ),
           ]),

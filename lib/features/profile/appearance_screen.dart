@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/app_i18n.dart';
+import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
 
@@ -38,36 +39,45 @@ class AppearanceScreen extends ConsumerWidget {
     ];
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(AppI18n.t(context, 'Görünüm & Ayarlar', 'Appearance')),
-      ),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: Column(children: [
+        AuraModuleHeader(
+          title: AppI18n.t(context, 'Görünüm & Ayarlar', 'Appearance'),
+          style: AuraStyle.diagonalGlow,
+          seedColor: appearance.seedColor,
+        ),
+        Expanded(
+          child: ListView(padding: const EdgeInsets.all(16), children: [
         // 1. Koyu / Açık Mod
-        Card(
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            leading: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: scheme.primary.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
+        AuraCard(
+          tint: scheme.primary,
+          variant: 0,
+          onTap: () => ref.read(themeModeProvider.notifier).toggle(),
+          child: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              leading: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded, color: scheme.primary),
               ),
-              child: Icon(isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded, color: scheme.primary),
+              title: Text(
+                AppI18n.t(context, 'Karanlık Mod', 'Dark mode'),
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+              ),
+              subtitle: Text(
+                AppI18n.t(context, 'Gözleri yormayan gece görünümü', 'Easy on the eyes at night'),
+                style: TextStyle(fontSize: 12, color: muted),
+              ),
+              trailing: Switch(
+                value: isDark,
+                onChanged: (_) => ref.read(themeModeProvider.notifier).toggle(),
+              ),
             ),
-            title: Text(
-              AppI18n.t(context, 'Karanlık Mod', 'Dark mode'),
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
-            ),
-            subtitle: Text(
-              AppI18n.t(context, 'Gözleri yormayan gece görünümü', 'Easy on the eyes at night'),
-              style: TextStyle(fontSize: 12, color: muted),
-            ),
-            trailing: Switch(
-              value: isDark,
-              onChanged: (_) => ref.read(themeModeProvider.notifier).toggle(),
-            ),
-            onTap: () => ref.read(themeModeProvider.notifier).toggle(),
           ),
         ),
         const SizedBox(height: 18),
@@ -80,9 +90,11 @@ class AppearanceScreen extends ConsumerWidget {
           accent: scheme.primary,
         ),
         const SizedBox(height: 8),
-        Card(
+        AuraCard(
+          tint: scheme.primary,
+          variant: 1,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            padding: const EdgeInsets.fromLTRB(14, 22, 14, 14),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -203,19 +215,24 @@ class AppearanceScreen extends ConsumerWidget {
         const SizedBox(height: 18),
 
         // 5. Dil (TR / EN)
-        Card(
-          child: ListTile(
-            leading: Icon(Icons.translate_rounded, color: scheme.primary),
-            title: Text(AppI18n.t(context, 'Uygulama Dili', 'App Language'), style: const TextStyle(fontWeight: FontWeight.w600)),
-            trailing: SegmentedButton<String>(
-              showSelectedIcon: false,
-              style: const ButtonStyle(visualDensity: VisualDensity.compact),
-              segments: const [
-                ButtonSegment(value: 'tr', label: Text('Türkçe')),
-                ButtonSegment(value: 'en', label: Text('English')),
-              ],
-              selected: {lang == 'en' ? 'en' : 'tr'},
-              onSelectionChanged: (s) => ref.read(localeProvider.notifier).setLanguage(s.first),
+        AuraCard(
+          tint: scheme.primary,
+          variant: 2,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: ListTile(
+              leading: Icon(Icons.translate_rounded, color: scheme.primary),
+              title: Text(AppI18n.t(context, 'Uygulama Dili', 'App Language'), style: const TextStyle(fontWeight: FontWeight.w600)),
+              trailing: SegmentedButton<String>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                segments: const [
+                  ButtonSegment(value: 'tr', label: Text('Türkçe')),
+                  ButtonSegment(value: 'en', label: Text('English')),
+                ],
+                selected: {lang == 'en' ? 'en' : 'tr'},
+                onSelectionChanged: (s) => ref.read(localeProvider.notifier).setLanguage(s.first),
+              ),
             ),
           ),
         ),
@@ -228,6 +245,8 @@ class AppearanceScreen extends ConsumerWidget {
           },
           icon: const Icon(Icons.restart_alt_rounded),
           label: Text(AppI18n.t(context, 'Varsayılan Görünüme Dön', 'Reset to Default')),
+        ),
+      ]),
         ),
       ]),
     );

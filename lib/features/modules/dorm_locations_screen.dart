@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
@@ -17,17 +18,25 @@ class DormLocationsScreen extends ConsumerWidget {
     final dorms = ref.watch(dormsProvider);
     final myDorm = ref.watch(meProvider).dormitoryId;
     return Scaffold(
-      appBar: AppBar(title: const Text('Yurt Konum & Adresler')),
-      body: AsyncView<List<Dormitory>>(
-        value: dorms,
-        onRetry: () => ref.invalidate(dormsProvider),
-        builder: (list) => ListView.separated(
-          padding: const EdgeInsets.all(16),
-          itemCount: list.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 12),
-          itemBuilder: (_, i) => _DormCard(d: list[i], mine: list[i].id == myDorm),
+      body: Column(children: [
+        AuraModuleHeader(
+          title: 'Yurt Konum & Adresler',
+          style: AuraStyle.diagonalGlow,
+          seedColor: ref.watch(appearanceProvider).seedColor,
         ),
-      ),
+        Expanded(
+          child: AsyncView<List<Dormitory>>(
+            value: dorms,
+            onRetry: () => ref.invalidate(dormsProvider),
+            builder: (list) => ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: list.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
+              itemBuilder: (_, i) => _DormCard(d: list[i], mine: list[i].id == myDorm),
+            ),
+          ),
+        ),
+      ]),
     );
   }
 }
@@ -45,9 +54,11 @@ class _DormCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => AuraCard(
+        tint: Theme.of(context).colorScheme.primary,
+        variant: d.id.hashCode.abs(),
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: Text(d.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),

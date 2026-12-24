@@ -70,3 +70,27 @@ Future<void> reportDialog(BuildContext context, WidgetRef ref, String targetType
   if (reason == null || reason.isEmpty || !context.mounted) return;
   await run(context, () => ref.read(communityRepoProvider).report(targetType, targetId, reason), success: 'Şikayetin moderatöre iletildi');
 }
+
+/// Kullanıcıyı engelleme onayı ve işlemi
+Future<bool> blockUserDialog(
+  BuildContext context,
+  WidgetRef ref, {
+  required String userId,
+  String? displayName,
+}) async {
+  final who = (displayName ?? '').trim().isNotEmpty ? displayName!.trim() : 'Bu kullanıcıyı';
+  final ok = await confirm(
+    context,
+    '$who engellemek istiyor musun?',
+    body: 'Engellediğin kişinin mesajları, ilanları ve yorumları artık sana gösterilmeyecek ve sana mesaj atamayacak.',
+    ok: 'Engelle',
+  );
+  if (!ok || !context.mounted) return false;
+  final done = await run(
+    context,
+    () => ref.read(communityRepoProvider).blockUser(userId),
+    success: 'Kullanıcı engellendi',
+  );
+  if (done) ref.invalidate(blockedUserIdsProvider);
+  return done;
+}

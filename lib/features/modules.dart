@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
-import 'modules/announcements_screen.dart';
 import 'modules/canteen_screen.dart';
+import 'modules/competitions_screen.dart';
+import 'modules/contact_screen.dart';
 import 'modules/dorm_locations_screen.dart';
 import 'modules/duty_pharmacies_screen.dart';
 import 'modules/forum_screens.dart';
@@ -14,7 +15,6 @@ import 'modules/meals_screen.dart';
 import 'modules/places_screen.dart';
 import 'modules/posts_screens.dart';
 import 'modules/swap_screens.dart';
-import 'modules/tickets_screens.dart';
 import 'modules/transport_screen.dart';
 
 enum ModuleGroup { official, square, personal }
@@ -54,13 +54,11 @@ final List<ModuleDef> allModules = [
   // ---- Resmi Yurt İşlemleri
   ModuleDef(id: 'dorm_locations', title: 'Yurt Konum & Adresler', subtitle: 'Adres kopyala, haritada aç', icon: Icons.location_on_outlined, color: _teal, group: ModuleGroup.official, builder: () => const DormLocationsScreen()),
   ModuleDef(id: 'meals', title: 'Yemek Menüsü & Talep', subtitle: 'Menü, puanlama, istekler', icon: Icons.restaurant_menu, color: _sand, group: ModuleGroup.official, builder: () => const MealsScreen()),
-  ModuleDef(id: 'fault', title: 'Arıza & Bakım Bildir', subtitle: 'Fotoğraflı talep oluştur', icon: Icons.build_circle_outlined, color: _brick, group: ModuleGroup.official, builder: () => const TicketFormScreen(kind: 'ariza')),
-  ModuleDef(id: 'complaint', title: 'Şikayet & Öneri', subtitle: 'Doğrudan memura ilet', icon: Icons.campaign_outlined, color: _sand, group: ModuleGroup.official, builder: () => const TicketFormScreen(kind: 'sikayet')),
-  ModuleDef(id: 'announcements', title: 'Resmi Duyurular', subtitle: 'Yurt müdürlüğü duyuruları', icon: Icons.notifications_active_outlined, color: _slateBlue, group: ModuleGroup.official, builder: () => const AnnouncementsScreen()),
   ModuleDef(id: 'transport', title: 'Ulaşım & Ring Saatleri', subtitle: 'Sonraki sefere kalan süre', icon: Icons.directions_bus_outlined, color: _slateBlue, group: ModuleGroup.official, builder: () => const TransportScreen()),
   ModuleDef(id: 'canteen', title: 'Kantin Fiyat Listesi', subtitle: 'Güncel fiyatlar', icon: Icons.local_cafe_outlined, color: _sage, group: ModuleGroup.official, builder: () => const CanteenScreen()),
   ModuleDef(id: 'duty_pharmacy', title: 'Malatya Nöbetçi Eczane', subtitle: 'Canlı liste, ara & konum aç', icon: Icons.local_pharmacy_outlined, color: _brick, group: ModuleGroup.official, builder: () => const DutyPharmaciesScreen()),
   ModuleDef(id: 'gsb_wifi_connect', title: 'Otomatik GSB Wi-Fi', subtitle: 'wifi.gsb.gov.tr hızlı bağlantı', icon: Icons.wifi_tethering, color: _slateBlue, group: ModuleGroup.official, builder: () => const GsbWifiConnectScreen()),
+  ModuleDef(id: 'contact', title: 'İletişim & Destek', subtitle: 'Form veya e-posta gönder', icon: Icons.support_agent_outlined, color: _teal, group: ModuleGroup.official, builder: () => const ContactScreen()),
 
   // ---- Öğrenci Meydanı
   ModuleDef(id: 'forum', title: 'Toplu Forum', subtitle: '3 günlük öğrenci tartışma alanı', icon: Icons.forum_outlined, color: _indigo, group: ModuleGroup.square, builder: () => const ForumScreen()),
@@ -75,6 +73,7 @@ final List<ModuleDef> allModules = [
   ModuleDef(id: 'game', title: 'Oyun & Spor', subtitle: '4. aranıyor!', icon: Icons.sports_soccer_outlined, color: _sage, group: ModuleGroup.square, builder: () => const PostsScreen(kind: PostKind.game)),
   ModuleDef(id: 'skill', title: 'Yurt İçi Yetenek & Destek', subtitle: 'Tıraş, format, ders desteği', icon: Icons.volunteer_activism_outlined, color: _plum, group: ModuleGroup.square, builder: () => const PostsScreen(kind: PostKind.skill)),
   ModuleDef(id: 'places', title: 'Malatya Mekan Önerileri', subtitle: 'Öğrenci gözüyle mekanlar', icon: Icons.place_outlined, color: _brick, group: ModuleGroup.square, builder: () => const PlacesScreen()),
+  ModuleDef(id: 'competitions', title: 'Yarışmalar', subtitle: 'Ödüllü oyun & Kahoot', icon: Icons.emoji_events_outlined, color: _sand, group: ModuleGroup.square, builder: () => const CompetitionsScreen()),
 
   // ---- Kişisel
   ModuleDef(id: 'leave', title: 'İzin Sayacı & Notlarım', subtitle: 'Kişisel takip aracı', icon: Icons.event_available_outlined, color: _graphite, group: ModuleGroup.personal, builder: () => const LeaveScreen()),

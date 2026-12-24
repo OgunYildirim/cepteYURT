@@ -291,3 +291,53 @@
   - `LoginScreen` ve `core.dart` (`errorMessage`): Tüm sabit Türkçe etiketler, yardım metinleri, hata iletileri ve Supabase kimlik doğrulama mesajları için eksiksiz **TR / EN (`AppI18n.t`)** desteği sağlandı.
   - Canlı Supabase projesinde GSB Wi-Fi ile kayıtlı örnek öğrenci test hesabı (`ogunyldirim@gmail.com`) oluşturuldu ve doğrulandı; böylece e-posta OTP (`Şifremi unuttum / E-posta koduyla giriş`) akışı gerçek e-posta ile test edilebilir hale geldi.
 
+### Prompt 41 — `2026-12-23`
+> bu kısmı da daha güzel yapabiliriz kullanıcıının konum izni ve gsb wifi olayını daha profsooynel bir şekilde sunabiliriz burayı çok beğenmedim çünkü alt alta çok uzuyor ve karmaşık biraz daha kullanıcının gözüne hitap eden bir şey olmasını istiyorum ?
+
+- **Etkisi:**
+  - `LoginScreen` (`_GsbWifiCard` & `_StatusMiniTile`): Alt alta uzayan kırmızı kutu ve çok satırlı açıklama kaldırılarak yan yana iki kompakt durum kutusu (**`GSB Wi-Fi`** ve doğrudan tıklanabilir **`Malatya Konumu`**) + isteğe bağlı açılır bilgi simgesi (`i`) tasarımına geçildi.
+
+### Prompt 42 — `2026-12-23`
+> çıkış yap butonu çalışmıyor ve ilk girişte test olan mail ile giriş yaptım hiç kod gelmedi dierkt giriş yaptı  bir de hani tema seçme yeri var ya hespi çok güzel fakat renk uyumlarına göre tüm renklerde yazılar okunabilecek her şey okunabilecek kullanıcının göremeyeceği renk olmması gerek onları kontrol et ve dğeiştir .
+>
+> kod gelmedi sign link geldi birde bu ekran niye böyle altta da kod girme yeri var onu kaldır ve bir de mailden nyie kod gelmedi sign link geldi ?
+
+- **Etkisi:**
+  - `StudentDrawer` & `ProfileScreen`: Çıkış onay diyaloğu `Navigator.pop` öncesi kök `Navigator` bağlamına taşınarak **Çıkış Yap** butonunun güvenilir çalışması sağlandı.
+  - `LoginScreen`, `providers.dart` (`pendingLoginOtpProvider`), `main.dart` (`AuthGate`): Canlı Supabase şifreli girişinde önce şifre doğrulanır, ardından otomatik 6 haneli e-posta OTP (`Magic Link` şablonu) gönderilip 6 kutulu kod ekranı açılır. `_SixBoxOtpCard` altındaki ikinci metin kutusu kaldırılarak doğrudan 6 kutuya odaklanıldı.
+  - `core.dart` (`_contrastOn`, `buildTheme`) ve `AppearanceScreen`: 5 tema paletinin tamamında hem açık hem koyu modda `onPrimary`, `FilledButton`, `FloatingActionButton`, `SegmentedButton` ve başlık yazılarının yüksek kontrastla okunması sağlandı.
+
+### Prompt 43 — `2026-12-23`
+> bizde mailde böyle bir tasarım yapama mıyız kullanırken daha iyi olması açısından  ? ... logo konusunda promptunu değiştir ... bunu kullanalım etrafındaki beyazlıklar olmayacak zaten bunu logo diyerek kaaydet hem mailde hemde uygulamanın logosu olarak kullan ve mailide yine bizim temalara uygun şık ve havalı şekilde bir tasarım olarak yap.
+
+- **Etkisi:**
+  - `assets/images/logo.png` (`1024×1024` şeffaf köşeli PNG), Web ikonları (`web/favicon.png`, `web/icons/*`) ve Android başlatıcı ikonları (`mipmap-*/ic_launcher.png`) üretildi; `pubspec.yaml` ve `LoginScreen` üst başlığına eklendi.
+  - `supabase/email_templates/magic_link_login.html` ve `supabase/email_templates/confirm_signup.html`: Logoyla uyumlu `#103F44 → #1F6E75 → #2E949B` geçişli, 6 haneli `{{ .Token }}` kutulu kurumsal e-posta şablonları oluşturuldu.
+
+### Prompt 44 — `2026-12-23`
+> battalgazi erkek yurdunu da eklicez yurtlara ve bir de bir araştıralım bu trambüs verilerini canlı olarak çekebilir miyiz bizde https://motas.com.tr/ulasim/hatlar https://motas.com.tr/ulasim/otobusum-nerede ulaşım ring saatlerini burdan canlı olarak çekebilir miyiz ?
+>
+> bunuda halletmeye çalışsana cnalı olarakta çekebiliriz diye düşünüyorum ... bu arayüzüde düelt o zmaan daha profsoynel öğrencilerin istediğine ulaşabildiği bir şekilde ayarla yukarıdan harita https://motas.com.tr/ulasim/otobusum-nerede burda canlı harita var haritanın üerinde durakların olduğu yerler belli bizde böyle bir şey yapalım kullanııcı tıkladığı durağa neyin ne zaman geleceğini vs görebilsin anladın mı biraz profsoyonel ve kullanışlı şey yap ekstrasını sen kendin düşün bu sayfayı bitt idenilebilecek düzeyde net ve şık yapmalıyız
+
+- **Etkisi:**
+  - `lib/core/motas_live_service.dart` (`MotasRouteParser`, `MotasLiveService`): `motas.com.tr/ulasim/hatlar/<slug>` Next.js SSR sayfalarından **Trambüs (`80`)**, **`17B`**, **`17A`**, **`17C`** ve **Battalgazi** hatlarının hafta içi / hafta sonu sefer saatlerini ve gerçek durak koordinatlarını (`departureStops`) canlı ayrıştıran servis + yedek referans saatleri eklendi (`otobusum-nerede` GPS uç noktası `/api/motas/.../live` harici isteklere `403` verdiği için canlı harita bağlantısı doğrudan entegre edildi).
+  - `lib/features/modules/transport_screen.dart`: Üstte tıklanabilir durak pinli **Malatya Durak & Hat Haritası** (`_InteractiveTransitMap`), seçili durağa göre hatların **tahmini varış saati ve geri sayım paneli** (`_SelectedStopArrivalsCard`), kategori filtreleri ve yenilenmiş sefer kartları oluşturuldu.
+  - `test/motas_live_service_test.dart`: MOTAŞ slug eşleştirme, SSR saat/durak ayrıştırma ve yedek sefer testleri eklendi.
+
+### Prompt 45 — `2026-12-23`
+> şöyle bir şey geldi aklıma kullanıcıya buraları yazmışsın ya aslında buraları varsayılan değilde kullanıcı örneğinn bir durağa tıklayıp bakarken orda bunu favorile desin o durağı favorilerse hemen o yukarda kısayol olarak orası olsun ve birde ben konum şeyini beğenmedim tüm duraklar olmalı bak mesela bu herhangi bir otobüsün sefer haritası trambüsünki zaten sabit diğer numarlaarın ki VE BU EN SON ATTIĞIM GÖRSELİ KADLIR KULLANICI YA ULAŞIM ARACI ARAYARAK BAKABİMLEİ ÖRNEĞİN 17B YAZIP 17B NİN O GÜNKİ KALKIŞ SAATLERİNİ GÖREBİLMELİ YA DA BİNECEĞİ DURAĞI KONUMDAN SEÇİP O DURAĞA GELEN ULAŞIM ARAÇLARINI GÖRMELİ YAKLAŞAN ARAÇLARI VE SÜERLERİ GİBİ ANLADIN MI BU ARAYÜZÜ KULLANCI ODAKLI PROFOSYONEL VE LOGİNDEKİ GİBİ DESENLİ FARKLI TARZDA BİR AURA KATACAK ŞEKİLDE BİÇİMLENDİR. GERÇEK VEİRLER OLACAĞINI UNUTMA MOBİLDE.
+
+- **Etkisi:**
+  - `MotasLiveService.fetchAllRoutes()` & `parseAllRoutesFromHtml()`: `motas.com.tr/ulasim/hatlar` üzerinden tüm aktif MOTAŞ hatları (`250+` hat) mobil cihazda canlı çekilir.
+  - `TransportScreen`: Varsayılan sabit durak/filtre çipleri ve alt statik liste kaldırıldı; yerine `LoginScreen` ile uyumlu dalgalı desenli başlık + arama çubuğu (`17B`, `80`, `Battalgazi` vb.), seçili hattın **tüm gerçek duraklarını** çizen yakınlaştırılabilir harita (`InteractiveViewer`), **`Duraklar` arama penceresi**, **yaklaşan sefer süreleri**, kalıcı **`★ Favorile`** durak kısayolları (`SharedPreferences`) ve tam kalkış saat tablosu eklendi.
+
+### Prompt 46 — `2026-12-23`
+> TÜM ARAYÜZLERİ AYNI MANTIKTA AURALI FARKLI BİR TARZ KULLANABİLRSİN SOLDAN SAĞDAN ÜSTTEN ORTADAN OLACAK ŞEKİLDE BİR ARAYÜZ REVİZESİ YAP TÜM UYGULAMANIN HER YERİNE AYNI TEMA YAPIMIZI BOZMADAN LOGİNDEKİ TARZDA ŞIK VE ZARİF OLSUN HEPSNDE AYNISNI KULLANMA BİRAZ FARKLI BİR YARATICILIĞINI KONUŞTURABİLİRSİN.
+
+- **Etkisi:**
+  - `lib/core/aura_header.dart`: Her ana ekrana tema rengine (`appearanceProvider.seedColor`) göre uyarlanan 4 farklı dalga ve ışıltı geometrisi (`AuraStyle.leftSweep`, `rightSwoop`, `centerArch`, `diagonalGlow`) oluşturuldu.
+  - `HomeScreen` (`leftSweep`), `ServicesScreen` (`rightSwoop`), `SquareScreen` (`centerArch`), `ProfileScreen` (`diagonalGlow` + dinamik tema renkli Dijital Öğrenci Kartı) ve `StudentDrawer` üst kartı aynı zarif aura diline geçirildi.
+
+
+
+

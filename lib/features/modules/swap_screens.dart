@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
@@ -31,15 +32,18 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
 
     return Scaffold(
       appBar: widget.embedded ? null : AppBar(title: const Text('Becayiş (Nakil)')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          if (mine.value != null) return toast(context, 'Zaten aktif bir becayiş ilanın var. Yenisini açmak için önce arşivle.', error: true);
-          await Navigator.push(context, MaterialPageRoute(builder: (_) => const SwapFormScreen()));
-          ref.invalidate(mySwapProvider);
-          ref.invalidate(swapListingsProvider);
-        },
-        icon: const Icon(Icons.add),
-        label: const Text('İlan Aç'),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: widget.embedded ? 56 : 0),
+        child: FloatingActionButton.extended(
+          onPressed: () async {
+            if (mine.value != null) return toast(context, 'Zaten aktif bir becayiş ilanın var. Yenisini açmak için önce arşivle.', error: true);
+            await Navigator.push(context, MaterialPageRoute(builder: (_) => const SwapFormScreen()));
+            ref.invalidate(mySwapProvider);
+            ref.invalidate(swapListingsProvider);
+          },
+          icon: const Icon(Icons.add),
+          label: const Text('İlan Aç'),
+        ),
       ),
       body: AsyncView<List<SwapListing>>(
         value: listings,
@@ -113,29 +117,28 @@ class SwapCard extends ConsumerWidget {
     final dorms = ref.watch(dormMapProvider);
     // Çapraz eşleşme adayı: karşı taraf benim yurduma gelmek istiyor
     final crossCandidate = mineFromDorm != null && l.targetDormIds.contains(mineFromDorm);
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SwapDetailScreen(l: l, owner: owner))),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Text(dormName(dorms, l.fromDormId), style: const TextStyle(fontWeight: FontWeight.w800))),
-              const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Icon(Icons.arrow_forward_rounded, color: AppColors.community)),
-              Expanded(child: Text(_targets(dorms, l), textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w800))),
-            ]),
-            const SizedBox(height: 8),
-            Wrap(spacing: 6, runSpacing: 4, children: [
-              if (l.roomType != null) Pill(roomTypes[l.roomType] ?? l.roomType!, color: Colors.blueGrey),
-              if (l.isUrgent) const Pill('ACİL', color: AppColors.danger),
-              if (crossCandidate) const Pill('Sana uygun', color: AppColors.success, icon: Icons.auto_awesome),
-              Pill(timeAgo(l.createdAt), color: Colors.grey),
-            ]),
-            const Divider(height: 20),
-            PersonRow(profile: owner),
+    return AuraCard(
+      tint: Theme.of(context).colorScheme.primary,
+      variant: l.id.hashCode.abs(),
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SwapDetailScreen(l: l, owner: owner))),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(dormName(dorms, l.fromDormId), style: const TextStyle(fontWeight: FontWeight.w800))),
+            const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Icon(Icons.arrow_forward_rounded, color: AppColors.community)),
+            Expanded(child: Text(_targets(dorms, l), textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w800))),
           ]),
-        ),
+          const SizedBox(height: 8),
+          Wrap(spacing: 6, runSpacing: 4, children: [
+            if (l.roomType != null) Pill(roomTypes[l.roomType] ?? l.roomType!, color: Colors.blueGrey),
+            if (l.isUrgent) const Pill('ACİL', color: AppColors.danger),
+            if (crossCandidate) const Pill('Sana uygun', color: AppColors.success, icon: Icons.auto_awesome),
+            Pill(timeAgo(l.createdAt), color: Colors.grey),
+          ]),
+          const Divider(height: 20),
+          PersonRow(profile: owner),
+        ]),
       ),
     );
   }
@@ -156,9 +159,11 @@ class SwapDetailScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Becayiş İlanı'), actions: [IconButton(icon: const Icon(Icons.flag_outlined), onPressed: () => reportDialog(context, ref, 'swap_listing', l.id))]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        Card(
+        AuraCard(
+          tint: Theme.of(context).colorScheme.primary,
+          variant: 0,
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('Mevcut yurt', style: TextStyle(color: Colors.black54)),
               Text(dormName(dorms, l.fromDormId), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
@@ -177,12 +182,12 @@ class SwapDetailScreen extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 12),
-        Card(child: Padding(padding: const EdgeInsets.all(14), child: PersonRow(profile: owner))),
+        AuraCard(tint: Theme.of(context).colorScheme.primary, variant: 1, child: Padding(padding: const EdgeInsets.fromLTRB(14, 20, 14, 14), child: PersonRow(profile: owner))),
         const SizedBox(height: 8),
-        const Text('Telefon numarası paylaşılmaz. Talebin onaylanınca uygulama içi sohbet açılır.', style: TextStyle(color: Colors.black54, fontSize: 12)),
+        Text('Telefon numarası paylaşılmaz. Talebin onaylanınca uygulama içi sohbet açılır.', style: TextStyle(color: mutedTextColor(context), fontSize: 12)),
         const SizedBox(height: 16),
         if (existing != null)
-          Card(child: ListTile(leading: const Icon(Icons.hourglass_top), title: Text(switch (existing.status) { 'pending' => 'Talebin gönderildi, yanıt bekleniyor', 'accepted' => 'Talebin onaylandı', 'rejected' => 'Talebin reddedildi', _ => 'Talep: ${existing.status}' })))
+          AuraCard(tint: Theme.of(context).colorScheme.primary, variant: 2, child: Padding(padding: const EdgeInsets.only(top: 10), child: ListTile(leading: const Icon(Icons.hourglass_top), title: Text(switch (existing.status) { 'pending' => 'Talebin gönderildi, yanıt bekleniyor', 'accepted' => 'Talebin onaylandı', 'rejected' => 'Talebin reddedildi', _ => 'Talep: ${existing.status}' }))))
         else
           FilledButton.icon(
             icon: const Icon(Icons.send),
@@ -303,10 +308,11 @@ class MySwapCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final dorms = ref.watch(dormMapProvider);
     final matches = ref.watch(_matchesProvider(listing.id)).value ?? [];
-    return Card(
-      color: AppColors.community.withValues(alpha: 0.06),
+    return AuraCard(
+      tint: Theme.of(context).colorScheme.primary,
+      variant: listing.id.hashCode.abs(),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             const Pill('Aktif ilanım', color: AppColors.community),
@@ -421,9 +427,11 @@ class _RequestList extends ConsumerWidget {
         final r = items[i];
         final l = listings[r.listingId];
         final person = people[incoming ? r.requesterId : (l?.userId ?? '')];
-        return Card(
+        return AuraCard(
+          tint: Theme.of(context).colorScheme.primary,
+          variant: i,
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               PersonRow(profile: person),
               if (l != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${dormName(dorms, l.fromDormId)} → ${_targets(dorms, l)}', style: const TextStyle(fontSize: 13, color: Colors.black54))),

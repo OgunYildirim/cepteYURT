@@ -8,6 +8,7 @@ import 'package:malatya_yurt/core/gsb_wifi_service.dart';
 import 'package:malatya_yurt/data/demo_backend.dart';
 import 'package:malatya_yurt/data/monthly_menus.dart';
 import 'package:malatya_yurt/data/providers.dart';
+import 'package:malatya_yurt/features/auth/staff_login_screen.dart';
 import 'package:malatya_yurt/features/modules/duty_pharmacies_screen.dart';
 import 'package:malatya_yurt/features/modules/forum_screens.dart';
 import 'package:malatya_yurt/features/modules/meals_screen.dart';
@@ -56,10 +57,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Ayrı Öğrenci giriş/kayıt ekranı — sıfır Demo etiketi
+    // 1. Ayrı Öğrenci giriş/kayıt ekranı — sıfır Demo etiketi ve Personel butonu gizli
     expect(find.text('cepteYURT'), findsOneWidget);
     expect(find.text('Öğrenci Kaydı ve Girişi'), findsOneWidget);
-    expect(find.text('Personel / Yönetici Girişi'), findsOneWidget);
+    expect(find.text('Personel / Yönetici Girişi'), findsNothing);
     _expectNoDemoLabels();
 
     // 2. İlk Kayıt: GSB Wi-Fi doğrulanmadan buton kilitli olmalı
@@ -97,9 +98,10 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Çıkış Yap'));
     await tester.pumpAndSettle();
 
-    // 4. Personel girişi: kullanıcı adı + şifre (GSB Wi-Fi ve .edu.tr yok)
-    await tester.ensureVisible(find.text('Personel / Yönetici Girişi'));
-    await tester.tap(find.text('Personel / Yönetici Girişi'));
+    // 4. Personel girişi ekranı (LoginScreen üzerinde buton yok; rota ile açılır)
+    tester.state<NavigatorState>(find.byType(Navigator).first).push(
+          MaterialPageRoute(builder: (_) => const StaffLoginScreen()),
+        );
     await tester.pumpAndSettle();
     expect(find.text('cepteYURT Yönetim'), findsOneWidget);
     expect(find.text('GSB Wi-Fi ve Malatya Konumu Gerekli'), findsNothing);
@@ -125,8 +127,9 @@ void main() {
     await tester.pumpAndSettle();
 
     // 5. Yönetici girişi: kullanıcı adı + şifre → 4 sekmeli AdminShell ve 7 yurt
-    await tester.ensureVisible(find.text('Personel / Yönetici Girişi'));
-    await tester.tap(find.text('Personel / Yönetici Girişi'));
+    tester.state<NavigatorState>(find.byType(Navigator).first).push(
+          MaterialPageRoute(builder: (_) => const StaffLoginScreen()),
+        );
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(0), 'yonetici');
     await tester.enterText(find.byType(TextField).at(1), 'admin123');
@@ -136,8 +139,9 @@ void main() {
     expect(find.text('Genel Bakış & İstatistik'), findsOneWidget);
     expect(find.text('Genel Bakış'), findsOneWidget);
     expect(find.text('Yurtlar'), findsOneWidget);
-    expect(find.text('Yetki & Rol'), findsOneWidget);
-    expect(find.text('Moderasyon'), findsOneWidget);
+    expect(find.text('İçerik'), findsOneWidget);
+    expect(find.text('Kullanıcılar'), findsOneWidget);
+    expect(find.text('Talepler'), findsOneWidget);
     _expectNoDemoLabels();
 
     await tester.tap(find.text('Yurtlar'));
@@ -207,15 +211,33 @@ void main() {
     _expectNoDemoLabels();
 
     final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), 'Yeni Öğrenci');
-    await tester.enterText(fields.at(1), 'yeni.ogrenci@gmail.com');
-    await tester.enterText(fields.at(2), '123456');
-    await tester.enterText(fields.at(3), '123456');
+    // 1. Önce üstte T.C. + GSB Şifresi ile GSB Wi-Fi'ye Bağlan (Kayıt Ol butonu başlangıçta pasif)
+    expect(
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Kayıt Ol ve Kod Gönder')).onPressed,
+      isNull,
+    );
+    await tester.enterText(fields.at(0), '12345678901');
+    await tester.enterText(fields.at(1), 'gsbpass1');
+    final gsbBtn = find.widgetWithText(FilledButton, 'GSB Wi-Fi’ye Bağlan');
+    await tester.ensureVisible(gsbBtn);
+    await tester.tap(gsbBtn);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    // 2. GSB bağlandıktan sonra alt hesap alanlarını doldur ve Kayıt Ol aktif olur
+    await tester.ensureVisible(fields.at(3));
+    await tester.enterText(fields.at(3), 'Yeni Öğrenci');
     await tester.ensureVisible(fields.at(4));
-    await tester.enterText(fields.at(4), '12345678901');
+    await tester.enterText(fields.at(4), 'yeni.ogrenci@gmail.com');
     await tester.ensureVisible(fields.at(5));
-    await tester.enterText(fields.at(5), 'gsbpass1');
+    await tester.enterText(fields.at(5), '123456');
+    await tester.ensureVisible(fields.at(6));
+    await tester.enterText(fields.at(6), '123456');
     final registerBtn = find.widgetWithText(FilledButton, 'Kayıt Ol ve Kod Gönder');
+    ScaffoldMessenger.of(tester.element(registerBtn)).clearSnackBars();
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -300));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(registerBtn);
     await tester.pumpAndSettle();
     await tester.tap(registerBtn);
@@ -465,7 +487,8 @@ void main() {
     expect(find.text('Satıcıya Mesaj Gönder'), findsOneWidget);
     await tester.tap(find.text('Satıcıya Mesaj Gönder'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Mezat: Az Kullanılmış Kettle'), findsOneWidget);
+    expect(find.text('Mezat İlanı'), findsOneWidget);
+    expect(find.textContaining('Az Kullanılmış Kettle'), findsWidgets);
 
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();

@@ -3,9 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/app_i18n.dart';
+import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
-import '../../models/models.dart';
 import '../auth/profile_setup_screen.dart';
 import 'appearance_screen.dart';
 import '../modules/chat_screens.dart';
@@ -13,9 +13,8 @@ import '../modules/leave_screen.dart';
 import '../modules/notifications_screen.dart';
 import '../modules/posts_screens.dart';
 import '../modules/swap_screens.dart';
-import '../modules/tickets_screens.dart';
 
-/// Sekme 4 — Profil & Taleplerim
+/// Sekme 4 — Profil & Hareketlerim
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key, this.onOpenMenu});
   final VoidCallback? onOpenMenu;
@@ -88,85 +87,108 @@ class ProfileScreen extends ConsumerWidget {
     final dorm = ref.watch(dormMapProvider)[me.dormitoryId];
     final blocks = ref.watch(blocksProvider(me.dormitoryId!)).value ?? [];
     final blockName = blocks.where((b) => b.id == me.blockId).map((b) => b.name).firstOrNull;
-    final tickets = ref.watch(myTicketsProvider);
 
     final themeMode = ref.watch(themeModeProvider);
+    final seedColor = ref.watch(appearanceProvider).seedColor;
+    final cardBase = auraHeaderBaseColor(context, seedColor);
 
     final muted = mutedTextColor(context);
     return Scaffold(
-      appBar: AppBar(
-        leading: onOpenMenu == null
-            ? null
-            : IconButton(
+      body: ListView(padding: const EdgeInsets.only(bottom: 72), children: [
+        AuraHeader(
+          style: AuraStyle.diagonalGlow,
+          seedColor: seedColor,
+          height: 92,
+          child: Row(children: [
+            if (onOpenMenu != null)
+              IconButton(
                 tooltip: 'Menü',
-                icon: const Icon(Icons.menu_rounded),
+                icon: const Icon(Icons.menu_rounded, color: Colors.white),
                 onPressed: onOpenMenu,
               ),
-        title: const Text('Profil & Taleplerim', style: TextStyle(fontWeight: FontWeight.w700)),
-        actions: [
-          IconButton(
-            tooltip: 'Görünüm & Ayarlar',
-            onPressed: () => _push(context, const AppearanceScreen()),
-            icon: const Icon(Icons.palette_outlined),
-          ),
-          IconButton(
-            tooltip: themeMode == ThemeMode.dark ? 'Açık Tema' : 'Koyu Tema',
-            onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
-            icon: Icon(themeMode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
-          ),
-          IconButton(onPressed: () => _push(context, const ProfileSetupScreen(edit: true)), icon: const Icon(Icons.edit_outlined)),
-        ],
-      ),
-      body: ListView(padding: const EdgeInsets.only(bottom: 72), children: [
-        // Dijital öğrenci kartı
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              gradient: const LinearGradient(
-                colors: [AppColors.primary, Color(0xFF284F5B)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+            const Expanded(
+              child: Text(
+                'Profil & Taleplerim',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18.5, color: Colors.white),
               ),
             ),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                const Icon(Icons.badge_outlined, color: Colors.white70),
-                const SizedBox(width: 8),
-                const Text('DİJİTAL ÖĞRENCİ KARTI', style: TextStyle(color: Colors.white70, letterSpacing: 1.2, fontSize: 11, fontWeight: FontWeight.w700)),
-                const Spacer(),
-                if (me.isEduVerified)
+            IconButton(
+              tooltip: 'Görünüm & Ayarlar',
+              onPressed: () => _push(context, const AppearanceScreen()),
+              icon: const Icon(Icons.palette_outlined, color: Colors.white),
+            ),
+            IconButton(
+              tooltip: themeMode == ThemeMode.dark ? 'Açık Tema' : 'Koyu Tema',
+              onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
+              icon: Icon(themeMode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, color: Colors.white),
+            ),
+            IconButton(
+              onPressed: () => _push(context, const ProfileSetupScreen(edit: true)),
+              icon: const Icon(Icons.edit_outlined, color: Colors.white),
+            ),
+          ]),
+        ),
+        // Dijital öğrenci kartı (üst dalga şeritli, alt gövde temiz yüzey)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+          child: AuraCard(
+            tint: cardBase,
+            variant: 3,
+            borderRadius: 20,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
-                    child: const Row(children: [
-                      Icon(Icons.verified, color: Colors.white, size: 14),
-                      SizedBox(width: 4),
-                      Text('Doğrulanmış (.edu.tr)', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
-                    ]),
-                  )
-                else if (me.registeredViaGsb)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
-                    child: const Row(children: [
-                      Icon(Icons.wifi, color: Colors.white, size: 14),
-                      SizedBox(width: 4),
-                      Text('Malatya GSB', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: cardBase.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      me.firstName.isEmpty ? '?' : me.firstName[0].toUpperCase(),
+                      style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 20, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(
+                        'DİJİTAL ÖĞRENCİ KARTI',
+                        style: TextStyle(color: muted, letterSpacing: 1.0, fontSize: 10.5, fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        me.fullName ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                      ),
                     ]),
                   ),
+                  if (me.isEduVerified)
+                    Pill('Doğrulanmış', color: Theme.of(context).colorScheme.primary, icon: Icons.verified)
+                  else if (me.registeredViaGsb)
+                    Pill('Malatya GSB', color: Theme.of(context).colorScheme.primary, icon: Icons.wifi),
+                ]),
+                const SizedBox(height: 12),
+                Text(me.email, style: TextStyle(color: muted, fontSize: 12.5)),
+                const SizedBox(height: 10),
+                if ([me.department ?? '', if (me.classYear != null) classLabels[me.classYear] ?? ''].any((s) => s.isNotEmpty)) ...[
+                  Text(
+                    [me.department ?? '', if (me.classYear != null) classLabels[me.classYear] ?? ''].where((s) => s.isNotEmpty).join(' • '),
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                  ),
+                  const SizedBox(height: 3),
+                ],
+                Text(
+                  [dorm?.name ?? '', ?blockName, if (me.roomNo != null) 'Oda ${me.roomNo}'].where((s) => s.isNotEmpty).join(' • '),
+                  style: TextStyle(color: muted, fontSize: 12.5),
+                ),
               ]),
-              const SizedBox(height: 16),
-              Text(me.fullName ?? '', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 2),
-              Text(me.email, style: const TextStyle(color: Colors.white70, fontSize: 13)),
-              const SizedBox(height: 12),
-              Text([me.department ?? '', if (me.classYear != null) classLabels[me.classYear] ?? ''].where((s) => s.isNotEmpty).join(' • '), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 2),
-              Text([dorm?.name ?? '', ?blockName, if (me.roomNo != null) 'Oda ${me.roomNo}'].where((s) => s.isNotEmpty).join(' • '), style: const TextStyle(color: Colors.white70)),
-            ]),
+            ),
           ),
         ),
 
@@ -174,73 +196,178 @@ class ProfileScreen extends ConsumerWidget {
         if (!me.isEduVerified)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Card(
+            child: AuraCard(
+              tint: cardBase,
+              variant: 0,
+              onTap: () => _verifyEduDialog(context, ref),
               child: ListTile(
-                leading: const Icon(Icons.school_outlined, color: AppColors.primary),
+                leading: Icon(Icons.school_outlined, color: Theme.of(context).colorScheme.primary),
                 title: const Text('Üniversite E-postası (.edu.tr) Doğrula', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
                 subtitle: const Text('İsteğe bağlı: Profilinde doğrulanmış öğrenci rozeti görünür.', style: TextStyle(fontSize: 12)),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => _verifyEduDialog(context, ref),
               ),
             ),
           ),
 
-        // Taleplerim — canlı durum
-        SectionTitle('Taleplerim', icon: Icons.assignment_outlined, trailing: TextButton(onPressed: () => _push(context, const MyTicketsScreen()), child: const Text('Tümü'))),
-        AsyncView<List<Ticket>>(
-          value: tickets,
-          onRetry: () => ref.invalidate(myTicketsProvider),
-          builder: (list) => list.isEmpty
-              ? Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text('Açık talebin yok.', style: TextStyle(color: muted)))
-              : Column(children: [for (final t in list.take(3)) TicketTile(t: t, onTap: () => _push(context, TicketDetailScreen(ticket: t, staffView: false)))]),
-        ),
-
-        // Hareketlerim (gruplanmış temiz kart)
+        // Hareketlerim (2 sütunlu şık AuraCard ızgarası)
         const SectionTitle('Hareketlerim', icon: Icons.history_rounded),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Card(
-            child: Column(children: [
-              _Tile(Icons.swap_horiz_rounded, 'Aktif Becayiş İlanım', () => _push(context, const MySwapScreen())),
-              const Divider(indent: 52),
-              _Tile(Icons.inbox_outlined, 'Gelen / Giden Eşleşme Talepleri', () => _push(context, const SwapRequestsScreen())),
-              const Divider(indent: 52),
-              _Tile(Icons.sell_outlined, 'İkinci El / Yol Arkadaşı İlanlarım', () => _push(context, const MyPostsScreen())),
-              const Divider(indent: 52),
-              _Tile(Icons.chat_bubble_outline, 'Sohbetlerim', () => _push(context, const ConversationsScreen())),
-              const Divider(indent: 52),
-              _Tile(Icons.notifications_outlined, 'Bildirimler', () => _push(context, const NotificationsScreen())),
-              const Divider(indent: 52),
-              _Tile(Icons.event_available_outlined, 'İzin Sayacı & Notlarım', () => _push(context, const LeaveScreen())),
-            ]),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final cols = constraints.maxWidth >= 600 ? 3 : 2;
+              final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(0.9, 1.3);
+              final extent = 104.0 + (textScale - 1.0).clamp(0.0, 0.35) * 50.0;
+              final items = <(IconData, String, Color, VoidCallback)>[
+                (Icons.swap_horiz_rounded, 'Aktif Becayiş İlanım', AppColors.community, () => _push(context, const MySwapScreen())),
+                (Icons.inbox_outlined, 'Eşleşme Talepleri', AppColors.info, () => _push(context, const SwapRequestsScreen())),
+                (Icons.sell_outlined, 'İlanlarım', AppColors.apricot, () => _push(context, const MyPostsScreen())),
+                (Icons.chat_bubble_outline, 'Sohbetlerim', cardBase, () => _push(context, const ConversationsScreen())),
+                (Icons.notifications_outlined, 'Bildirimler', AppColors.danger, () => _push(context, const NotificationsScreen())),
+                (Icons.event_available_outlined, 'İzin Sayacı & Notlar', AppColors.success, () => _push(context, const LeaveScreen())),
+              ];
+              final cardWidth = (constraints.maxWidth - (cols - 1) * 10) / cols;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (var i = 0; i < items.length; i++)
+                    SizedBox(
+                      width: cardWidth,
+                      height: extent,
+                      child: AuraCard(
+                        tint: items[i].$3,
+                        variant: i,
+                        onTap: items[i].$4,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 14, 12, 10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Row(children: [
+                                Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: items[i].$3.withValues(alpha: 0.13),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Icon(items[i].$1, size: 18, color: items[i].$3),
+                                ),
+                                const Spacer(),
+                                Icon(Icons.chevron_right_rounded, size: 18, color: muted),
+                              ]),
+                              Text(
+                                items[i].$2,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.8, height: 1.2),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ),
 
-        // Bildirim tercihleri (gruplanmış temiz kart)
+        // Bildirim tercihleri (ikonlu temiz AuraCard)
         const SectionTitle('Bildirim Tercihleri', icon: Icons.tune_rounded),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Card(
-            child: Column(children: [
-              for (final e in const {
-                'announcements': 'Resmi Yurt Duyuruları',
-                'tickets': 'Arıza / Talep Yanıtları',
-                'swaps': 'Becayiş Eşleşmeleri',
-                'meal_reminder': 'Günün Yemek Menüsü Hatırlatıcısı',
-              }.entries)
-                SwitchListTile(
-                  title: Text(e.value, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500)),
-                  value: me.pref(e.key),
-                  onChanged: (v) async {
-                    final prefs = {...me.prefs, e.key: v};
-                    if (await run(context, () => ref.read(coreRepoProvider).setPrefs(prefs))) ref.invalidate(profileProvider);
-                  },
-                ),
-            ]),
+          child: AuraCard(
+            tint: cardBase,
+            variant: 2,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Column(children: [
+                for (final e in const [
+                  ('swaps', 'Becayiş Eşleşmeleri', Icons.swap_horiz_rounded, AppColors.community),
+                  ('meal_reminder', 'Günün Yemek Menüsü Hatırlatıcısı', Icons.restaurant_menu_rounded, AppColors.apricot),
+                ]) ...[
+                  SwitchListTile(
+                    secondary: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: e.$4.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(e.$3, size: 18, color: e.$4),
+                    ),
+                    title: Text(e.$2, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    value: me.pref(e.$1),
+                    onChanged: (v) async {
+                      final prefs = {...me.prefs, e.$1: v};
+                      if (await run(context, () => ref.read(coreRepoProvider).setPrefs(prefs))) ref.invalidate(profileProvider);
+                    },
+                  ),
+                  if (e.$1 != 'meal_reminder') const Divider(indent: 62, height: 1),
+                ],
+              ]),
+            ),
           ),
         ),
 
         const SizedBox(height: 12),
+        Consumer(builder: (context, ref, _) {
+          final blocked = ref.watch(blockedUserIdsProvider).value ?? const <String>{};
+          if (blocked.isEmpty) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: AuraCard(
+              tint: AppColors.danger,
+              variant: 2,
+              child: ListTile(
+                contentPadding: const EdgeInsets.fromLTRB(16, 10, 12, 4),
+                leading: const Icon(Icons.block_outlined, color: AppColors.danger),
+                title: Text(AppI18n.t(context, 'Engellenen Kullanıcılar (${blocked.length})', 'Blocked Users (${blocked.length})')),
+                subtitle: Text(AppI18n.t(context, 'Engeli kaldırmak için dokunun', 'Tap to manage or unblock')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => showModalBottomSheet<void>(
+                  context: context,
+                  showDragHandle: true,
+                  builder: (ctx) => Consumer(builder: (ctx, ref, _) {
+                    final ids = (ref.watch(blockedUserIdsProvider).value ?? const <String>{}).toList();
+                    final names = ref.watch(profilesByIdsProvider(idsKey(ids))).value ?? {};
+                    if (ids.isEmpty) {
+                      return const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text('Engellenen kullanıcı kalmadı.'),
+                      );
+                    }
+                    return ListView.separated(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.all(16),
+                      itemCount: ids.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        final id = ids[i];
+                        final name = names[id]?.name ?? 'Öğrenci';
+                        return ListTile(
+                          leading: const CircleAvatar(child: Icon(Icons.person_off_outlined, size: 18)),
+                          title: Text(name),
+                          trailing: TextButton(
+                            onPressed: () async {
+                              if (await run(ctx, () => ref.read(communityRepoProvider).unblockUser(id), success: 'Engel kaldırıldı')) {
+                                ref.invalidate(blockedUserIdsProvider);
+                              }
+                            },
+                            child: const Text('Engeli Kaldır'),
+                          ),
+                        );
+                      },
+                    );
+                  }),
+                ),
+              ),
+            ),
+          );
+        }),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: OutlinedButton.icon(
@@ -252,6 +379,7 @@ class ProfileScreen extends ConsumerWidget {
               final ok = AppI18n.t(context, 'Çıkış Yap', 'Sign Out');
               if (await confirm(context, q, ok: ok)) {
                 if (isDemo) {
+                  await repo.signOut();
                   demoNotifier.disable();
                 } else {
                   await repo.signOut();
@@ -263,34 +391,71 @@ class ProfileScreen extends ConsumerWidget {
             style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
           ),
         ),
-      ]),
-    );
-  }
-}
-
-class _Tile extends StatelessWidget {
-  const _Tile(this.icon, this.title, this.onTap);
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final muted = mutedTextColor(context);
-    return ListTile(
-      dense: true,
-      leading: Container(
-        width: 32,
-        height: 32,
-        decoration: BoxDecoration(
-          color: AppColors.primary.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(9),
+        const SizedBox(height: 10),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: TextButton.icon(
+            onPressed: () async {
+              final isDemo = ref.read(demoModeProvider);
+              final demoNotifier = ref.read(demoModeProvider.notifier);
+              final repo = ref.read(coreRepoProvider);
+              final ctrl = TextEditingController();
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (d) => AlertDialog(
+                  title: Text(AppI18n.t(context, 'Hesabı Kalıcı Olarak Sil', 'Permanently Delete Account')),
+                  content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(
+                      AppI18n.t(
+                        context,
+                        'Profilin, mesajların, ilanların, izin kayıtların ve tüm kişisel verilerin kalıcı olarak silinecektir. Bu işlem geri alınamaz.',
+                        'Your profile, messages, listings, leave records, and all personal data will be permanently deleted. This action cannot be undone.',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: ctrl,
+                      decoration: InputDecoration(
+                        labelText: AppI18n.t(context, 'Onaylamak için SİL yazın', 'Type DELETE to confirm'),
+                      ),
+                    ),
+                  ]),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(d, false), child: Text(AppI18n.t(context, 'Vazgeç', 'Cancel'))),
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: AppColors.danger, minimumSize: const Size(110, 40)),
+                      onPressed: () {
+                        final txt = ctrl.text.trim().toUpperCase();
+                        if (txt == 'SİL' || txt == 'SIL' || txt == 'DELETE') {
+                          Navigator.pop(d, true);
+                        } else {
+                          toast(d, AppI18n.t(context, 'Lütfen onay kutusuna SİL yazın.', 'Please type DELETE to confirm.'), error: true);
+                        }
+                      },
+                      child: Text(AppI18n.t(context, 'Hesabımı Sil', 'Delete Account')),
+                    ),
+                  ],
+                ),
+              );
+              ctrl.dispose();
+              if (confirmed != true || !context.mounted) return;
+              final ok = await run(
+                context,
+                () => repo.deleteAccount(),
+                success: AppI18n.t(context, 'Hesabın ve verilerin kalıcı olarak silindi.', 'Your account and data have been deleted.'),
+              );
+              if (ok && isDemo) {
+                demoNotifier.disable();
+              }
+            },
+            icon: const Icon(Icons.delete_forever_outlined, color: AppColors.danger),
+            label: Text(
+              AppI18n.t(context, 'Hesabımı Kalıcı Olarak Sil', 'Permanently Delete Account'),
+              style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w700),
+            ),
+          ),
         ),
-        child: Icon(icon, color: AppColors.primary, size: 18),
-      ),
-      title: Text(title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500)),
-      trailing: Icon(Icons.chevron_right_rounded, color: muted, size: 20),
-      onTap: onTap,
+      ]),
     );
   }
 }

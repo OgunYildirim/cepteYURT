@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
@@ -83,12 +84,12 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
                 itemBuilder: (_, i) {
                   final t = list[i];
                   final mine = t.userId == me.id;
-                  return Card(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ForumDetailScreen(topic: t))),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
+                  return AuraCard(
+                    tint: Theme.of(context).colorScheme.primary,
+                    variant: i,
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ForumDetailScreen(topic: t))),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Row(children: [
                             Pill(t.category, color: AppColors.community),
@@ -139,7 +140,6 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
                             ]),
                           ]),
                         ]),
-                      ),
                     ),
                   );
                 },
@@ -159,15 +159,32 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
                 Text('Sadece öğrenciler görebilir • Maks. 3 gün', style: TextStyle(fontSize: 11, color: Colors.black54)),
               ]),
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.community,
-        foregroundColor: Colors.white,
-        onPressed: () async {
-          final created = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const ForumFormScreen()));
-          if (created == true) ref.invalidate(forumTopicsProvider);
-        },
-        icon: const Icon(Icons.add_comment_outlined),
-        label: const Text('Yeni Form Aç'),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: widget.embedded ? 56 : 0),
+        child: Material(
+          color: Theme.of(context).colorScheme.primary,
+          elevation: 3,
+          shadowColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.35),
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: () async {
+              final created = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const ForumFormScreen()));
+              if (created == true) ref.invalidate(forumTopicsProvider);
+            },
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.add_rounded, size: 17, color: Colors.white),
+                SizedBox(width: 5),
+                Text(
+                  'Yeni Form Aç',
+                  style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+              ]),
+            ),
+          ),
+        ),
       ),
       body: body,
     );
@@ -353,9 +370,11 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
           child: RefreshIndicator(
             onRefresh: () async => ref.invalidate(forumCommentsProvider(t.id)),
             child: ListView(padding: const EdgeInsets.all(16), children: [
-              Card(
+              AuraCard(
+                tint: Theme.of(context).colorScheme.primary,
+                variant: t.id.hashCode.abs(),
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Wrap(spacing: 6, runSpacing: 6, children: [
                       Pill(t.category, color: AppColors.community),
@@ -382,10 +401,12 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
                 onRetry: () => ref.invalidate(forumCommentsProvider(t.id)),
                 builder: (all) {
                   if (all.isEmpty) {
-                    return const Card(
+                    return AuraCard(
+                      tint: Theme.of(context).colorScheme.primary,
+                      variant: 1,
                       child: Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Text('Henüz yorum yok. İlk öneri veya cevabı sen yaz!', style: TextStyle(color: Colors.black54)),
+                        padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+                        child: Text('Henüz yorum yok. İlk öneri veya cevabı sen yaz!', style: TextStyle(color: mutedTextColor(context))),
                       ),
                     );
                   }
@@ -554,10 +575,11 @@ class _ForumCommentCard extends StatelessWidget {
   final String? replyToLabel;
 
   @override
-  Widget build(BuildContext context) => Card(
-        color: replyToLabel != null ? AppColors.community.withValues(alpha: 0.04) : null,
+  Widget build(BuildContext context) => AuraCard(
+        tint: Theme.of(context).colorScheme.primary,
+        variant: replyToLabel != null ? 2 : 0,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               CircleAvatar(

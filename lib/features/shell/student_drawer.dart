@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/app_i18n.dart';
+import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../auth/profile_setup_screen.dart';
 import '../profile/appearance_screen.dart';
 import '../modules/chat_screens.dart';
+import '../modules/contact_screen.dart';
 import '../modules/duty_pharmacies_screen.dart';
 import '../modules/gsb_wifi_connect_screen.dart';
 import '../modules/leave_screen.dart';
@@ -51,71 +53,77 @@ class StudentDrawer extends ConsumerWidget {
     ].where((s) => s.isNotEmpty).join(' • ');
 
     return Drawer(
-      child: SafeArea(
-        child: Column(children: [
-          // Üst profil kartı
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: () {
-                Navigator.pop(context);
-                onSelectTab(3);
-              },
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  gradient: const LinearGradient(
-                    colors: [AppColors.primary, AppColors.primarySoft],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: [
+        // Login ekranıyla uyumlu dalgalı auralı üst profil alanı
+        InkWell(
+          onTap: () {
+            Navigator.pop(context);
+            onSelectTab(3);
+          },
+          child: AuraHeader(
+            style: AuraStyle.leftSweep,
+            seedColor: ref.watch(appearanceProvider).seedColor,
+            height: 146,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    me.firstName.isEmpty ? '?' : me.firstName[0].toUpperCase(),
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 19),
                   ),
                 ),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        me.firstName.isEmpty ? '?' : me.firstName[0].toUpperCase(),
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 19),
-                      ),
+                const Spacer(),
+                if (me.isEduVerified)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(18),
                     ),
-                    const Spacer(),
-                    if (me.isEduVerified)
-                      const Pill('Doğrulanmış', color: Colors.white, icon: Icons.verified)
-                    else
-                      const Pill('cepteYURT', color: Colors.white),
-                  ]),
-                  const SizedBox(height: 12),
-                  Text(
-                    (me.fullName ?? '').isEmpty ? me.email : me.fullName!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15.5),
+                    child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.verified, size: 13, color: Colors.white),
+                      SizedBox(width: 4),
+                      Text('Doğrulanmış', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                    ]),
+                  )
+                else
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(9),
+                    child: Image.asset('assets/images/logo.png', width: 32, height: 32, fit: BoxFit.cover),
                   ),
-                  if (subtitle.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white70, fontSize: 11.8, height: 1.3),
-                    ),
-                  ],
-                ]),
+              ]),
+              const SizedBox(height: 12),
+              Text(
+                (me.fullName ?? '').isEmpty ? me.email : me.fullName!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
               ),
-            ),
+              if (subtitle.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white70, fontSize: 11.8, height: 1.3),
+                ),
+              ],
+            ]),
           ),
+        ),
 
-          Expanded(
+        Expanded(
+          child: SafeArea(
+            top: false,
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               children: [
@@ -193,6 +201,11 @@ class StudentDrawer extends ConsumerWidget {
                   label: AppI18n.t(context, 'İzin Sayacı & Notlarım', 'Leave & Notes'),
                   onTap: () => _open(context, const LeaveScreen()),
                 ),
+                _DrawerItem(
+                  icon: Icons.support_agent_outlined,
+                  label: AppI18n.t(context, 'İletişim & Destek', 'Contact & Support'),
+                  onTap: () => _open(context, const ContactScreen()),
+                ),
                 const Padding(padding: EdgeInsets.symmetric(vertical: 8, horizontal: 6), child: Divider()),
                 _SectionLabel(AppI18n.t(context, 'Hesap', 'Account'), muted),
                 _DrawerItem(
@@ -239,6 +252,7 @@ class StudentDrawer extends ConsumerWidget {
               ],
             ),
           ),
+        ),
 
           // Alt çıkış alanı
           Padding(
@@ -273,7 +287,6 @@ class StudentDrawer extends ConsumerWidget {
             ]),
           ),
         ]),
-      ),
     );
   }
 }

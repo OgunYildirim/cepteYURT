@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../core/duty_pharmacy_service.dart';
 import '../../data/providers.dart';
@@ -26,12 +27,12 @@ class DutyPharmacyCardWidget extends ConsumerWidget {
     final muted = mutedTextColor(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Card(
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DutyPharmaciesScreen())),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
+      child: AuraCard(
+        tint: Theme.of(context).colorScheme.primary,
+        variant: 2,
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DutyPharmaciesScreen())),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
             child: Row(children: [
               Container(
                 width: 44,
@@ -63,7 +64,6 @@ class DutyPharmacyCardWidget extends ConsumerWidget {
               Icon(Icons.chevron_right_rounded, color: muted),
             ]),
           ),
-        ),
       ),
     );
   }
@@ -94,25 +94,27 @@ class _DutyPharmaciesScreenState extends ConsumerState<DutyPharmaciesScreen> {
     final async = ref.watch(dutyPharmaciesProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Malatya Nöbetçi Eczane', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-          Text('Canlı veri • Malatya Eczacı Odası', style: TextStyle(fontSize: 11, color: Colors.black54)),
-        ]),
-        actions: [
-          IconButton(
-            tooltip: 'Yenile',
-            icon: const Icon(Icons.refresh),
-            onPressed: () => ref.invalidate(dutyPharmaciesProvider),
-          ),
-          IconButton(
-            tooltip: 'Resmi Sayfayı Aç',
-            icon: const Icon(Icons.open_in_new),
-            onPressed: () => _openExternal(Uri.parse(officialMalatyaPharmacyUrl), 'Resmi sayfa açılamadı.'),
-          ),
-        ],
-      ),
-      body: async.when(
+      body: Column(children: [
+        AuraModuleHeader(
+          title: 'Malatya Nöbetçi Eczane',
+          subtitle: 'Canlı veri • Malatya Eczacı Odası',
+          style: AuraStyle.centerArch,
+          seedColor: ref.watch(appearanceProvider).seedColor,
+          actions: [
+            IconButton(
+              tooltip: 'Yenile',
+              icon: const Icon(Icons.refresh, color: Colors.white),
+              onPressed: () => ref.invalidate(dutyPharmaciesProvider),
+            ),
+            IconButton(
+              tooltip: 'Resmi Sayfayı Aç',
+              icon: const Icon(Icons.open_in_new, color: Colors.white),
+              onPressed: () => _openExternal(Uri.parse(officialMalatyaPharmacyUrl), 'Resmi sayfa açılamadı.'),
+            ),
+          ],
+        ),
+        Expanded(
+          child: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(
           child: Padding(
@@ -161,10 +163,11 @@ class _DutyPharmaciesScreenState extends ConsumerState<DutyPharmaciesScreen> {
             child: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-                child: Card(
-                  color: AppColors.success.withValues(alpha: 0.06),
+                child: AuraCard(
+                  tint: Theme.of(context).colorScheme.primary,
+                  variant: 0,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    padding: const EdgeInsets.fromLTRB(12, 18, 12, 10),
                     child: Row(children: [
                       const Icon(Icons.verified_outlined, size: 18, color: AppColors.success),
                       const SizedBox(width: 8),
@@ -220,6 +223,8 @@ class _DutyPharmaciesScreenState extends ConsumerState<DutyPharmaciesScreen> {
           );
         },
       ),
+        ),
+      ]),
     );
   }
 }
@@ -237,9 +242,11 @@ class _DutyPharmacyCard extends StatelessWidget {
   final VoidCallback onCall, onMap, onCopy, onShare;
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => AuraCard(
+        tint: AppColors.danger,
+        variant: pharmacy.name.length,
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Container(

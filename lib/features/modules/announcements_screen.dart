@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
@@ -19,8 +20,14 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
     final dormId = ref.watch(meProvider).dormitoryId!;
     final anns = ref.watch(announcementsProvider(dormId));
     return Scaffold(
-      appBar: AppBar(title: const Text('Resmi Duyurular')),
-      body: AsyncView<List<Announcement>>(
+      body: Column(children: [
+        AuraModuleHeader(
+          title: 'Resmi Duyurular',
+          style: AuraStyle.leftSweep,
+          seedColor: ref.watch(appearanceProvider).seedColor,
+        ),
+        Expanded(
+          child: AsyncView<List<Announcement>>(
         value: anns,
         onRetry: () => ref.invalidate(announcementsProvider(dormId)),
         builder: (list) {
@@ -42,6 +49,8 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
           );
         },
       ),
+        ),
+      ]),
     );
   }
 }
@@ -52,28 +61,31 @@ class AnnouncementCard extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => Card(
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AnnouncementDetailScreen(a: a))),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                if (a.isUrgent) ...[const Pill('ACİL', color: AppColors.danger, icon: Icons.warning_amber_rounded), const SizedBox(width: 6)],
-                Pill(a.category),
-                const Spacer(),
-                Text(fmtDate(a.publishedAt), style: const TextStyle(fontSize: 12, color: Colors.black54)),
-                ?trailing,
-              ]),
-              const SizedBox(height: 8),
-              Text(a.title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-              const SizedBox(height: 4),
-              Text(a.body, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black54)),
-            ]),
-          ),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final muted = mutedTextColor(context);
+    final tint = a.isUrgent ? AppColors.danger : Theme.of(context).colorScheme.primary;
+    return AuraCard(
+      tint: tint,
+      variant: a.title.length,
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AnnouncementDetailScreen(a: a))),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            if (a.isUrgent) ...[const Pill('ACİL', color: AppColors.danger, icon: Icons.warning_amber_rounded), const SizedBox(width: 6)],
+            Pill(a.category, color: tint),
+            const Spacer(),
+            Text(fmtDate(a.publishedAt), style: TextStyle(fontSize: 12, color: muted)),
+            ?trailing,
+          ]),
+          const SizedBox(height: 8),
+          Text(a.title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+          const SizedBox(height: 4),
+          Text(a.body, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted)),
+        ]),
+      ),
+    );
+  }
 }
 
 class AnnouncementDetailScreen extends StatelessWidget {

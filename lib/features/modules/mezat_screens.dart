@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../data/repos.dart';
@@ -21,12 +22,12 @@ class MezatCardWidget extends ConsumerWidget {
     final muted = mutedTextColor(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Card(
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MezatScreen())),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
+      child: AuraCard(
+        tint: Theme.of(context).colorScheme.primary,
+        variant: 1,
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MezatScreen())),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
             child: Row(children: [
               Container(
                 width: 44,
@@ -61,7 +62,6 @@ class MezatCardWidget extends ConsumerWidget {
               Icon(Icons.chevron_right_rounded, color: muted),
             ]),
           ),
-        ),
       ),
     );
   }
@@ -158,12 +158,12 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
                   final m = list[i];
                   final mine = m.userId == me.id;
                   final accent = m.isKiralik ? AppColors.community : AppColors.primary;
-                  return Card(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MezatDetailScreen(item: m))),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
+                  return AuraCard(
+                    tint: Theme.of(context).colorScheme.primary,
+                    variant: i,
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MezatDetailScreen(item: m))),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Row(children: [
                             Pill(m.typeLabel, color: accent),
@@ -211,7 +211,6 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
                             const Icon(Icons.chat_bubble_outline, size: 15, color: AppColors.primary),
                           ]),
                         ]),
-                      ),
                     ),
                   );
                 },
@@ -231,15 +230,18 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
                 Text('Sadece öğrencilere açık • Mesajlaşmalı iletişim', style: TextStyle(fontSize: 11, color: Colors.black54)),
               ]),
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: const Color(0xFFB45309),
-        foregroundColor: Colors.white,
-        onPressed: () async {
-          final created = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const MezatFormScreen()));
-          if (created == true) ref.invalidate(mezatItemsProvider);
-        },
-        icon: const Icon(Icons.add_business_outlined),
-        label: const Text('İlan Ver'),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: widget.embedded ? 56 : 0),
+        child: FloatingActionButton.extended(
+          backgroundColor: const Color(0xFFB45309),
+          foregroundColor: Colors.white,
+          onPressed: () async {
+            final created = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const MezatFormScreen()));
+            if (created == true) ref.invalidate(mezatItemsProvider);
+          },
+          icon: const Icon(Icons.add_business_outlined),
+          label: const Text('İlan Ver'),
+        ),
       ),
       body: body,
     );
@@ -479,9 +481,11 @@ class MezatDetailScreen extends ConsumerWidget {
             child: Icon(Icons.storefront_outlined, size: 52, color: accent),
           ),
         const SizedBox(height: 14),
-        Card(
+        AuraCard(
+          tint: Theme.of(context).colorScheme.primary,
+          variant: item.id.hashCode.abs(),
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Wrap(spacing: 6, runSpacing: 6, children: [
                 Pill(item.typeLabel, color: accent),
@@ -506,10 +510,11 @@ class MezatDetailScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 14),
         if (mine)
-          Card(
-            color: AppColors.primary.withValues(alpha: 0.06),
+          AuraCard(
+            tint: Theme.of(context).colorScheme.primary,
+            variant: 2,
             child: Padding(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
               child: Consumer(
                 builder: (context, ref, _) {
                   final phone = ref.watch(mezatPhoneProvider(item.id)).value;

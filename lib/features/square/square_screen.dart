@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/core.dart';
+import '../../core/aura_header.dart';
+import '../../data/providers.dart';
 import '../../models/models.dart';
 import '../modules/chat_screens.dart';
 import '../modules/forum_screens.dart';
@@ -11,40 +13,41 @@ import '../modules/swap_screens.dart';
 
 /// Sekme 3 — Öğrenci Meydanı: Becayiş, İkinci El, Yol Arkadaşı, Ortak Sipariş
 /// ve diğer öğrenci topluluk alanları (Yurt memurlarına tamamen kapalı).
-class SquareScreen extends StatelessWidget {
+class SquareScreen extends ConsumerWidget {
   const SquareScreen({super.key, this.onOpenMenu});
   final VoidCallback? onOpenMenu;
 
   @override
-  Widget build(BuildContext context) {
-    final muted = mutedTextColor(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final seedColor = ref.watch(appearanceProvider).seedColor;
     return DefaultTabController(
       length: 10,
       child: Scaffold(
-        appBar: AppBar(
-          leading: onOpenMenu == null
-              ? null
-              : IconButton(
+        body: Column(children: [
+          AuraHeader(
+            style: AuraStyle.centerArch,
+            seedColor: seedColor,
+            height: 94,
+            child: Row(children: [
+              if (onOpenMenu != null) ...[
+                IconButton(
                   tooltip: 'Menü',
-                  icon: const Icon(Icons.menu_rounded),
+                  icon: const Icon(Icons.menu_rounded, color: Colors.white),
                   onPressed: onOpenMenu,
                 ),
-          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Öğrenci Meydanı', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17.5)),
-            Text('Yalnızca öğrencilere açık sosyal alan', style: TextStyle(fontSize: 11, color: muted, fontWeight: FontWeight.w400)),
-          ]),
-          actions: [
-            IconButton(
-              tooltip: 'Sohbetlerim',
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ConversationsScreen())),
-              icon: const Icon(Icons.chat_bubble_outline_rounded),
-            ),
-            const Padding(
-              padding: EdgeInsets.only(right: 12),
-              child: Center(child: Pill('Memura Kapalı', color: AppColors.community, icon: Icons.lock_outline)),
-            ),
-          ],
-          bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
+              ],
+              const Expanded(
+                child: Text('Öğrenci Meydanı', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: Colors.white)),
+              ),
+              IconButton(
+                tooltip: 'Sohbetlerim',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ConversationsScreen())),
+                icon: const Icon(Icons.chat_bubble_outline_rounded, color: Colors.white, size: 21),
+              ),
+            ]),
+          ),
+          const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
             Tab(text: 'Toplu Forum'),
             Tab(text: 'Mezat'),
             Tab(text: 'Becayiş (Nakil)'),
@@ -56,18 +59,20 @@ class SquareScreen extends StatelessWidget {
             Tab(text: 'Oyun & Spor'),
             Tab(text: 'Yetenek & Mekan'),
           ]),
-        ),
-        body: const TabBarView(children: [
-          ForumScreen(embedded: true),
-          MezatScreen(embedded: true),
-          SwapScreen(embedded: true),
-          PostsScreen(kind: PostKind.secondHand, embedded: true),
-          PostsScreen(kind: PostKind.ride, embedded: true),
-          PostsScreen(kind: PostKind.groupOrder, embedded: true),
-          PostsScreen(kind: PostKind.borrow, embedded: true),
-          PostsScreen(kind: PostKind.cargo, embedded: true),
-          PostsScreen(kind: PostKind.game, embedded: true),
-          _SkillAndPlacesTab(),
+          const Expanded(
+            child: TabBarView(children: [
+              ForumScreen(embedded: true),
+              MezatScreen(embedded: true),
+              SwapScreen(embedded: true),
+              PostsScreen(kind: PostKind.secondHand, embedded: true),
+              PostsScreen(kind: PostKind.ride, embedded: true),
+              PostsScreen(kind: PostKind.groupOrder, embedded: true),
+              PostsScreen(kind: PostKind.borrow, embedded: true),
+              PostsScreen(kind: PostKind.cargo, embedded: true),
+              PostsScreen(kind: PostKind.game, embedded: true),
+              _SkillAndPlacesTab(),
+            ]),
+          ),
         ]),
       ),
     );

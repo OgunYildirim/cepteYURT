@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
@@ -45,11 +46,13 @@ class _LeaveTab extends ConsumerWidget {
           final quota = me.leaveQuota;
           final left = (quota - used).clamp(0, quota);
           return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [
-            Card(
+            AuraCard(
+              tint: Theme.of(context).colorScheme.primary,
+              variant: 0,
               child: Padding(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
                 child: Column(children: [
-                  Text('$year yılı kalan izin', style: const TextStyle(color: Colors.black54)),
+                  Text('$year yılı kalan izin', style: TextStyle(color: mutedTextColor(context))),
                   Text('$left gün', style: Theme.of(context).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w900, color: left == 0 ? AppColors.danger : AppColors.primary)),
                   const SizedBox(height: 12),
                   LinearProgressIndicator(value: quota == 0 ? 0 : (used / quota).clamp(0, 1), minHeight: 10, borderRadius: BorderRadius.circular(5)),
@@ -76,8 +79,12 @@ class _LeaveTab extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 12),
-            Card(
-              child: ListTile(
+            AuraCard(
+              tint: Theme.of(context).colorScheme.primary,
+              variant: 1,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: ListTile(
                 leading: const CircleAvatar(
                   backgroundColor: Color(0x1F0F766E),
                   child: Icon(Icons.access_time_filled, color: AppColors.primary),
@@ -104,22 +111,30 @@ class _LeaveTab extends ConsumerWidget {
                   },
                   child: Text(me.curfewReminder ?? 'Ayarla'),
                 ),
+                ),
               ),
             ),
             const SectionTitle('Kullandığım izinler'),
             if (list.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('Henüz izin kaydı yok.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54))),
             for (final e in list)
-              Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: const Icon(Icons.event_available_outlined),
-                  title: Text('${fmtShortDate(e.start)} – ${fmtShortDate(e.end)}'),
-                  subtitle: Text('${e.days} gün${e.note == null ? '' : ' • ${e.note}'}'),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () async {
-                      if (await run(context, () => repo.deleteLeave(e.id))) ref.invalidate(leaveProvider);
-                    },
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: AuraCard(
+                  tint: Theme.of(context).colorScheme.primary,
+                  variant: e.id.hashCode.abs(),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: ListTile(
+                      leading: const Icon(Icons.event_available_outlined),
+                      title: Text('${fmtShortDate(e.start)} – ${fmtShortDate(e.end)}'),
+                      subtitle: Text('${e.days} gün${e.note == null ? '' : ' • ${e.note}'}'),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () async {
+                          if (await run(context, () => repo.deleteLeave(e.id))) ref.invalidate(leaveProvider);
+                        },
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -177,15 +192,20 @@ class _NotesTabState extends ConsumerState<_NotesTab> {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                   itemCount: list.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (_, i) => Card(
-                    child: ListTile(
-                      title: Text(list[i].body),
-                      subtitle: Text(timeAgo(list[i].createdAt)),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () async {
-                          if (await run(context, () => repo.deleteNote(list[i].id))) ref.invalidate(notesProvider);
-                        },
+                  itemBuilder: (_, i) => AuraCard(
+                    tint: Theme.of(context).colorScheme.primary,
+                    variant: i,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: ListTile(
+                        title: Text(list[i].body),
+                        subtitle: Text(timeAgo(list[i].createdAt)),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () async {
+                            if (await run(context, () => repo.deleteNote(list[i].id))) ref.invalidate(notesProvider);
+                          },
+                        ),
                       ),
                     ),
                   ),

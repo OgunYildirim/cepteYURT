@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../core/gsb_wifi_service.dart';
+import '../auth/auth_motion.dart';
 
 /// Ana Sayfa ve Hizmetler için **Otomatik GSB Wi-Fi Bağlantı** kart widget’ı.
 class GsbWifiConnectCard extends StatelessWidget {
@@ -15,12 +17,12 @@ class GsbWifiConnectCard extends StatelessWidget {
     final muted = mutedTextColor(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Card(
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GsbWifiConnectScreen())),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
+      child: AuraCard(
+        tint: Theme.of(context).colorScheme.primary,
+        variant: 0,
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GsbWifiConnectScreen())),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
             child: Row(children: [
               Container(
                 width: 44,
@@ -57,7 +59,6 @@ class GsbWifiConnectCard extends StatelessWidget {
               Icon(Icons.chevron_right_rounded, color: muted),
             ]),
           ),
-        ),
       ),
     );
   }
@@ -271,32 +272,28 @@ class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
                 : _tickerMessages[_tickerIndex];
 
     return Scaffold(
-      appBar: AppBar(
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Otomatik GSB Wi-Fi', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17.5)),
-          Text(
-            'Uygulama içi hızlı bağlantı',
-            style: TextStyle(fontSize: 11, color: muted, fontWeight: FontWeight.w400),
-          ),
-        ]),
-        actions: [
-          IconButton(
-            tooltip: 'Wi-Fi Ayarları',
-            icon: const Icon(Icons.wifi_find_rounded),
-            onPressed: GsbWifiService.openWifiSettings,
-          ),
-        ],
-      ),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: Column(children: [
+        AuraModuleHeader(
+          title: 'Otomatik GSB Wi-Fi',
+          subtitle: 'Uygulama içi hızlı bağlantı',
+          style: AuraStyle.diagonalGlow,
+          seedColor: Theme.of(context).colorScheme.primary,
+          actions: [
+            IconButton(
+              tooltip: 'Wi-Fi Ayarları',
+              icon: const Icon(Icons.wifi_find_rounded, color: Colors.white),
+              onPressed: GsbWifiService.openWifiSettings,
+            ),
+          ],
+        ),
+        Expanded(
+          child: ListView(padding: const EdgeInsets.all(16), children: [
         // Canlı akış şeridi — bağlantı sağlandığında tek onay mesajına döner
-        Card(
-          color: statusAccent.withValues(alpha: isDark ? 0.16 : 0.08),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: BorderSide(color: statusAccent.withValues(alpha: isDark ? 0.42 : 0.28)),
-          ),
+        AuraCard(
+          tint: statusAccent,
+          variant: 0,
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 if (_connected)
@@ -338,14 +335,11 @@ class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
         const SizedBox(height: 12),
 
         // Gizlilik ve ilk giriş açıklaması (açık/koyu tema okunaklı)
-        Card(
-          color: privacyAccent.withValues(alpha: isDark ? 0.12 : 0.06),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: BorderSide(color: privacyAccent.withValues(alpha: isDark ? 0.35 : 0.24)),
-          ),
+        AuraCard(
+          tint: privacyAccent,
+          variant: 1,
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Icon(Icons.verified_user_outlined, color: privacyAccent, size: 22),
               const SizedBox(width: 10),
@@ -364,9 +358,11 @@ class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
         if (_loadingCreds)
           const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))
         else if (_hasCreds) ...[
-          Card(
+          AuraCard(
+            tint: scheme.primary,
+            variant: 2,
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Row(children: [
                   Icon(Icons.lock_clock_outlined, color: scheme.primary),
@@ -384,10 +380,14 @@ class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
                   style: TextStyle(fontSize: 12.5, color: muted),
                 ),
                 const SizedBox(height: 14),
-                FilledButton.icon(
+                MotionPrimaryButton(
+                  state: _connecting ? SubmitButtonState.busy : SubmitButtonState.idle,
                   onPressed: _connecting ? null : _quickReconnect,
-                  icon: Icon(_connected ? Icons.refresh_rounded : Icons.bolt_rounded),
-                  label: Text(_connected ? 'Bağlantıyı Yenile' : 'GSB Wi-Fi’ye Otomatik Bağlan'),
+                  label: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(_connected ? Icons.refresh_rounded : Icons.bolt_rounded),
+                    const SizedBox(width: 8),
+                    Text(_connected ? 'Bağlantıyı Yenile' : 'GSB Wi-Fi’ye Otomatik Bağlan'),
+                  ]),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
@@ -412,9 +412,11 @@ class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
             ),
           ),
         ] else ...[
-          Card(
+          AuraCard(
+            tint: scheme.primary,
+            variant: 2,
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Text('İlk Bağlantı Bilgileri', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: scheme.onSurface)),
                 const SizedBox(height: 4),
@@ -449,10 +451,14 @@ class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                FilledButton.icon(
+                MotionPrimaryButton(
+                  state: _connecting ? SubmitButtonState.busy : SubmitButtonState.idle,
                   onPressed: _connecting ? null : _saveAndConnect,
-                  icon: const Icon(Icons.wifi_rounded),
-                  label: const Text('Şifrele ve GSB Wi-Fi’ye Bağlan'),
+                  label: const Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.wifi_rounded),
+                    SizedBox(width: 8),
+                    Text('Şifrele ve GSB Wi-Fi’ye Bağlan'),
+                  ]),
                 ),
               ]),
             ),
@@ -469,6 +475,8 @@ class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
           'İpucu: Giriş yanıt vermezse mobil veriyi geçici olarak kapatıp tekrar deneyebilirsiniz. '
           'Portal CAPTCHA isterse güvenlik nedeniyle işlem otomatik olarak durdurulur.',
           style: TextStyle(fontSize: 11.5, color: muted, height: 1.4),
+        ),
+      ]),
         ),
       ]),
     );

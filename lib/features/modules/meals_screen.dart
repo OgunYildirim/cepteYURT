@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
+import 'shared.dart';
 
 /// İçinde bulunulan ayın tüm günlük menüleri (1. günden ay sonuna kadar)
 final weekMealsProvider = FutureProvider.autoDispose.family<List<Meal>, String>((ref, dormId) {
@@ -29,18 +31,22 @@ final mealExtrasProvider = FutureProvider.autoDispose.family<MealExtras, String>
 });
 
 /// 4.4 Yemek Menüsü, Oylama ve Menü Talep–İstek
-class MealsScreen extends StatelessWidget {
+class MealsScreen extends ConsumerWidget {
   const MealsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => DefaultTabController(
+  Widget build(BuildContext context, WidgetRef ref) => DefaultTabController(
         length: 2,
         child: Scaffold(
-          appBar: AppBar(
-            title: const Text('Yemek Menüsü & Talep'),
-            bottom: const TabBar(tabs: [Tab(text: 'Menü & Puanlama'), Tab(text: 'Talep – İstek')]),
-          ),
-          body: const TabBarView(children: [_DailyMenuTab(), MealRequestsTab()]),
+          body: Column(children: [
+            AuraModuleHeader(
+              title: 'Yemek Menüsü & Talep',
+              style: AuraStyle.rightSwoop,
+              seedColor: ref.watch(appearanceProvider).seedColor,
+            ),
+            const TabBar(tabs: [Tab(text: 'Menü & Puanlama'), Tab(text: 'Talep – İstek')]),
+            const Expanded(child: TabBarView(children: [_DailyMenuTab(), MealRequestsTab()])),
+          ]),
         ),
       );
 }
@@ -162,12 +168,17 @@ class _MealCard extends ConsumerWidget {
     final extras = ref.watch(mealExtrasProvider(meal.id));
     final repo = ref.read(coreRepoProvider);
 
+    final scheme = Theme.of(context).colorScheme;
+    final muted = mutedTextColor(context);
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(children: [
-        Card(
+        AuraCard(
+          tint: scheme.primary,
+          variant: 0,
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Text(meal.kindLabel, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
@@ -176,8 +187,8 @@ class _MealCard extends ConsumerWidget {
               ]),
               const SizedBox(height: 10),
               for (final item in meal.items)
-                Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [const Icon(Icons.circle, size: 6, color: AppColors.primary), const SizedBox(width: 10), Expanded(child: Text(item, style: const TextStyle(fontSize: 15)))])),
-              if (meal.note != null && meal.note!.isNotEmpty) ...[const SizedBox(height: 8), Text(meal.note!, style: const TextStyle(color: Colors.black54, fontStyle: FontStyle.italic))],
+                Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [Icon(Icons.circle, size: 6, color: scheme.primary), const SizedBox(width: 10), Expanded(child: Text(item, style: const TextStyle(fontSize: 15)))])),
+              if (meal.note != null && meal.note!.isNotEmpty) ...[const SizedBox(height: 8), Text(meal.note!, style: TextStyle(color: muted, fontStyle: FontStyle.italic))],
             ]),
           ),
         ),
@@ -186,9 +197,11 @@ class _MealCard extends ConsumerWidget {
           value: extras,
           builder: (x) => Column(children: [
             // Puanlama — öğün başına tek oy
-            Card(
+            AuraCard(
+              tint: scheme.primary,
+              variant: 1,
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
                 child: Column(children: [
                   Row(children: [
                     const Text('Puanla', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -209,15 +222,17 @@ class _MealCard extends ConsumerWidget {
                         icon: Icon((x.myRating ?? 0) >= s ? Icons.star_rounded : Icons.star_outline_rounded, color: AppColors.apricot),
                       ),
                   ]),
-                  Text(x.myRating != null ? 'Bu öğüne ${x.myRating} yıldız verdin.' : canVote ? 'Her öğrenci öğün başına 1 kez oy kullanabilir.' : 'Puanlama yemek gününde açılır.', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                  Text(x.myRating != null ? 'Bu öğüne ${x.myRating} yıldız verdin.' : canVote ? 'Her öğrenci öğün başına 1 kez oy kullanabilir.' : 'Puanlama yemek gününde açılır.', style: TextStyle(color: muted, fontSize: 12)),
                 ]),
               ),
             ),
             const SizedBox(height: 12),
             // Tercih oylaması — canlı oran
-            Card(
+            AuraCard(
+              tint: scheme.primary,
+              variant: 2,
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text('Nerede yedin?', style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 10),
@@ -301,14 +316,19 @@ class _MealCommentsSectionState extends ConsumerState<_MealCommentsSection> {
     final queryKey = (dormId: widget.dormId, date: selectedDay, kind: widget.kind);
     final myId = ref.watch(meProvider).id;
 
+    final scheme = Theme.of(context).colorScheme;
+    final muted = mutedTextColor(context);
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Card(
+      child: AuraCard(
+        tint: scheme.primary,
+        variant: 3,
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              const Icon(Icons.forum_outlined, size: 19, color: AppColors.primary),
+              Icon(Icons.forum_outlined, size: 19, color: scheme.primary),
               const SizedBox(width: 8),
               const Expanded(
                 child: Text('Günlük Yemekhane Yorumları', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
@@ -321,7 +341,7 @@ class _MealCommentsSectionState extends ConsumerState<_MealCommentsSection> {
             const SizedBox(height: 6),
             Text(
               'Sabah kahvaltısı: 06:00–16:00 • Akşam yemeği: 16:00–23:00',
-              style: const TextStyle(fontSize: 11.5, color: Colors.black54),
+              style: TextStyle(fontSize: 11.5, color: muted),
             ),
             const SizedBox(height: 10),
             if (!isOpen)
@@ -395,7 +415,9 @@ class _MealCommentsSectionState extends ConsumerState<_MealCommentsSection> {
               AsyncView<List<MealComment>>(
                 value: ref.watch(mealCommentsProvider(queryKey)),
                 onRetry: () => ref.invalidate(mealCommentsProvider(queryKey)),
-                builder: (list) {
+                builder: (rawList) {
+                  final blocked = ref.watch(blockedUserIdsProvider).value ?? const <String>{};
+                  final list = rawList.where((c) => c.userId == myId || !blocked.contains(c.userId)).toList();
                   if (list.isEmpty) {
                     return const Padding(
                       padding: EdgeInsets.symmetric(vertical: 12),
@@ -407,51 +429,73 @@ class _MealCommentsSectionState extends ConsumerState<_MealCommentsSection> {
                     );
                   }
                   final names = ref.watch(profilesByIdsProvider(idsKey(list.map((e) => e.userId)))).value ?? {};
+                  final preview = list.take(5).toList();
                   return Column(children: [
-                    for (var i = 0; i < list.length; i++) ...[
+                    for (var i = 0; i < preview.length; i++) ...[
                       if (i > 0) const Divider(height: 12),
-                      Builder(builder: (context) {
-                        final cm = list[i];
-                        final author = names[cm.userId]?.name ?? 'Öğrenci';
-                        final mine = cm.userId == myId;
-                        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          CircleAvatar(
-                            radius: 15,
-                            backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-                            child: Text(
-                              author.isEmpty ? 'Ö' : author[0].toUpperCase(),
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.primary),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Row(children: [
-                                Flexible(
-                                  child: Text(author, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                      _MealCommentTile(
+                        comment: preview[i],
+                        author: names[preview[i].userId]?.name ?? 'Öğrenci',
+                        mine: preview[i].userId == myId,
+                        onDeleted: () => ref.invalidate(mealCommentsProvider(queryKey)),
+                      ),
+                    ],
+                    if (list.length > 5) ...[
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () => showModalBottomSheet<void>(
+                            context: context,
+                            isScrollControlled: true,
+                            showDragHandle: true,
+                            builder: (_) => DraggableScrollableSheet(
+                              expand: false,
+                              initialChildSize: 0.7,
+                              minChildSize: 0.45,
+                              maxChildSize: 0.92,
+                              builder: (ctx, scrollCtrl) => Column(children: [
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                                  child: Row(children: [
+                                    const Icon(Icons.forum_outlined, size: 20, color: AppColors.primary),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'Tüm Yorumlar (${list.length})',
+                                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                                      ),
+                                    ),
+                                  ]),
                                 ),
-                                const SizedBox(width: 6),
-                                Text(fmtTime(cm.createdAt), style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                                const Divider(height: 1),
+                                Expanded(
+                                  child: ListView.separated(
+                                    controller: scrollCtrl,
+                                    padding: const EdgeInsets.all(16),
+                                    itemCount: list.length,
+                                    separatorBuilder: (_, _) => const Divider(height: 16),
+                                    itemBuilder: (_, idx) {
+                                      final cm = list[idx];
+                                      return _MealCommentTile(
+                                        comment: cm,
+                                        author: names[cm.userId]?.name ?? 'Öğrenci',
+                                        mine: cm.userId == myId,
+                                        onDeleted: () {
+                                          ref.invalidate(mealCommentsProvider(queryKey));
+                                          if (ctx.mounted) Navigator.pop(ctx);
+                                        },
+                                      );
+                                    },
+                                  ),
+                                ),
                               ]),
-                              const SizedBox(height: 2),
-                              Text(cm.body, style: const TextStyle(fontSize: 13.5, height: 1.3)),
-                            ]),
-                          ),
-                          if (mine)
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              tooltip: 'Yorumu sil',
-                              icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
-                              onPressed: () async {
-                                if (!await confirm(context, 'Yorumun silinsin mi?', ok: 'Sil')) return;
-                                if (!context.mounted) return;
-                                if (await run(context, () => ref.read(coreRepoProvider).deleteMealComment(cm.id), success: 'Yorum silindi')) {
-                                  ref.invalidate(mealCommentsProvider(queryKey));
-                                }
-                              },
                             ),
-                        ]);
-                      }),
+                          ),
+                          icon: const Icon(Icons.expand_more_rounded, size: 18),
+                          label: Text('Tümünü Gör (${list.length})'),
+                        ),
+                      ),
                     ],
                   ]);
                 },
@@ -529,8 +573,12 @@ class _MealRequestsTabState extends ConsumerState<MealRequestsTab> {
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (_, i) {
                     final r = list[i];
-                    return Card(
-                      child: ListTile(
+                    return AuraCard(
+                      tint: Theme.of(context).colorScheme.primary,
+                      variant: i,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: ListTile(
                         title: Text(r.body),
                         subtitle: Text(timeAgo(r.createdAt)),
                         trailing: widget.staff
@@ -553,11 +601,94 @@ class _MealRequestsTabState extends ConsumerState<MealRequestsTab> {
                                 ),
                               ]),
                       ),
+                    ),
                     );
                   },
                 ),
         ),
       ),
+    ]);
+  }
+}
+
+class _MealCommentTile extends ConsumerWidget {
+  const _MealCommentTile({
+    required this.comment,
+    required this.author,
+    required this.mine,
+    required this.onDeleted,
+  });
+
+  final MealComment comment;
+  final String author;
+  final bool mine;
+  final VoidCallback onDeleted;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      CircleAvatar(
+        radius: 15,
+        backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+        child: Text(
+          author.isEmpty ? 'Ö' : author[0].toUpperCase(),
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.primary),
+        ),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Flexible(
+              child: Text(author, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+            ),
+            const SizedBox(width: 6),
+            Text(fmtTime(comment.createdAt), style: const TextStyle(fontSize: 11, color: Colors.black54)),
+          ]),
+          const SizedBox(height: 2),
+          Text(comment.body, style: const TextStyle(fontSize: 13.5, height: 1.3)),
+        ]),
+      ),
+      if (mine)
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: 'Yorumu sil',
+          icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
+          onPressed: () async {
+            if (!await confirm(context, 'Yorumun silinsin mi?', ok: 'Sil')) return;
+            if (!context.mounted) return;
+            if (await run(context, () => ref.read(coreRepoProvider).deleteMealComment(comment.id), success: 'Yorum silindi')) {
+              onDeleted();
+            }
+          },
+        )
+      else
+        PopupMenuButton<String>(
+          padding: EdgeInsets.zero,
+          iconSize: 18,
+          tooltip: 'Seçenekler',
+          onSelected: (v) async {
+            if (v == 'report') {
+              await reportDialog(context, ref, 'meal_comment', comment.id);
+            } else if (v == 'block') {
+              await blockUserDialog(context, ref, userId: comment.userId, displayName: author);
+            }
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(
+              value: 'report',
+              child: Row(children: [Icon(Icons.flag_outlined, size: 18), SizedBox(width: 8), Text('Yorumu Şikayet Et')]),
+            ),
+            PopupMenuItem(
+              value: 'block',
+              child: Row(children: [
+                Icon(Icons.block_outlined, size: 18, color: AppColors.danger),
+                SizedBox(width: 8),
+                Text('Kullanıcıyı Engelle', style: TextStyle(color: AppColors.danger)),
+              ]),
+            ),
+          ],
+        ),
     ]);
   }
 }

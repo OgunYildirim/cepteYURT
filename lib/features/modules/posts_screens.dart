@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../data/repos.dart';
@@ -122,13 +123,16 @@ class _PostsScreenState extends ConsumerState<PostsScreen> {
 
     return Scaffold(
       appBar: widget.embedded ? null : AppBar(title: Text(cfg.title)),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          await Navigator.push(context, MaterialPageRoute(builder: (_) => PostFormScreen(kind: widget.kind)));
-          ref.invalidate(postsProvider(widget.kind));
-        },
-        icon: const Icon(Icons.add),
-        label: const Text('İlan Ver'),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: widget.embedded ? 56 : 0),
+        child: FloatingActionButton.extended(
+          onPressed: () async {
+            await Navigator.push(context, MaterialPageRoute(builder: (_) => PostFormScreen(kind: widget.kind)));
+            ref.invalidate(postsProvider(widget.kind));
+          },
+          icon: const Icon(Icons.add),
+          label: const Text('İlan Ver'),
+        ),
       ),
       body: AsyncView<List<Post>>(
         value: posts,
@@ -176,34 +180,33 @@ class PostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cfg = postConfigs[p.kind]!;
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PostDetailScreen(p: p, owner: owner))),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (p.photoUrls.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(p.photoUrls.first, width: 72, height: 72, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(width: 72, height: 72, child: Icon(Icons.image_not_supported_outlined)))),
-              ),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(p.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                const SizedBox(height: 6),
-                Wrap(spacing: 6, runSpacing: 4, children: [
-                  if (p.category != null) Pill(p.category!, color: cfg.color),
-                  if (p.isFree) const Pill('Ücretsiz', color: AppColors.success) else if (p.price != null) Pill(fmtPrice(p.price!), color: AppColors.apricot),
-                  if (p.capacity != null) Pill('${p.joinedCount}/${p.capacity} kişi', color: Colors.blueGrey, icon: Icons.group_outlined),
-                  if (p.startsAt != null) Pill(fmtDateTime(p.startsAt!), color: Colors.blue, icon: Icons.schedule),
-                  if (p.blockName != null) Pill(p.blockName!, color: Colors.grey),
-                ]),
-                if (showOwner) ...[const SizedBox(height: 8), PersonRow(profile: owner, dense: true)],
-              ]),
+    return AuraCard(
+      tint: Theme.of(context).colorScheme.primary,
+      variant: p.id.hashCode.abs(),
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PostDetailScreen(p: p, owner: owner))),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (p.photoUrls.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(p.photoUrls.first, width: 72, height: 72, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(width: 72, height: 72, child: Icon(Icons.image_not_supported_outlined)))),
             ),
-          ]),
-        ),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(p.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 6, runSpacing: 4, children: [
+                if (p.category != null) Pill(p.category!, color: cfg.color),
+                if (p.isFree) const Pill('Ücretsiz', color: AppColors.success) else if (p.price != null) Pill(fmtPrice(p.price!), color: AppColors.apricot),
+                if (p.capacity != null) Pill('${p.joinedCount}/${p.capacity} kişi', color: Colors.blueGrey, icon: Icons.group_outlined),
+                if (p.startsAt != null) Pill(fmtDateTime(p.startsAt!), color: Colors.blue, icon: Icons.schedule),
+                if (p.blockName != null) Pill(p.blockName!, color: Colors.grey),
+              ]),
+              if (showOwner) ...[const SizedBox(height: 8), PersonRow(profile: owner, dense: true)],
+            ]),
+          ),
+        ]),
       ),
     );
   }
@@ -252,9 +255,12 @@ class PostDetailScreen extends ConsumerWidget {
         if (p.kind == PostKind.cargo)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Card(
-              color: AppColors.primary.withValues(alpha: 0.06),
-              child: ListTile(
+            child: AuraCard(
+              tint: Theme.of(context).colorScheme.primary,
+              variant: 1,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: ListTile(
                 leading: const Icon(Icons.lock_outline, color: AppColors.primary),
                 title: Text(
                   isOwner
@@ -265,6 +271,7 @@ class PostDetailScreen extends ConsumerWidget {
                   style: const TextStyle(fontSize: 12),
                 ),
               ),
+            ),
             ),
           ),
         const Divider(height: 28),
@@ -287,7 +294,7 @@ class _JoinPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (response != null) {
       return Column(children: [
-        Card(child: ListTile(leading: Icon(response!.status == 'accepted' ? Icons.check_circle : Icons.hourglass_top, color: response!.status == 'accepted' ? AppColors.success : AppColors.apricot), title: Text(switch (response!.status) { 'accepted' => cfg.approval ? 'Talebin onaylandı' : 'Katıldın', 'rejected' => 'Talebin reddedildi', _ => 'Talebin gönderildi, onay bekleniyor' }))),
+        AuraCard(tint: Theme.of(context).colorScheme.primary, variant: 2, child: Padding(padding: const EdgeInsets.only(top: 10), child: ListTile(leading: Icon(response!.status == 'accepted' ? Icons.check_circle : Icons.hourglass_top, color: response!.status == 'accepted' ? AppColors.success : AppColors.apricot), title: Text(switch (response!.status) { 'accepted' => cfg.approval ? 'Talebin onaylandı' : 'Katıldın', 'rejected' => 'Talebin reddedildi', _ => 'Talebin gönderildi, onay bekleniyor' })))),
         if (response!.status == 'accepted') ...[
           const SizedBox(height: 8),
           FilledButton.icon(onPressed: () => openChatByRef(context, ref, 'post', p.id), icon: const Icon(Icons.chat_bubble_outline), label: const Text('Sohbeti Aç')),
@@ -346,10 +353,13 @@ class _OwnerPanel extends ConsumerWidget {
             ? const Padding(padding: EdgeInsets.all(12), child: Text('Henüz talep yok.', style: TextStyle(color: Colors.black54)))
             : Column(children: [
                 for (final r in list)
-                  Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: AuraCard(
+                      tint: Theme.of(context).colorScheme.primary,
+                      variant: r.userId.hashCode.abs(),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         PersonRow(profile: people[r.userId]),
                         if (r.message != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('“${r.message}”', style: const TextStyle(fontStyle: FontStyle.italic))),
@@ -373,6 +383,7 @@ class _OwnerPanel extends ConsumerWidget {
                         else
                           Pill(r.status == 'accepted' ? 'Onaylandı' : 'Reddedildi', color: r.status == 'accepted' ? AppColors.success : AppColors.danger),
                       ]),
+                    ),
                     ),
                   ),
               ]),
