@@ -291,6 +291,41 @@ create trigger trg_protect_profile_columns
   before update on public.profiles
   for each row execute function public.protect_profile_columns();
 
+-- İsteğe bağlı .edu.tr doğrulaması: şahsi giriş e-postasını değiştirmeden
+-- Supabase Auth üzerinden OTP ile doğrulanmış .edu.tr adresini profile işler.
+create or replace function public.verify_student_edu_email(p_edu_email text) returns void
+language plpgsql security definer set search_path = public, auth as $$
+declare
+  v_uid uuid := auth.uid();
+  v_edu text := lower(trim(coalesce(p_edu_email, '')));
+begin
+  if v_uid is null then
+    raise exception 'Oturum gerekli.';
+  end if;
+  if v_edu not like '%.edu.tr' then
+    raise exception 'Geçerli bir .edu.tr adresi girin.';
+  end if;
+  if not exists (
+    select 1 from auth.users
+    where lower(email) = v_edu and email_confirmed_at is not null
+  ) then
+    raise exception 'E-posta doğrulaması henüz tamamlanmadı.';
+  end if;
+  if exists (
+    select 1 from public.profiles
+    where lower(edu_email) = v_edu and id <> v_uid
+  ) then
+    raise exception 'Bu .edu.tr adresi başka bir hesapta doğrulanmış.';
+  end if;
+
+  update public.profiles
+  set edu_email = v_edu,
+      is_edu_verified = true
+  where id = v_uid;
+end $$;
+
+grant execute on function public.verify_student_edu_email(text) to authenticated;
+
 -- Genel updated_at tetikleyicileri
 create trigger trg_announcements_touch before update on public.announcements
   for each row execute function public.touch_updated_at();
