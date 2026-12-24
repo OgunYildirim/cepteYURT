@@ -1,6 +1,7 @@
 package tr.gov.malatyayurt.malatya_yurt
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -50,6 +51,20 @@ class MainActivity : FlutterActivity() {
                         val title = call.argument<String>("title") ?: "cepteYURT"
                         val body = call.argument<String>("body") ?: ""
                         showSystemNotification(id, title, body)
+                        result.success(true)
+                    }
+                    "scheduleNotification" -> {
+                        val id = call.argument<Int>("id") ?: (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+                        val title = call.argument<String>("title") ?: "cepteYURT"
+                        val body = call.argument<String>("body") ?: ""
+                        val triggerAtMillis = call.argument<Number>("triggerAtMillis")?.toLong() ?: System.currentTimeMillis()
+                        val isAlarm = call.argument<Boolean>("isAlarm") ?: false
+                        scheduleSystemNotification(id, title, body, triggerAtMillis, isAlarm)
+                        result.success(true)
+                    }
+                    "cancelNotification" -> {
+                        val id = call.argument<Int>("id") ?: 0
+                        cancelScheduledNotification(id)
                         result.success(true)
                     }
                     else -> result.notImplemented()
@@ -241,6 +256,54 @@ class MainActivity : FlutterActivity() {
             .build()
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(id, notif)
+    }
+
+    private fun scheduleSystemNotification(
+        id: Int,
+        title: String,
+        body: String,
+        triggerAtMillis: Long,
+        isAlarm: Boolean,
+    ) {
+        ensureNotificationChannel()
+        val am = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(this, NotificationReceiver::class.java).apply {
+            putExtra(NotificationReceiver.EXTRA_ID, id)
+            putExtra(NotificationReceiver.EXTRA_TITLE, title)
+            putExtra(NotificationReceiver.EXTRA_BODY, body)
+            putExtra(NotificationReceiver.EXTRA_IS_ALARM, isAlarm)
+        }
+        val pi = PendingIntent.getBroadcast(
+            this,
+            id,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val safeAt = maxOf(triggerAtMillis, System.currentTimeMillis() + 500L)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeAt, pi)
+            } else {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeAt, pi)
+            }
+        } catch (_: SecurityException) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeAt, pi)
+        }
+    }
+
+    private fun cancelScheduledNotification(id: Int) {
+        val am = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(this, NotificationReceiver::class.java)
+        val pi = PendingIntent.getBroadcast(
+            this,
+            id,
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        )
+        if (pi != null) {
+            am.cancel(pi)
+            pi.cancel()
+        }
     }
 
     private fun readSsid(caps: NetworkCapabilities?): String? {

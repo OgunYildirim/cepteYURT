@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/aura_header.dart';
 import '../../core/core.dart';
+import '../../core/notification_service.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
 
@@ -40,7 +41,10 @@ class _LaundryScreenState extends ConsumerState<LaundryScreen> {
     if (mine) {
       if (await confirm(context, '${m.kindLabel} #${m.number}', body: 'İşlemin bitti mi? Makine boş olarak işaretlenecek.', ok: 'Boşalt')) {
         if (!mounted) return;
-        if (await run(context, () => repo.finishLaundry(m.id), success: 'Makine boşaltıldı')) ref.invalidate(myMachinesProvider);
+        if (await run(context, () => repo.finishLaundry(m.id), success: 'Makine boşaltıldı')) {
+          await LocalNotificationService.cancel(m.id.hashCode);
+          ref.invalidate(myMachinesProvider);
+        }
       }
       return;
     }
@@ -111,6 +115,13 @@ class _LaundryScreenState extends ConsumerState<LaundryScreen> {
     }
     if (result.minutes != null) {
       if (await run(context, () => repo.startLaundry(m.id, result.minutes!), success: '${m.kindLabel} #${m.number} başlatıldı')) {
+        await LocalNotificationService.schedule(
+          id: m.id.hashCode,
+          title: '🧺 ${m.kindLabel} #${m.number} Bitti!',
+          body: 'Süren doldu, çamaşırını alabilirsin.',
+          scheduledAt: DateTime.now().add(Duration(minutes: result.minutes!)),
+          isAlarm: true,
+        );
         ref.invalidate(myMachinesProvider);
       }
     }

@@ -1231,22 +1231,42 @@ class CoreRepo {
 
   Future<int> sendBroadcastNotification({
     String? dormId,
+    String? userId,
     required String title,
     required String body,
+    DateTime? scheduledAt,
+    bool isAlarm = false,
   }) async {
+    final data = <String, dynamic>{
+      if (scheduledAt != null) 'scheduled_at': scheduledAt.toUtc().toIso8601String(),
+      if (isAlarm) 'is_alarm': true,
+    };
     if (isDemo) {
       demo!.notifications.insert(
         0,
         AppNotification(
           id: 'n-${_uuid.v4()}',
-          type: 'admin_broadcast',
+          type: scheduledAt != null ? 'reminder' : 'admin_broadcast',
           title: title,
           body: body,
+          data: data,
           isRead: false,
           createdAt: DateTime.now(),
         ),
       );
+      if (userId != null) return 1;
       return demo!.managedUsers.where((u) => u.role == UserRole.student && (dormId == null || u.dormitoryId == dormId)).length;
+    }
+    final type = scheduledAt != null ? 'reminder' : 'admin_broadcast';
+    if (userId != null && userId.isNotEmpty) {
+      await c.from('notifications').insert({
+        'user_id': userId,
+        'type': type,
+        'title': title,
+        'body': body,
+        'data': data,
+      });
+      return 1;
     }
     var q = c.from('profiles').select('id').eq('role', 'student').eq('is_blocked', false);
     if (dormId != null) q = q.eq('dormitory_id', dormId);
@@ -1256,9 +1276,10 @@ class CoreRepo {
       for (final r in rows)
         {
           'user_id': r['id'],
-          'type': 'admin_broadcast',
+          'type': type,
           'title': title,
           'body': body,
+          'data': data,
         },
     ]);
     return rows.length;

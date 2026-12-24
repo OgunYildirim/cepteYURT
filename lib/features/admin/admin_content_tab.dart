@@ -1140,7 +1140,13 @@ class _AdminBroadcastCard extends ConsumerStatefulWidget {
 }
 
 class _AdminBroadcastCardState extends ConsumerState<_AdminBroadcastCard> {
+  String _targetMode = 'all'; // all | dorm | user
   String? _targetDormId;
+  String? _targetUserId;
+  bool _scheduled = false;
+  int _delayMins = 15;
+  TimeOfDay? _pickedTime;
+  bool _isAlarm = true;
   final _titleCtrl = TextEditingController();
   final _bodyCtrl = TextEditingController();
   bool _sending = false;
@@ -1159,17 +1165,41 @@ class _AdminBroadcastCardState extends ConsumerState<_AdminBroadcastCard> {
       toast(context, 'Lütfen başlık ve mesaj girin.', error: true);
       return;
     }
+    if (_targetMode == 'user' && (_targetUserId == null || _targetUserId!.isEmpty)) {
+      toast(context, 'Lütfen hedef öğrenci seçin.', error: true);
+      return;
+    }
+
+    DateTime? scheduledAt;
+    if (_scheduled) {
+      final now = DateTime.now();
+      if (_pickedTime != null) {
+        scheduledAt = DateTime(now.year, now.month, now.day, _pickedTime!.hour, _pickedTime!.minute);
+        if (!scheduledAt.isAfter(now)) scheduledAt = scheduledAt.add(const Duration(days: 1));
+      } else {
+        scheduledAt = now.add(Duration(minutes: _delayMins));
+      }
+    }
+
     setState(() => _sending = true);
     try {
       final count = await ref.read(coreRepoProvider).sendBroadcastNotification(
-            dormId: _targetDormId,
+            dormId: _targetMode == 'dorm' ? _targetDormId : null,
+            userId: _targetMode == 'user' ? _targetUserId : null,
             title: title,
             body: body,
+            scheduledAt: scheduledAt,
+            isAlarm: _scheduled && _isAlarm,
           );
       if (!mounted) return;
       _titleCtrl.clear();
       _bodyCtrl.clear();
-      toast(context, '$count öğrenciye bildirim gönderildi!');
+      toast(
+        context,
+        _scheduled
+            ? '$count kişiye zamanlanmış hatırlatıcı/alarm kuruldu!'
+            : '$count kişiye anlık bildirim gönderildi!',
+      );
     } catch (e) {
       if (mounted) toast(context, errorMessage(e), error: true);
     } finally {
@@ -1180,6 +1210,14 @@ class _AdminBroadcastCardState extends ConsumerState<_AdminBroadcastCard> {
   @override
   Widget build(BuildContext context) {
     final muted = mutedTextColor(context);
+    final users = (ref.watch(adminProfilesProvider).value ?? []).where((u) => u.role == UserRole.student).toList();
+    if (_targetMode == 'dorm' && _targetDormId == null && widget.dorms.isNotEmpty) {
+      _targetDormId = widget.dorms.first.id;
+    }
+    if (_targetMode == 'user' && _targetUserId == null && users.isNotEmpty) {
+      _targetUserId = users.first.id;
+    }
+
     return AuraCard(
       tint: AppColors.community,
       variant: 5,
@@ -1190,26 +1228,51 @@ class _AdminBroadcastCardState extends ConsumerState<_AdminBroadcastCard> {
             const Icon(Icons.notifications_active_outlined, color: AppColors.community),
             const SizedBox(width: 8),
             const Expanded(
-              child: Text('Toplu Bildirim Gönder', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+              child: Text('Bildirim & Zamanlayıcı Merkezi', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
             ),
-            const Pill('Anlık', color: AppColors.community),
+            Pill(_scheduled ? 'Zamanlı' : 'Anlık', color: AppColors.community),
           ]),
           const SizedBox(height: 6),
           Text(
-            'Yarışma başlangıcı, yemek menüsü değişikliği veya bilgilendirmeler için öğrencilere bildirim gönder.',
+            'Tüm yurtlara, tek bir yurda veya belirli bir öğrenciye anlık bildirim ya da zamanlanmış telefon alarmı/hatırlatıcısı gönder.',
             style: TextStyle(fontSize: 12, color: muted),
           ),
           const SizedBox(height: 12),
-          DropdownButtonFormField<String?>(
-            initialValue: _targetDormId,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Hedef Kitle'),
-            items: [
-              const DropdownMenuItem<String?>(value: null, child: Text('Tüm Yurtlar (Tüm Öğrenciler)')),
-              for (final d in widget.dorms) DropdownMenuItem<String?>(value: d.id, child: Text(d.name, overflow: TextOverflow.ellipsis)),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'all', label: Text('Tüm Yurtlar')),
+              ButtonSegment(value: 'dorm', label: Text('Tek Yurt')),
+              ButtonSegment(value: 'user', label: Text('Tek Kişi')),
             ],
-            onChanged: (v) => setState(() => _targetDormId = v),
+            selected: {_targetMode},
+            onSelectionChanged: (s) => setState(() => _targetMode = s.first),
           ),
+          if (_targetMode == 'dorm') ...[
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: _targetDormId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Hedef Yurt'),
+              items: [for (final d in widget.dorms) DropdownMenuItem(value: d.id, child: Text(d.name, overflow: TextOverflow.ellipsis))],
+              onChanged: (v) => setState(() => _targetDormId = v),
+            ),
+          ],
+          if (_targetMode == 'user') ...[
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: users.any((u) => u.id == _targetUserId) ? _targetUserId : null,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Hedef Öğrenci'),
+              items: [
+                for (final u in users)
+                  DropdownMenuItem(
+                    value: u.id,
+                    child: Text('${u.fullName ?? u.email} (${u.email})', overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (v) => setState(() => _targetUserId = v),
+            ),
+          ],
           const SizedBox(height: 10),
           TextField(
             controller: _titleCtrl,
@@ -1221,11 +1284,46 @@ class _AdminBroadcastCardState extends ConsumerState<_AdminBroadcastCard> {
             maxLines: 3,
             decoration: const InputDecoration(labelText: 'Mesaj İçeriği', hintText: 'Örn. 21:00 yarışması için Oda PIN’i açıldı.'),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Zamanlayıcı / Hatırlatıcı Olarak Gönder', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+            subtitle: const Text('Seçilen saatte öğrencinin telefonunda alarm/bildirim çalar.', style: TextStyle(fontSize: 11.5)),
+            value: _scheduled,
+            onChanged: (v) => setState(() => _scheduled = v),
+          ),
+          if (_scheduled) ...[
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final m in [5, 15, 30, 60])
+                ChoiceChip(
+                  label: Text(m == 60 ? '1 saat sonra' : '$m dk sonra'),
+                  selected: _pickedTime == null && _delayMins == m,
+                  onSelected: (_) => setState(() {
+                    _delayMins = m;
+                    _pickedTime = null;
+                  }),
+                ),
+              ActionChip(
+                avatar: const Icon(Icons.schedule, size: 16),
+                label: Text(_pickedTime == null ? 'Saat Seç' : _pickedTime!.format(context)),
+                onPressed: () async {
+                  final t = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 21, minute: 0));
+                  if (t != null) setState(() => _pickedTime = t);
+                },
+              ),
+            ]),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Yüksek Öncelikli Alarm Sesi', style: TextStyle(fontSize: 13)),
+              value: _isAlarm,
+              onChanged: (v) => setState(() => _isAlarm = v),
+            ),
+          ],
+          const SizedBox(height: 12),
           FilledButton.icon(
             onPressed: _sending ? null : _send,
-            icon: const Icon(Icons.send_rounded),
-            label: Text(_sending ? 'Gönderiliyor...' : 'Bildirimi Gönder'),
+            icon: Icon(_scheduled ? Icons.alarm_add_rounded : Icons.send_rounded),
+            label: Text(_sending ? 'Gönderiliyor...' : (_scheduled ? 'Zamanlayıcıyı Gönder' : 'Bildirimi Gönder')),
           ),
         ]),
       ),

@@ -821,11 +821,12 @@ class PersonalNote {
 }
 
 class AppNotification {
-  AppNotification({required this.id, required this.type, required this.title, required this.isRead, required this.createdAt, this.body});
+  AppNotification({required this.id, required this.type, required this.title, required this.isRead, required this.createdAt, this.body, this.data = const {}});
   final String id, type, title;
   final String? body;
   final bool isRead;
   final DateTime createdAt;
+  final Map<String, dynamic> data;
   factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
         id: j['id'],
         type: j['type'],
@@ -833,5 +834,6 @@ class AppNotification {
         body: j['body'],
         isRead: j['is_read'] == true,
         createdAt: _dt(j['created_at']),
+        data: (j['data'] as Map<String, dynamic>?) ?? const {},
       );
 }

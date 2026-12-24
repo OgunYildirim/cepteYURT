@@ -10,6 +10,7 @@ import '../../core/app_i18n.dart';
 import '../../core/core.dart';
 import '../../core/notification_service.dart';
 import '../../data/providers.dart';
+import '../../models/models.dart';
 import '../home/home_screen.dart';
 import '../modules/duty_pharmacies_screen.dart';
 import '../modules/gsb_wifi_connect_screen.dart';
@@ -39,6 +40,7 @@ class _StudentShellState extends ConsumerState<StudentShell> {
   String? _lastBreakfastNotifDay;
   String? _lastDinnerNotifDay;
   RealtimeChannel? _msgChannel;
+  RealtimeChannel? _notifChannel;
 
   @override
   void initState() {
@@ -47,6 +49,7 @@ class _StudentShellState extends ConsumerState<StudentShell> {
       LocalNotificationService.requestPermission();
       _mealReminderTimer = Timer.periodic(const Duration(seconds: 60), (_) => _checkMealReminder());
       _subscribeIncomingMessages();
+      _subscribeIncomingNotifications();
     }
   }
 
@@ -54,7 +57,45 @@ class _StudentShellState extends ConsumerState<StudentShell> {
   void dispose() {
     _mealReminderTimer?.cancel();
     _msgChannel?.unsubscribe();
+    _notifChannel?.unsubscribe();
     super.dispose();
+  }
+
+  void _subscribeIncomingNotifications() {
+    if (!AppConfig.isConfigured) return;
+    final client = Supabase.instance.client;
+    final myId = client.auth.currentUser?.id;
+    if (myId == null) return;
+    _notifChannel = client
+        .channel('cepteyurt_incoming_notifs_$myId')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'notifications',
+          filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'user_id', value: myId),
+          callback: (payload) {
+            final row = payload.newRecord;
+            final n = AppNotification.fromJson(row);
+            ref.invalidate(notificationsProvider);
+            ref.invalidate(unreadProvider);
+            final scheduledRaw = n.data['scheduled_at']?.toString();
+            final scheduledAt = scheduledRaw == null ? null : DateTime.tryParse(scheduledRaw)?.toLocal();
+            final isAlarm = n.data['is_alarm'] == true;
+            final formatted = LocalNotificationService.formatAppNotification(n);
+            if (scheduledAt != null && scheduledAt.isAfter(DateTime.now())) {
+              LocalNotificationService.schedule(
+                id: n.id.hashCode,
+                title: formatted.title,
+                body: formatted.body,
+                scheduledAt: scheduledAt,
+                isAlarm: isAlarm,
+              );
+            } else {
+              LocalNotificationService.showForAppNotification(n);
+            }
+          },
+        )
+        .subscribe();
   }
 
   void _subscribeIncomingMessages() {

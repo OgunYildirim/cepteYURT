@@ -1,13 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../models/models.dart';
 
-/// Android bildirim tepsisine **cepteYURT** adına gerçek yerel sistem bildirimleri
-/// düşürür (duyuru, mesaj, becayiş, yemek saati, çamaşırhane ve arıza).
+/// Android bildirim tepsisine ve zamanlanmış alarm/zamanlayıcı kanallarına
+/// **cepteYURT** adına gerçek yerel sistem bildirimleri düşürür.
 class LocalNotificationService {
   static const _channel = MethodChannel('tr.gov.cepteyurt/notifications');
   static bool _permRequested = false;
+  static final Map<int, Timer> _foregroundTimers = {};
 
   static Future<bool> requestPermission() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
@@ -36,15 +39,63 @@ class LocalNotificationService {
     } catch (_) {}
   }
 
+  /// Belirli bir tarih/saat için Android `AlarmManager` + uygulama içi zamanlayıcı kurar.
+  /// Uygulama kapalı olsa bile Android üzerinde bildirim/alarm olarak çalar.
+  static Future<void> schedule({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledAt,
+    bool isAlarm = false,
+    VoidCallback? onForegroundFire,
+  }) async {
+    final safeId = id & 0x7FFFFFFF;
+    final delay = scheduledAt.difference(DateTime.now());
+    if (delay <= Duration.zero) {
+      await show(id: safeId, title: title, body: body);
+      onForegroundFire?.call();
+      return;
+    }
+
+    _foregroundTimers[safeId]?.cancel();
+    _foregroundTimers[safeId] = Timer(delay, () {
+      _foregroundTimers.remove(safeId);
+      onForegroundFire?.call();
+    });
+
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<bool>('scheduleNotification', {
+        'id': safeId,
+        'title': title,
+        'body': body,
+        'triggerAtMillis': scheduledAt.millisecondsSinceEpoch,
+        'isAlarm': isAlarm,
+      });
+    } catch (_) {}
+  }
+
+  static Future<void> cancel(int id) async {
+    final safeId = id & 0x7FFFFFFF;
+    _foregroundTimers.remove(safeId)?.cancel();
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<bool>('cancelNotification', {'id': safeId});
+    } catch (_) {}
+  }
+
   static ({String title, String body}) formatAppNotification(AppNotification n) {
     final prefix = switch (n.type) {
-      'announcement' => '📢 Yurt Duyurusu',
-      'ticket' || 'staff_ticket' => '🛠️ Arıza & Talep',
+      'announcement' || 'admin_broadcast' => '📣 Yönetim Duyurusu',
+      'admin_reply' => '💬 Talep Yanıtı',
+      'ticket' || 'staff_ticket' => '🛠️ Talep Güncellemesi',
       'swap' => '🔄 Becayiş',
       'laundry' => '🧺 Çamaşırhane',
       'meal' => '🍽️ Yemek Menüsü',
       'message' => '💬 Yeni Mesaj',
       'post' => '📌 Topluluk İlanı',
+      'competition' => '🏆 Yarışma Odası',
+      'reminder' => '⏰ Hatırlatıcı',
       _ => '🔔 cepteYURT',
     };
     final title = '$prefix • ${n.title}';
