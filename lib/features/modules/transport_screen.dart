@@ -16,6 +16,7 @@ import '../../core/core.dart';
 import '../../core/gsb_wifi_service.dart';
 import '../../core/motas_live_service.dart';
 import '../../data/providers.dart';
+import 'motas_live_gps_panel.dart';
 
 const _kFavStopsPrefsKey = 'motas_fav_stops_v1';
 
@@ -67,12 +68,14 @@ class _ApproachingLine {
     required this.schedule,
     required this.stopIndex,
     required this.totalStops,
+    this.isReturn = false,
   });
 
   final MotasRouteSummary route;
   final MotasLiveSchedule schedule;
   final int stopIndex;
   final int totalStops;
+  final bool isReturn;
 }
 
 /// Ulaşım & Duraklar — Dalgalı aura başlık, Favori Duraklarım,
@@ -95,12 +98,15 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
   );
   MotasLiveSchedule? _activeSchedule;
   bool _loadingRoute = false;
+  bool _isReturnDirection = false;
 
   MotasStop? _selectedStop;
   int _selectedStopIndex = -1;
   List<_SavedFavStop> _favStops = const [];
   LatLng? _myLocation;
   bool _locating = false;
+  List<MotasArrival> _liveArrivals = const [];
+  Map<String, List<MotasVehicle>> _liveVehiclesByVariant = const {};
 
   @override
   void initState() {
@@ -150,6 +156,8 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
 
   Future<void> _selectRoute(MotasRouteSummary route, {String? selectStopId, bool forceRefresh = false}) async {
     setState(() {
+      _liveArrivals = const [];
+      _liveVehiclesByVariant = const {};
       _selectedRoute = route;
       _loadingRoute = true;
     });
@@ -161,30 +169,46 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     live ??= MotasRouteParser.fallbackScheduleForRouteName('${route.code} ${route.name}');
 
     if (!mounted) return;
-    final stops = live?.stops ?? const <MotasStop>[];
+    final depStops = live?.stops ?? const <MotasStop>[];
+    final retStops = live?.returnStops ?? const <MotasStop>[];
+    var isReturn = false;
     var stopIdx = -1;
     MotasStop? pickedStop;
-    if (stops.isNotEmpty) {
-      if (selectStopId != null) {
-        final found = stops.indexWhere((s) => s.id == selectStopId);
-        if (found >= 0) {
-          stopIdx = found;
-          pickedStop = stops[stopIdx];
-        }
+
+    if (selectStopId != null) {
+      final depFound = depStops.indexWhere((s) => s.id == selectStopId);
+      if (depFound >= 0) {
+        stopIdx = depFound;
+        pickedStop = depStops[depFound];
       } else {
-        for (final fav in _favStops) {
-          final idx = stops.indexWhere((s) => s.id == fav.id);
-          if (idx >= 0) {
-            stopIdx = idx;
-            pickedStop = stops[idx];
-            break;
-          }
+        final retFound = retStops.indexWhere((s) => s.id == selectStopId);
+        if (retFound >= 0) {
+          isReturn = true;
+          stopIdx = retFound;
+          pickedStop = retStops[retFound];
+        }
+      }
+    } else {
+      for (final fav in _favStops) {
+        final depIdx = depStops.indexWhere((s) => s.id == fav.id);
+        if (depIdx >= 0) {
+          stopIdx = depIdx;
+          pickedStop = depStops[depIdx];
+          break;
+        }
+        final retIdx = retStops.indexWhere((s) => s.id == fav.id);
+        if (retIdx >= 0) {
+          isReturn = true;
+          stopIdx = retIdx;
+          pickedStop = retStops[retIdx];
+          break;
         }
       }
     }
 
     setState(() {
       _activeSchedule = live;
+      _isReturnDirection = isReturn;
       _selectedStop = pickedStop;
       _selectedStopIndex = stopIdx;
       _loadingRoute = false;
@@ -192,6 +216,43 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
 
     if (pickedStop != null) {
       unawaited(_warmUpApproachingForStop(pickedStop));
+    }
+  }
+
+  void _switchDirection(bool isReturn) {
+    if (_isReturnDirection == isReturn) return;
+    final nextStops = _activeSchedule?.stopsForDirection(isReturn) ?? const <MotasStop>[];
+    var nextIdx = -1;
+    MotasStop? nextStop;
+    if (_selectedStop != null && nextStops.isNotEmpty) {
+      const distCalc = Distance();
+      var bestMeters = double.infinity;
+      for (var i = 0; i < nextStops.length; i++) {
+        final m = distCalc.as(
+          LengthUnit.Meter,
+          LatLng(_selectedStop!.lat, _selectedStop!.lng),
+          LatLng(nextStops[i].lat, nextStops[i].lng),
+        );
+        if (m < bestMeters) {
+          bestMeters = m;
+          nextIdx = i;
+        }
+      }
+      if (bestMeters <= 500 && nextIdx >= 0) {
+        nextStop = nextStops[nextIdx];
+      } else {
+        nextIdx = -1;
+      }
+    }
+    setState(() {
+      _liveArrivals = const [];
+      _liveVehiclesByVariant = const {};
+      _isReturnDirection = isReturn;
+      _selectedStopIndex = nextIdx;
+      _selectedStop = nextStop;
+    });
+    if (nextStop != null) {
+      unawaited(_warmUpApproachingForStop(nextStop));
     }
   }
 
@@ -246,7 +307,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     });
 
     if (focusNearest && _myLocation != null) {
-      final stops = _activeSchedule?.stops ?? const <MotasStop>[];
+      final stops = _activeSchedule?.stopsForDirection(_isReturnDirection) ?? const <MotasStop>[];
       if (stops.isNotEmpty) {
         var bestIdx = 0;
         var bestMeters = double.infinity;
@@ -259,6 +320,8 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
           }
         }
         setState(() {
+          _liveArrivals = const [];
+          _liveVehiclesByVariant = const {};
           _selectedStopIndex = bestIdx;
           _selectedStop = stops[bestIdx];
         });
@@ -295,7 +358,42 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     }
   }
 
-  /// Seçili duraktan veya ~300 m yakınından geçen tüm bilinen hatları bulur.
+  ({int index, int total, bool isReturn})? _matchStopInSchedule(MotasLiveSchedule sched, MotasStop stop) {
+    final depIdx = sched.stops.indexWhere((s) => s.id == stop.id);
+    if (depIdx >= 0) {
+      return (index: depIdx, total: sched.stops.length, isReturn: false);
+    }
+    final retIdx = sched.returnStops.indexWhere((s) => s.id == stop.id);
+    if (retIdx >= 0) {
+      return (index: retIdx, total: sched.returnStops.length, isReturn: true);
+    }
+
+    var bestIdx = -1;
+    var bestTotal = 0;
+    var bestReturn = false;
+    var bestDist = 999.0;
+
+    void scan(List<MotasStop> list, bool isReturn) {
+      for (var i = 0; i < list.length; i++) {
+        final dLat = list[i].lat - stop.lat;
+        final dLng = list[i].lng - stop.lng;
+        final dist = math.sqrt(dLat * dLat + dLng * dLng);
+        if (dist < 0.0032 && dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+          bestTotal = list.length;
+          bestReturn = isReturn;
+        }
+      }
+    }
+
+    scan(sched.stops, false);
+    scan(sched.returnStops, true);
+    if (bestIdx < 0) return null;
+    return (index: bestIdx, total: bestTotal, isReturn: bestReturn);
+  }
+
+  /// Seçili duraktan veya ~300 m yakınından (gidiş veya dönüş) geçen tüm bilinen hatları bulur.
   List<_ApproachingLine> _approachingLinesForStop(MotasStop stop) {
     final result = <_ApproachingLine>[];
     final seenSlugs = <String>{};
@@ -303,11 +401,13 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     // Önce aktif seçili hattı ekle
     if (_activeSchedule != null) {
       seenSlugs.add(_selectedRoute.slug);
+      final activeList = _activeSchedule!.stopsForDirection(_isReturnDirection);
       result.add(_ApproachingLine(
         route: _selectedRoute,
         schedule: _activeSchedule!,
         stopIndex: _selectedStopIndex,
-        totalStops: _activeSchedule!.stops.length,
+        totalStops: activeList.length,
+        isReturn: _isReturnDirection,
       ));
     }
 
@@ -316,28 +416,17 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
       if (seenSlugs.contains(r.slug)) continue;
       final sched = MotasLiveService.getCachedSchedule(r.slug) ??
           MotasRouteParser.fallbackScheduleForRouteName('${r.code} ${r.name}');
-      if (sched == null || sched.stops.isEmpty) continue;
+      if (sched == null || (sched.stops.isEmpty && sched.returnStops.isEmpty)) continue;
 
-      var matchIdx = sched.stops.indexWhere((s) => s.id == stop.id);
-      if (matchIdx < 0) {
-        var bestDist = 999.0;
-        for (var i = 0; i < sched.stops.length; i++) {
-          final dLat = sched.stops[i].lat - stop.lat;
-          final dLng = sched.stops[i].lng - stop.lng;
-          final dist = math.sqrt(dLat * dLat + dLng * dLng);
-          if (dist < 0.0032 && dist < bestDist) {
-            bestDist = dist;
-            matchIdx = i;
-          }
-        }
-      }
-      if (matchIdx >= 0) {
+      final match = _matchStopInSchedule(sched, stop);
+      if (match != null) {
         seenSlugs.add(r.slug);
         result.add(_ApproachingLine(
           route: r,
           schedule: sched,
-          stopIndex: matchIdx,
-          totalStops: sched.stops.length,
+          stopIndex: match.index,
+          totalStops: match.total,
+          isReturn: match.isReturn,
         ));
       }
     }
@@ -345,7 +434,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
   }
 
   Future<void> _openAllStopsSheet() async {
-    final stops = _activeSchedule?.stops ?? const <MotasStop>[];
+    final stops = _activeSchedule?.stopsForDirection(_isReturnDirection) ?? const <MotasStop>[];
     if (stops.isEmpty) return;
     final picked = await showModalBottomSheet<int>(
       context: context,
@@ -359,6 +448,8 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     );
     if (picked != null && picked >= 0 && picked < stops.length) {
       setState(() {
+        _liveArrivals = const [];
+        _liveVehiclesByVariant = const {};
         _selectedStopIndex = picked;
         _selectedStop = stops[picked];
       });
@@ -381,7 +472,10 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
   }
 
   void _openLineTimesSheet(_ApproachingLine line) {
-    final times = _weekend ? line.schedule.weekend : line.schedule.weekday;
+    final times = line.schedule.timesForDirection(weekend: _weekend, isReturn: line.isReturn);
+    final dirTag = line.schedule.hasReturnStops
+        ? (line.isReturn ? ' • ${AppI18n.t(context, 'Dönüş', 'Return')}' : ' • ${AppI18n.t(context, 'Gidiş', 'Outbound')}')
+        : '';
     final scheme = Theme.of(context).colorScheme;
     final now = DateTime.now();
     final nowStr = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
@@ -413,9 +507,10 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
           ]),
           const SizedBox(height: 8),
           Text(
-            _weekend
-                ? AppI18n.t(context, 'Hafta Sonu Kalkış Saatleri', 'Weekend Departures')
-                : AppI18n.t(context, 'Hafta İçi Kalkış Saatleri', 'Weekday Departures'),
+            (_weekend
+                    ? AppI18n.t(context, 'Hafta Sonu Kalkış Saatleri', 'Weekend Departures')
+                    : AppI18n.t(context, 'Hafta İçi Kalkış Saatleri', 'Weekday Departures')) +
+                dirTag,
             style: TextStyle(fontSize: 12.5, color: mutedTextColor(context), fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 12),
@@ -460,7 +555,8 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
             .take(10)
             .toList();
 
-    final stops = _activeSchedule?.stops ?? const <MotasStop>[];
+    final stops = _activeSchedule?.stopsForDirection(_isReturnDirection) ?? const <MotasStop>[];
+    final hasReturnStops = _activeSchedule?.hasReturnStops ?? false;
     final matchingStops = q.isEmpty
         ? const <(int, MotasStop)>[]
         : [
@@ -494,8 +590,8 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
 
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-            sliver: SliverList(
-              delegate: SliverChildListDelegate([
+            sliver: SliverToBoxAdapter(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 // 2. Arama sonuçları (Hat veya Durak)
                 if (q.isNotEmpty) ...[
                   _UnifiedSearchResultsCard(
@@ -511,6 +607,8 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                       _searchCtrl.clear();
                       FocusScope.of(context).unfocus();
                       setState(() {
+                        _liveArrivals = const [];
+                        _liveVehiclesByVariant = const {};
                         _selectedStopIndex = idx;
                         _selectedStop = stops[idx];
                       });
@@ -565,7 +663,9 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
                       ),
                       Text(
-                        '${stops.length} ${AppI18n.t(context, 'durak • Haritadan durağını seç', 'stops • Pick your stop on map')}',
+                        hasReturnStops
+                            ? '${stops.length} ${AppI18n.t(context, _isReturnDirection ? 'dönüş durağı' : 'gidiş durağı', _isReturnDirection ? 'return stops' : 'outbound stops')} • ${AppI18n.t(context, 'Toplam ${_activeSchedule!.totalStopCount} durak', 'Total ${_activeSchedule!.totalStopCount} stops')}'
+                            : '${stops.length} ${AppI18n.t(context, 'durak • Haritadan durağını seç', 'stops • Pick your stop on map')}',
                         style: TextStyle(fontSize: 11.3, color: muted),
                       ),
                     ]),
@@ -581,6 +681,15 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                       label: Text(AppI18n.t(context, 'Durak Seç', 'Stops'), style: const TextStyle(fontSize: 12)),
                     ),
                 ]),
+                if (hasReturnStops) ...[
+                  const SizedBox(height: 8),
+                  _DirectionToggleBar(
+                    isReturn: _isReturnDirection,
+                    outboundCount: _activeSchedule!.stops.length,
+                    returnCount: _activeSchedule!.returnStops.length,
+                    onChanged: _switchDirection,
+                  ),
+                ],
                 const SizedBox(height: 10),
 
                 // 5. İnteraktif Harita (yakınlaştırılabilir, tüm duraklar nokta olarak)
@@ -592,15 +701,16 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                   locating: _locating,
                   onLocateMe: () => _resolveUserLocation(askPermission: true, focusNearest: true),
                   onTapStop: (idx) => setState(() {
+                    _liveArrivals = const [];
+                    _liveVehiclesByVariant = const {};
                     _selectedStopIndex = idx;
                     _selectedStop = stops[idx];
                   }),
-                  onOpenMotasLive: () => _openUrl('https://motas.com.tr/ulasim/otobusum-nerede'),
                 ),
                 const SizedBox(height: 12),
 
                 // 6. Seçili Durağa Yaklaşan TÜM Hatlar & Favorile Kartı
-                if (_selectedStop != null)
+                if (_selectedStop != null) ...[
                   _SelectedStopApproachingCard(
                     stop: _selectedStop!,
                     stopIndex: _selectedStopIndex,
@@ -613,7 +723,26 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                       'https://www.google.com/maps/search/?api=1&query=${_selectedStop!.lat},${_selectedStop!.lng}',
                     ),
                     onTapLine: _openLineTimesSheet,
+                    liveArrivals: _liveArrivals,
+                    liveVehiclesByVariant: _liveVehiclesByVariant,
                   ),
+                  const SizedBox(height: 12),
+                ],
+
+                // 7. Otomatik Canlı GPS Araç Takibi (Seçili hat & durakla otomatik yüklenir)
+                MotasLiveGpsCard(
+                  routeCode: _selectedRoute.code,
+                  stopId: _selectedStop?.id,
+                  stopName: _selectedStop?.cleanName,
+                  onOpenExternal: (uri) => _openUrl(uri.toString()),
+                  onLiveData: (arrivals, vehiclesByVariant) {
+                    if (!mounted) return;
+                    setState(() {
+                      _liveArrivals = arrivals;
+                      _liveVehiclesByVariant = vehiclesByVariant;
+                    });
+                  },
+                ),
               ]),
             ),
           ),
@@ -938,7 +1067,6 @@ class _InteractiveRouteMapCard extends StatefulWidget {
     required this.locating,
     required this.onLocateMe,
     required this.onTapStop,
-    required this.onOpenMotasLive,
   });
 
   final List<MotasStop> stops;
@@ -948,7 +1076,6 @@ class _InteractiveRouteMapCard extends StatefulWidget {
   final bool locating;
   final VoidCallback onLocateMe;
   final ValueChanged<int> onTapStop;
-  final VoidCallback onOpenMotasLive;
 
   @override
   State<_InteractiveRouteMapCard> createState() => _InteractiveRouteMapCardState();
@@ -1156,23 +1283,6 @@ class _InteractiveRouteMapCardState extends State<_InteractiveRouteMapCard> {
               ),
             ),
           Positioned(
-            right: 8,
-            top: 8,
-            child: FilledButton.tonalIcon(
-              onPressed: widget.onOpenMotasLive,
-              style: FilledButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                backgroundColor: scheme.surface.withValues(alpha: 0.94),
-              ),
-              icon: Icon(Icons.my_location_rounded, size: 14, color: scheme.primary),
-              label: Text(
-                AppI18n.t(context, 'MOTAŞ Canlı Harita', 'MOTAŞ Live Map'),
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: scheme.onSurface),
-              ),
-            ),
-          ),
-          Positioned(
             left: 10,
             bottom: 8,
             child: Container(
@@ -1204,6 +1314,8 @@ class _SelectedStopApproachingCard extends StatelessWidget {
     required this.onToggleFavorite,
     required this.onOpenDirections,
     required this.onTapLine,
+    required this.liveArrivals,
+    required this.liveVehiclesByVariant,
   });
 
   final MotasStop stop;
@@ -1215,6 +1327,8 @@ class _SelectedStopApproachingCard extends StatelessWidget {
   final VoidCallback onToggleFavorite;
   final VoidCallback onOpenDirections;
   final ValueChanged<_ApproachingLine> onTapLine;
+  final List<MotasArrival> liveArrivals;
+  final Map<String, List<MotasVehicle>> liveVehiclesByVariant;
 
   @override
   Widget build(BuildContext context) {
@@ -1279,6 +1393,8 @@ class _SelectedStopApproachingCard extends StatelessWidget {
           for (var i = 0; i < approaching.length; i++) ...[
             _ApproachingLineRow(
               line: approaching[i],
+              liveArrivals: liveArrivals,
+              liveVehiclesByVariant: liveVehiclesByVariant,
               weekend: weekend,
               isToday: isToday,
               now: now,
@@ -1296,6 +1412,8 @@ class _SelectedStopApproachingCard extends StatelessWidget {
 class _ApproachingLineRow extends StatelessWidget {
   const _ApproachingLineRow({
     required this.line,
+    required this.liveArrivals,
+    required this.liveVehiclesByVariant,
     required this.weekend,
     required this.isToday,
     required this.now,
@@ -1304,6 +1422,8 @@ class _ApproachingLineRow extends StatelessWidget {
   });
 
   final _ApproachingLine line;
+  final List<MotasArrival> liveArrivals;
+  final Map<String, List<MotasVehicle>> liveVehiclesByVariant;
   final bool weekend;
   final bool isToday;
   final DateTime now;
@@ -1314,7 +1434,7 @@ class _ApproachingLineRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final muted = mutedTextColor(context);
-    final times = weekend ? line.schedule.weekend : line.schedule.weekday;
+    final times = line.schedule.timesForDirection(weekend: weekend, isReturn: line.isReturn);
     final dur = line.schedule.durationMinutes ?? 25;
     final safeIdx = math.max(0, line.stopIndex);
     final offsetMin = line.totalStops > 1 ? ((safeIdx / (line.totalStops - 1)) * dur).round() : 0;
@@ -1345,6 +1465,26 @@ class _ApproachingLineRow extends StatelessWidget {
     }
     final isLive = line.schedule.fetchedAt != null;
 
+    final code = line.route.code.trim().toUpperCase();
+    int minutesOf(MotasArrival a) =>
+        int.tryParse(a.minutesText.replaceAll('dk', '').trim()) ?? 9999;
+    final matches = liveArrivals
+        .where((a) => a.routeCode.trim().toUpperCase() == code)
+        .toList()
+      ..sort((a, b) => minutesOf(a).compareTo(minutesOf(b)));
+    final liveArrival = matches.firstOrNull; // bu hattın en yakın aracı
+    final routeVehicles = liveVehiclesByVariant.values
+        .expand((e) => e)
+        .where((v) => v.routeCode.trim().toUpperCase() == code)
+        .toList();
+    final hasLiveGps = liveArrival != null || routeVehicles.isNotEmpty;
+    final statusText = hasLiveGps ? 'Canlı GPS' : (isLive ? 'Canlı MOTAŞ' : 'Tarife');
+    final statusColor = hasLiveGps || isLive ? AppColors.success : muted;
+    final liveMinutes = liveArrival?.minutesText ?? '';
+    final liveBadge = liveMinutes.isEmpty
+        ? null
+        : (liveMinutes.contains('dk') ? liveMinutes : '$liveMinutes dk');
+
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: onTap,
@@ -1371,25 +1511,37 @@ class _ApproachingLineRow extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 12.8, fontWeight: FontWeight.w600),
               ),
-              Row(children: [
+              Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                 Icon(
                   Icons.circle,
                   size: 6,
-                  color: isLive ? AppColors.success : muted,
+                  color: statusColor,
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  isLive ? 'Canlı MOTAŞ' : 'Tarife',
-                  style: TextStyle(fontSize: 10, color: isLive ? AppColors.success : muted, fontWeight: FontWeight.w600),
+                  statusText,
+                  style: TextStyle(fontSize: 10, color: statusColor, fontWeight: FontWeight.w600),
                 ),
-                if (secondArrival != null) ...[
+                if (line.schedule.hasReturnStops)
+                  Text(
+                    ' • ${line.isReturn ? AppI18n.t(context, 'Dönüş', 'Return') : AppI18n.t(context, 'Gidiş', 'Outbound')}',
+                    style: TextStyle(fontSize: 10, color: scheme.primary, fontWeight: FontWeight.w600),
+                  ),
+                if (liveBadge == null && secondArrival != null) ...[
                   Text(' • Sonraki ${fmtHm(secondArrival)}', style: TextStyle(fontSize: 10, color: muted)),
                 ],
+                if (routeVehicles.isNotEmpty)
+                  Text(
+                    ' • ${routeVehicles.length} aktif araç',
+                    style: const TextStyle(fontSize: 10, color: AppColors.success, fontWeight: FontWeight.w600),
+                  ),
               ]),
             ]),
           ),
           const SizedBox(width: 8),
-          if (etaLabel != null)
+          if (liveBadge != null)
+            Pill(liveBadge, color: AppColors.success)
+          else if (etaLabel != null)
             Pill('$arrLabel • $etaLabel', color: etaLabel == 'Şimdi' ? AppColors.success : accent)
           else
             Text(arrLabel, style: TextStyle(fontSize: 12, color: muted, fontWeight: FontWeight.w600)),
@@ -1579,4 +1731,96 @@ class _WaveHeaderClipper extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+class _DirectionToggleBar extends StatelessWidget {
+  const _DirectionToggleBar({
+    required this.isReturn,
+    required this.outboundCount,
+    required this.returnCount,
+    required this.onChanged,
+  });
+
+  final bool isReturn;
+  final int outboundCount;
+  final int returnCount;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final muted = mutedTextColor(context);
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.45)),
+      ),
+      child: Row(children: [
+        Expanded(
+          child: _dirBtn(
+            context,
+            selected: !isReturn,
+            icon: Icons.arrow_forward_rounded,
+            label: '${AppI18n.t(context, 'Gidiş', 'Outbound')} ($outboundCount)',
+            onTap: () => onChanged(false),
+            scheme: scheme,
+            muted: muted,
+          ),
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: _dirBtn(
+            context,
+            selected: isReturn,
+            icon: Icons.arrow_back_rounded,
+            label: '${AppI18n.t(context, 'Dönüş', 'Return')} ($returnCount)',
+            onTap: () => onChanged(true),
+            scheme: scheme,
+            muted: muted,
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _dirBtn(
+    BuildContext context, {
+    required bool selected,
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    required ColorScheme scheme,
+    required Color muted,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(9),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 10),
+        decoration: BoxDecoration(
+          color: selected ? scheme.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(icon, size: 15, color: selected ? scheme.onPrimary : muted),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: selected ? scheme.onPrimary : muted,
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
 }

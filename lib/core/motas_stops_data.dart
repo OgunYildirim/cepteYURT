@@ -430,3 +430,38 @@ const Map<String, List<MotasStop>> kMotasFallbackStopsBySlug = {
     MotasStop(id: '10437', name: '10437- AKPINAR KAYISI BORSASI', lat: 38.3538868, lng: 38.3213161),
   ],
 };
+
+/// Çift yönlü (Gidiş + Dönüş) hatlar için MOTAŞ dönüş (`arrivalStops`) yedek durakları.
+const Map<String, List<MotasStop>> kMotasFallbackReturnStopsBySlug = {
+  '80-masti-inonu-unv-trambus-hatti': [
+    MotasStop(id: '12214', name: '12214- BESYO', lat: 38.3315673, lng: 38.4458061),
+    MotasStop(id: '11023', name: '11023- STADYUM', lat: 38.3365321, lng: 38.4435611),
+    MotasStop(id: '11024', name: '11024- TEKNOKENT', lat: 38.3387653, lng: 38.4349766),
+    MotasStop(id: '11025', name: '11025- CANKOÇ', lat: 38.341394, lng: 38.424575),
+    MotasStop(id: '11026', name: '11026- MAKSAN', lat: 38.3432815, lng: 38.4172191),
+    MotasStop(id: '11027', name: '11027- VİLLAKENT BULGURLU', lat: 38.345666, lng: 38.4078037),
+    MotasStop(id: '11028', name: '11028- BATTALGAZİ ERKEK YURDU', lat: 38.3465745, lng: 38.4040756),
+    MotasStop(id: '11031', name: '11031- ORDUZU PINARBAŞI', lat: 38.3489427, lng: 38.3774766),
+    MotasStop(id: '11032', name: '11032- MİŞMİŞ PARK FUAR ALANI', lat: 38.3489445, lng: 38.3732963),
+    MotasStop(id: '11033', name: '11033- SEYRANTEPE', lat: 38.34893, lng: 38.369706),
+    MotasStop(id: '11034', name: '11034- MALATYA ANADOLU LİSESİ', lat: 38.3490684, lng: 38.3635071),
+    MotasStop(id: '11035', name: '11035- YILDIZTEPE', lat: 38.3495305, lng: 38.3556124),
+    MotasStop(id: '11036', name: '11036- ÇÖŞNÜK', lat: 38.3504719, lng: 38.3500209),
+    MotasStop(id: '11037', name: '11037- TANDOĞAN', lat: 38.351524, lng: 38.344013),
+    MotasStop(id: '11038', name: '11038- ZAFER MAHALLESİ', lat: 38.352563, lng: 38.3407188),
+    MotasStop(id: '11039', name: '11039- FATİH LİSESİ', lat: 38.355259, lng: 38.3344893),
+    MotasStop(id: '10436', name: '10436- SANCAKTAR', lat: 38.3558518, lng: 38.32804),
+    MotasStop(id: '10437', name: '10437- AKPINAR KAYISI BORSASI', lat: 38.3538868, lng: 38.3213161),
+    MotasStop(id: '10001', name: '10001- MALİYE DURAĞI', lat: 38.3523009, lng: 38.315757),
+    MotasStop(id: '10002', name: '10002- TİCARET VE SANAYİ ODASI', lat: 38.351098, lng: 38.3065652),
+    MotasStop(id: '10003', name: '10003- SANAYİ', lat: 38.3512909, lng: 38.3014156),
+    MotasStop(id: '10004', name: '10004- MALATYA BÜYÜKŞEHİR BELEDİYESİ', lat: 38.350632, lng: 38.292324),
+    MotasStop(id: '10005', name: '10005- DEDEKORKUT', lat: 38.34823, lng: 38.286925),
+    MotasStop(id: '10006', name: '10006- EĞİTİM VE ARAŞTIRMA HASTANESİ', lat: 38.3468732, lng: 38.2823808),
+    MotasStop(id: '10007', name: '10007- SGK ŞEKER FABRİKASI', lat: 38.3458863, lng: 38.2784742),
+    MotasStop(id: '10008', name: '10008- İŞKUR', lat: 38.3447431, lng: 38.2734536),
+    MotasStop(id: '10010', name: '10010- SPOR VE YAŞAM MERKEZİ', lat: 38.3429253, lng: 38.2657797),
+    MotasStop(id: '10011', name: '10011- FAHRİ KAYAHAN', lat: 38.3420172, lng: 38.261779),
+    MotasStop(id: '12216', name: '12216- MAŞTİ OTOGAR SON DURAK', lat: 38.3407705, lng: 38.256446),
+  ],
+};

@@ -51,6 +51,9 @@ class MotasLiveSchedule {
     required this.weekday,
     required this.weekend,
     this.stops = const [],
+    this.returnStops = const [],
+    this.returnWeekday = const [],
+    this.returnWeekend = const [],
     this.durationMinutes,
     this.fetchedAt,
   });
@@ -59,10 +62,26 @@ class MotasLiveSchedule {
   final List<String> weekday;
   final List<String> weekend;
   final List<MotasStop> stops;
+  final List<MotasStop> returnStops;
+  final List<String> returnWeekday;
+  final List<String> returnWeekend;
   final int? durationMinutes;
   final DateTime? fetchedAt;
 
   bool get hasTimes => weekday.isNotEmpty || weekend.isNotEmpty;
+  bool get hasReturnStops => returnStops.isNotEmpty;
+  int get totalStopCount => stops.length + returnStops.length;
+
+  List<MotasStop> stopsForDirection(bool isReturn) =>
+      (isReturn && returnStops.isNotEmpty) ? returnStops : stops;
+
+  List<String> timesForDirection({required bool weekend, required bool isReturn}) {
+    if (isReturn) {
+      final list = weekend ? returnWeekend : returnWeekday;
+      if (list.isNotEmpty) return list;
+    }
+    return weekend ? this.weekend : weekday;
+  }
 }
 
 class MotasRouteParser {
@@ -153,6 +172,7 @@ class MotasRouteParser {
         weekend: const ['06:30', '07:30', '08:30', '09:30', '10:30', '11:30', '12:30', '13:30', '14:30', '15:30', '16:30', '17:30', '18:30', '19:30', '20:30', '21:30', '22:30'],
         durationMinutes: 20,
         stops: kMotasFallbackStopsBySlug[slug] ?? const [],
+        returnStops: kMotasFallbackReturnStopsBySlug[slug] ?? const [],
       );
     }
     return null;
@@ -182,7 +202,45 @@ class MotasRouteParser {
     return out;
   }
 
-  /// Next.js SSR HTML içindeki `"schedules":[...]` ve `"departureStops":[...]` bloklarını ayrıştırır.
+  static void _collectTimes(dynamic rawList, Set<String> target) {
+    if (rawList is! List) return;
+    for (final d in rawList) {
+      final raw = (d is Map ? d['time'] : d)?.toString().trim() ?? '';
+      final m = _timeRe.firstMatch(raw);
+      if (m != null) {
+        final hh = m.group(1)!.padLeft(2, '0');
+        final mm = m.group(2)!;
+        target.add('$hh:$mm');
+      }
+    }
+  }
+
+  static List<MotasStop> _parseStopsArray(String unescaped, String key) {
+    final out = <MotasStop>[];
+    final idx = unescaped.indexOf('"$key":[');
+    if (idx < 0) return out;
+    final sStart = unescaped.indexOf('[', idx);
+    final sJson = _extractBalancedArray(unescaped, sStart);
+    if (sJson == null) return out;
+    try {
+      final sList = jsonDecode(sJson);
+      if (sList is List) {
+        for (final s in sList) {
+          if (s is! Map) continue;
+          final lat = (s['latitude'] as num?)?.toDouble();
+          final lng = (s['longitude'] as num?)?.toDouble();
+          final name = (s['name'] ?? '').toString().trim();
+          if (lat != null && lng != null && name.isNotEmpty) {
+            out.add(MotasStop(id: (s['id'] ?? '').toString(), name: name, lat: lat, lng: lng));
+          }
+        }
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  /// Next.js SSR HTML içindeki `"schedules":[...]`, `"departureStops":[...]` ve
+  /// `"arrivalStops":[...]` (gidiş + dönüş) bloklarını ayrıştırır.
   static MotasLiveSchedule? parseSchedulesFromHtml(String slug, String html) {
     if (html.isEmpty) return null;
     final unescaped = html.replaceAll(r'\"', '"');
@@ -195,6 +253,8 @@ class MotasRouteParser {
 
     final weekdaySet = <String>{};
     final weekendSet = <String>{};
+    final returnWeekdaySet = <String>{};
+    final returnWeekendSet = <String>{};
 
     try {
       final decoded = jsonDecode(arrayJson);
@@ -203,19 +263,8 @@ class MotasRouteParser {
         if (item is! Map) continue;
         final day = (item['day'] ?? '').toString().toLowerCase().trim();
         final isWeekend = day.contains('cumartesi') || (!day.contains('pazartesi') && day.contains('pazar'));
-        final target = isWeekend ? weekendSet : weekdaySet;
-        final deps = item['departure'];
-        if (deps is List) {
-          for (final d in deps) {
-            final raw = (d is Map ? d['time'] : d)?.toString().trim() ?? '';
-            final m = _timeRe.firstMatch(raw);
-            if (m != null) {
-              final hh = m.group(1)!.padLeft(2, '0');
-              final mm = m.group(2)!;
-              target.add('$hh:$mm');
-            }
-          }
-        }
+        _collectTimes(item['departure'], isWeekend ? weekendSet : weekdaySet);
+        _collectTimes(item['arrival'], isWeekend ? returnWeekendSet : returnWeekdaySet);
       }
     } catch (_) {
       return null;
@@ -223,28 +272,8 @@ class MotasRouteParser {
 
     if (weekdaySet.isEmpty && weekendSet.isEmpty) return null;
 
-    final stops = <MotasStop>[];
-    final stopsIdx = unescaped.indexOf('"departureStops":[');
-    if (stopsIdx >= 0) {
-      final sStart = unescaped.indexOf('[', stopsIdx);
-      final sJson = _extractBalancedArray(unescaped, sStart);
-      if (sJson != null) {
-        try {
-          final sList = jsonDecode(sJson);
-          if (sList is List) {
-            for (final s in sList) {
-              if (s is! Map) continue;
-              final lat = (s['latitude'] as num?)?.toDouble();
-              final lng = (s['longitude'] as num?)?.toDouble();
-              final name = (s['name'] ?? '').toString().trim();
-              if (lat != null && lng != null && name.isNotEmpty) {
-                stops.add(MotasStop(id: (s['id'] ?? '').toString(), name: name, lat: lat, lng: lng));
-              }
-            }
-          }
-        } catch (_) {}
-      }
-    }
+    final stops = _parseStopsArray(unescaped, 'departureStops');
+    final returnStops = _parseStopsArray(unescaped, 'arrivalStops');
 
     int? duration;
     final durMatch = RegExp(r'"duration_minutes"\s*:\s*([0-9]+(?:\.[0-9]+)?)').firstMatch(unescaped);
@@ -254,11 +283,16 @@ class MotasRouteParser {
 
     final weekday = weekdaySet.toList()..sort();
     final weekend = weekendSet.toList()..sort();
+    final returnWeekday = returnWeekdaySet.toList()..sort();
+    final returnWeekend = returnWeekendSet.toList()..sort();
     return MotasLiveSchedule(
       slug: slug,
       weekday: weekday,
       weekend: weekend.isNotEmpty ? weekend : weekday,
       stops: stops,
+      returnStops: returnStops,
+      returnWeekday: returnWeekday,
+      returnWeekend: returnWeekend.isNotEmpty ? returnWeekend : returnWeekday,
       durationMinutes: duration,
       fetchedAt: DateTime.now(),
     );
