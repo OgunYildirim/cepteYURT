@@ -105,6 +105,8 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
   List<_SavedFavStop> _favStops = const [];
   LatLng? _myLocation;
   bool _locating = false;
+  int _liveReload = 0; // artınca gizli WebView baştan yüklenir
+  DateTime? _liveUpdatedAt;
   List<MotasArrival> _liveArrivals = const [];
   Map<String, List<MotasVehicle>> _liveVehiclesByVariant = const {};
 
@@ -154,8 +156,19 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     await _selectRoute(_selectedRoute);
   }
 
+  Future<void> _refreshCurrentView() async {
+    setState(() {
+      _liveReload++;
+      _liveUpdatedAt = null;
+      _liveArrivals = const [];
+      _liveVehiclesByVariant = const {};
+    });
+    await _selectRoute(_selectedRoute, selectStopId: _selectedStop?.id, forceRefresh: true);
+  }
+
   Future<void> _selectRoute(MotasRouteSummary route, {String? selectStopId, bool forceRefresh = false}) async {
     setState(() {
+      _liveUpdatedAt = null;
       _liveArrivals = const [];
       _liveVehiclesByVariant = const {};
       _selectedRoute = route;
@@ -245,6 +258,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
       }
     }
     setState(() {
+      _liveUpdatedAt = null;
       _liveArrivals = const [];
       _liveVehiclesByVariant = const {};
       _isReturnDirection = isReturn;
@@ -320,6 +334,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
           }
         }
         setState(() {
+          _liveUpdatedAt = null;
           _liveArrivals = const [];
           _liveVehiclesByVariant = const {};
           _selectedStopIndex = bestIdx;
@@ -567,7 +582,9 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     final approaching = _selectedStop == null ? const <_ApproachingLine>[] : _approachingLinesForStop(_selectedStop!);
 
     return Scaffold(
-      body: CustomScrollView(
+      body: RefreshIndicator(
+        onRefresh: _refreshCurrentView,
+        child: CustomScrollView(
         slivers: [
           // 1. Login ekranıyla uyumlu dalgalı desenli başlık + arama
           SliverToBoxAdapter(
@@ -581,9 +598,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                 _searchCtrl.clear();
                 setState(() {});
               },
-              onRefresh: _loadingRoute
-                  ? null
-                  : () => _selectRoute(_selectedRoute, selectStopId: _selectedStop?.id, forceRefresh: true),
+              onRefresh: _loadingRoute ? null : _refreshCurrentView,
               loading: _loadingRoute,
             ),
           ),
@@ -701,6 +716,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                   locating: _locating,
                   onLocateMe: () => _resolveUserLocation(askPermission: true, focusNearest: true),
                   onTapStop: (idx) => setState(() {
+                    _liveUpdatedAt = null;
                     _liveArrivals = const [];
                     _liveVehiclesByVariant = const {};
                     _selectedStopIndex = idx;
@@ -723,14 +739,19 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                       'https://www.google.com/maps/search/?api=1&query=${_selectedStop!.lat},${_selectedStop!.lng}',
                     ),
                     onTapLine: _openLineTimesSheet,
+                    onRefresh: _refreshCurrentView,
+                    refreshing: _loadingRoute,
+                    allRoutes: _allRoutes,
                     liveArrivals: _liveArrivals,
                     liveVehiclesByVariant: _liveVehiclesByVariant,
+                    liveUpdatedAt: _liveUpdatedAt,
                   ),
                   const SizedBox(height: 12),
                 ],
 
                 // 7. Otomatik Canlı GPS Araç Takibi (Seçili hat & durakla otomatik yüklenir)
                 MotasLiveGpsCard(
+                  key: ValueKey(_liveReload),
                   routeCode: _selectedRoute.code,
                   stopId: _selectedStop?.id,
                   stopName: _selectedStop?.cleanName,
@@ -738,6 +759,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                   onLiveData: (arrivals, vehiclesByVariant) {
                     if (!mounted) return;
                     setState(() {
+                      _liveUpdatedAt = DateTime.now();
                       _liveArrivals = arrivals;
                       _liveVehiclesByVariant = vehiclesByVariant;
                     });
@@ -747,6 +769,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -1314,8 +1337,12 @@ class _SelectedStopApproachingCard extends StatelessWidget {
     required this.onToggleFavorite,
     required this.onOpenDirections,
     required this.onTapLine,
+    required this.allRoutes,
     required this.liveArrivals,
     required this.liveVehiclesByVariant,
+    this.onRefresh,
+    this.refreshing = false,
+    this.liveUpdatedAt,
   });
 
   final MotasStop stop;
@@ -1327,8 +1354,12 @@ class _SelectedStopApproachingCard extends StatelessWidget {
   final VoidCallback onToggleFavorite;
   final VoidCallback onOpenDirections;
   final ValueChanged<_ApproachingLine> onTapLine;
+  final List<MotasRouteSummary> allRoutes;
   final List<MotasArrival> liveArrivals;
   final Map<String, List<MotasVehicle>> liveVehiclesByVariant;
+  final VoidCallback? onRefresh;
+  final bool refreshing;
+  final DateTime? liveUpdatedAt;
 
   @override
   Widget build(BuildContext context) {
@@ -1338,6 +1369,25 @@ class _SelectedStopApproachingCard extends StatelessWidget {
     final successColor = isDark ? const Color(0xFF5FC29A) : AppColors.success;
     final now = DateTime.now();
     final isToday = weekend == (now.weekday >= 6);
+
+    final knownCodes = {
+      for (final l in approaching) l.route.code.trim().toUpperCase(),
+    };
+    final allLiveVehicles = liveVehiclesByVariant.values.expand((e) => e).toList();
+    final extraByCode = <String, MotasArrival>{};
+    for (final a in liveArrivals) {
+      final code = a.routeCode.trim().toUpperCase();
+      if (code.isEmpty || knownCodes.contains(code)) continue;
+      final prev = extraByCode[code];
+      if (prev == null || _liveEtaSortKey(a) < _liveEtaSortKey(prev)) {
+        extraByCode[code] = a;
+      }
+    }
+    final extraArrivals = extraByCode.values.toList()
+      ..sort((a, b) => _liveEtaSortKey(a).compareTo(_liveEtaSortKey(b)));
+    final routeByCode = {
+      for (final r in allRoutes) r.code.trim().toUpperCase(): r,
+    };
 
     return AuraCard(
       tint: scheme.primary,
@@ -1366,18 +1416,32 @@ class _SelectedStopApproachingCard extends StatelessWidget {
               ]),
             ),
             IconButton(
+              tooltip: AppI18n.t(context, 'Yenile', 'Refresh'),
+              visualDensity: VisualDensity.compact,
+              onPressed: refreshing ? null : onRefresh,
+              icon: refreshing
+                  ? SizedBox(
+                      width: 17,
+                      height: 17,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: scheme.primary),
+                    )
+                  : Icon(Icons.refresh_rounded, color: scheme.primary, size: 21),
+            ),
+            IconButton(
               tooltip: isFavorite
                   ? AppI18n.t(context, 'Favorilerden kaldır', 'Remove favorite')
                   : AppI18n.t(context, 'Durağı favorile', 'Favorite stop'),
+              visualDensity: VisualDensity.compact,
               onPressed: onToggleFavorite,
               icon: Icon(
                 isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
                 color: isFavorite ? const Color(0xFFD59D5D) : muted,
-                size: 25,
+                size: 24,
               ),
             ),
             IconButton(
               tooltip: AppI18n.t(context, 'Google Haritalar', 'Google Maps'),
+              visualDensity: VisualDensity.compact,
               onPressed: onOpenDirections,
               icon: Icon(Icons.directions_outlined, color: scheme.primary, size: 21),
             ),
@@ -1385,10 +1449,19 @@ class _SelectedStopApproachingCard extends StatelessWidget {
           const SizedBox(height: 10),
           const Divider(height: 1),
           const SizedBox(height: 10),
-          Text(
-            AppI18n.t(context, 'BU DURAĞA YAKLAŞAN HATLAR', 'APPROACHING LINES AT THIS STOP'),
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: muted),
-          ),
+          Row(children: [
+            Expanded(
+              child: Text(
+                AppI18n.t(context, 'BU DURAĞA YAKLAŞAN HATLAR', 'APPROACHING LINES AT THIS STOP'),
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: muted),
+              ),
+            ),
+            if (liveUpdatedAt != null)
+              Text(
+                '${liveUpdatedAt!.hour.toString().padLeft(2, '0')}:${liveUpdatedAt!.minute.toString().padLeft(2, '0')}',
+                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: successColor),
+              ),
+          ]),
           const SizedBox(height: 8),
           for (var i = 0; i < approaching.length; i++) ...[
             _ApproachingLineRow(
@@ -1401,12 +1474,133 @@ class _SelectedStopApproachingCard extends StatelessWidget {
               accent: successColor,
               onTap: () => onTapLine(approaching[i]),
             ),
-            if (i != approaching.length - 1) const SizedBox(height: 8),
+            if (i != approaching.length - 1 || extraArrivals.isNotEmpty) const SizedBox(height: 8),
+          ],
+          // Tarife listesinde olmayan ama canlı veride gelen hatlar (hat koduna göre tekilleştirilmiş)
+          for (var i = 0; i < extraArrivals.length; i++) ...[
+            Builder(builder: (context) {
+              final a = extraArrivals[i];
+              final upper = a.routeCode.trim().toUpperCase();
+              final routeSummary = routeByCode[upper];
+              final title = a.destination.trim().isNotEmpty
+                  ? a.destination.trim()
+                  : (routeSummary?.name ?? AppI18n.t(context, 'Hat ${a.routeCode}', 'Route ${a.routeCode}'));
+              final matchingVehicles = allLiveVehicles
+                  .where((v) => v.routeCode.trim().toUpperCase() == upper)
+                  .toList();
+              final detail = _liveDetail(context, a, matchingVehicles);
+              final badge = _formatLiveEtaBadge(context, a.minutesText);
+              final sched = routeSummary == null
+                  ? null
+                  : (MotasLiveService.getCachedSchedule(routeSummary.slug) ??
+                      MotasRouteParser.fallbackScheduleForRouteName('${routeSummary.code} ${routeSummary.name}'));
+
+              return InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: (routeSummary != null && sched != null)
+                    ? () => onTapLine(_ApproachingLine(
+                          route: routeSummary,
+                          schedule: sched,
+                          stopIndex: 0,
+                          totalStops: sched.stops.length,
+                        ))
+                    : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 2),
+                  child: Row(children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: scheme.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(
+                        a.routeCode,
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: scheme.primary),
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12.8, fontWeight: FontWeight.w600),
+                        ),
+                        Row(children: [
+                          const Icon(Icons.circle, size: 6, color: AppColors.success),
+                          const SizedBox(width: 4),
+                          Text(
+                            AppI18n.t(context, 'Canlı', 'Live'),
+                            style: const TextStyle(fontSize: 10, color: AppColors.success, fontWeight: FontWeight.w600),
+                          ),
+                          if (matchingVehicles.isNotEmpty)
+                            Text(
+                              ' • ${matchingVehicles.length} aktif araç',
+                              style: const TextStyle(fontSize: 10, color: AppColors.success, fontWeight: FontWeight.w600),
+                            ),
+                        ]),
+                        if (detail.isNotEmpty)
+                          Text(detail, style: TextStyle(fontSize: 10.5, color: muted)),
+                      ]),
+                    ),
+                    if (badge != null) ...[
+                      const SizedBox(width: 8),
+                      Pill(badge, color: AppColors.success),
+                    ],
+                  ]),
+                ),
+              );
+            }),
+            if (i != extraArrivals.length - 1) const SizedBox(height: 8),
           ],
         ]),
       ),
     );
   }
+}
+
+int _liveEtaSortKey(MotasArrival a) {
+  final digits = a.minutesText.replaceAll(RegExp(r'[^0-9]'), '');
+  return int.tryParse(digits) ?? 9999;
+}
+
+String? _formatLiveEtaBadge(BuildContext context, String rawMinutes) {
+  final trimmed = rawMinutes.trim();
+  if (trimmed.isEmpty) return null;
+  final numeric = int.tryParse(trimmed.replaceAll('dk', '').trim());
+  if (numeric == 0) return AppI18n.t(context, 'Şimdi', 'Now');
+  return trimmed.contains('dk') ? trimmed : '$trimmed dk';
+}
+
+/// Plaka • hız • kalan durak. Hız yalnızca aynı plakalı araçtan alınır.
+String _liveDetail(BuildContext context, MotasArrival? arrival, List<MotasVehicle> vehicles) {
+  String norm(String p) => p.replaceAll(' ', '').toUpperCase();
+  String speed(MotasVehicle v) => AppI18n.t(context, '${v.speed} km/s', '${v.speed} km/h');
+
+  if (arrival == null) {
+    if (vehicles.isEmpty) return '';
+    final firstPlate = vehicles.first.plateNumber.trim();
+    return [
+      AppI18n.t(context, '${vehicles.length} aktif araç', '${vehicles.length} active vehicles'),
+      if (firstPlate.isNotEmpty) firstPlate,
+      speed(vehicles.first),
+    ].join(' • ');
+  }
+  final same = vehicles
+      .where((v) => arrival.plateNumber.isNotEmpty && norm(v.plateNumber) == norm(arrival.plateNumber))
+      .firstOrNull;
+  final stopsText = arrival.remainingStops == null
+      ? null
+      : (arrival.remainingStops!.trim() == '0'
+          ? AppI18n.t(context, 'Durağa yaklaştı', 'Approaching stop')
+          : AppI18n.t(context, '${arrival.remainingStops} durak kaldı', '${arrival.remainingStops} stops left'));
+  return [
+    if (arrival.plateNumber.isNotEmpty) arrival.plateNumber,
+    if (same != null) speed(same),
+    ?stopsText,
+  ].join(' • ');
 }
 
 class _ApproachingLineRow extends StatelessWidget {
@@ -1466,24 +1660,22 @@ class _ApproachingLineRow extends StatelessWidget {
     final isLive = line.schedule.fetchedAt != null;
 
     final code = line.route.code.trim().toUpperCase();
-    int minutesOf(MotasArrival a) =>
-        int.tryParse(a.minutesText.replaceAll('dk', '').trim()) ?? 9999;
     final matches = liveArrivals
         .where((a) => a.routeCode.trim().toUpperCase() == code)
         .toList()
-      ..sort((a, b) => minutesOf(a).compareTo(minutesOf(b)));
+      ..sort((a, b) => _liveEtaSortKey(a).compareTo(_liveEtaSortKey(b)));
     final liveArrival = matches.firstOrNull; // bu hattın en yakın aracı
     final routeVehicles = liveVehiclesByVariant.values
         .expand((e) => e)
         .where((v) => v.routeCode.trim().toUpperCase() == code)
         .toList();
     final hasLiveGps = liveArrival != null || routeVehicles.isNotEmpty;
-    final statusText = hasLiveGps ? 'Canlı GPS' : (isLive ? 'Canlı MOTAŞ' : 'Tarife');
+    final statusText = hasLiveGps
+        ? AppI18n.t(context, 'Canlı', 'Live')
+        : (isLive ? 'Canlı MOTAŞ' : 'Tarife');
     final statusColor = hasLiveGps || isLive ? AppColors.success : muted;
-    final liveMinutes = liveArrival?.minutesText ?? '';
-    final liveBadge = liveMinutes.isEmpty
-        ? null
-        : (liveMinutes.contains('dk') ? liveMinutes : '$liveMinutes dk');
+    final liveBadge = _formatLiveEtaBadge(context, liveArrival?.minutesText ?? '');
+    final detail = _liveDetail(context, liveArrival, routeVehicles);
 
     return InkWell(
       borderRadius: BorderRadius.circular(10),
@@ -1536,6 +1728,8 @@ class _ApproachingLineRow extends StatelessWidget {
                     style: const TextStyle(fontSize: 10, color: AppColors.success, fontWeight: FontWeight.w600),
                   ),
               ]),
+              if (detail.isNotEmpty)
+                Text(detail, style: TextStyle(fontSize: 10.5, color: muted)),
             ]),
           ),
           const SizedBox(width: 8),
