@@ -105,7 +105,9 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
   List<_SavedFavStop> _favStops = const [];
   LatLng? _myLocation;
   bool _locating = false;
-  int _liveReload = 0; // artınca gizli WebView baştan yüklenir
+  int _liveReload = 0; // artınca alt canlı kart yeniden yüklenir
+  bool _refreshingLive = false;
+  Timer? _liveTimeoutTimer;
   DateTime? _liveUpdatedAt;
   List<MotasArrival> _liveArrivals = const [];
   Map<String, List<MotasVehicle>> _liveVehiclesByVariant = const {};
@@ -122,6 +124,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _liveTimeoutTimer?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -156,22 +159,44 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     await _selectRoute(_selectedRoute);
   }
 
+  void _armLiveRefresh() {
+    _liveTimeoutTimer?.cancel();
+    _refreshingLive = supportsInlineMotasWebView;
+    if (!_refreshingLive) return;
+    _liveTimeoutTimer = Timer(const Duration(seconds: 10), () {
+      if (mounted && _refreshingLive) {
+        setState(() => _refreshingLive = false);
+      }
+    });
+  }
+
   Future<void> _refreshCurrentView() async {
     setState(() {
       _liveReload++;
-      _liveUpdatedAt = null;
-      _liveArrivals = const [];
-      _liveVehiclesByVariant = const {};
+      _armLiveRefresh();
     });
-    await _selectRoute(_selectedRoute, selectStopId: _selectedStop?.id, forceRefresh: true);
+    await _selectRoute(
+      _selectedRoute,
+      selectStopId: _selectedStop?.id,
+      forceRefresh: true,
+      preserveLive: true,
+    );
   }
 
-  Future<void> _selectRoute(MotasRouteSummary route, {String? selectStopId, bool forceRefresh = false}) async {
+  Future<void> _selectRoute(
+    MotasRouteSummary route, {
+    String? selectStopId,
+    bool forceRefresh = false,
+    bool preserveLive = false,
+  }) async {
     final preferReturn = forceRefresh && route.slug == _selectedRoute.slug && _isReturnDirection;
     setState(() {
-      _liveUpdatedAt = null;
-      _liveArrivals = const [];
-      _liveVehiclesByVariant = const {};
+      if (!preserveLive) {
+        _liveUpdatedAt = null;
+        _liveArrivals = const [];
+        _liveVehiclesByVariant = const {};
+        _refreshingLive = false;
+      }
       _selectedRoute = route;
       _loadingRoute = true;
     });
@@ -236,6 +261,10 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     }
 
     setState(() {
+      if (!preserveLive && pickedStop != null) {
+        _liveReload++;
+        _armLiveRefresh();
+      }
       _activeSchedule = live;
       _isReturnDirection = isReturn;
       _selectedStop = pickedStop;
@@ -274,9 +303,15 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
       }
     }
     setState(() {
+      _liveReload++;
       _liveUpdatedAt = null;
       _liveArrivals = const [];
       _liveVehiclesByVariant = const {};
+      if (nextStop != null) {
+        _armLiveRefresh();
+      } else {
+        _refreshingLive = false;
+      }
       _isReturnDirection = isReturn;
       _selectedStopIndex = nextIdx;
       _selectedStop = nextStop;
@@ -289,10 +324,15 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
   void _pickStop(List<MotasStop> stops, int idx) {
     if (idx < 0 || idx >= stops.length) return;
     final stop = stops[idx];
+    final changed = _selectedStop?.id != stop.id;
     setState(() {
-      _liveUpdatedAt = null;
-      _liveArrivals = const [];
-      _liveVehiclesByVariant = const {};
+      _liveReload++;
+      if (changed) {
+        _liveUpdatedAt = null;
+        _liveArrivals = const [];
+        _liveVehiclesByVariant = const {};
+      }
+      _armLiveRefresh();
       _selectedStopIndex = idx;
       _selectedStop = stop;
     });
@@ -747,7 +787,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                     ),
                     onTapLine: _openLineTimesSheet,
                     onRefresh: _refreshCurrentView,
-                    refreshing: _loadingRoute,
+                    refreshing: _loadingRoute || _refreshingLive,
                     allRoutes: _allRoutes,
                     liveArrivals: _liveArrivals,
                     liveVehiclesByVariant: _liveVehiclesByVariant,
@@ -756,7 +796,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                   const SizedBox(height: 12),
                 ],
 
-                // 7. Otomatik Canlı GPS Araç Takibi (Seçili hat & durakla otomatik yüklenir)
+                // 7. Otomatik Canlı Araç Takibi (Seçili hat & durakla otomatik yüklenir)
                 MotasLiveGpsCard(
                   key: ValueKey(_liveReload),
                   routeCode: _selectedRoute.code,
@@ -765,7 +805,9 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                   onOpenExternal: (uri) => _openUrl(uri.toString()),
                   onLiveData: (arrivals, vehiclesByVariant) {
                     if (!mounted) return;
+                    _liveTimeoutTimer?.cancel();
                     setState(() {
+                      _refreshingLive = false;
                       _liveUpdatedAt = DateTime.now();
                       _liveArrivals = arrivals;
                       _liveVehiclesByVariant = vehiclesByVariant;
