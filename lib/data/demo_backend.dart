@@ -50,7 +50,6 @@ class DemoBackend {
   late List<ForumTopic> forumTopics;
   final Map<String, List<ForumComment>> forumCommentsByTopic = {};
   late List<MezatItem> mezatItems;
-  final Map<String, String> mezatPhones = {};
   late List<Conversation> conversations;
   final Map<String, List<ChatMessage>> messagesByConv = {};
   late List<Place> places;
@@ -1067,9 +1066,6 @@ class DemoBackend {
         createdAt: now.subtract(const Duration(days: 1, hours: 6)),
       ),
     ];
-    mezatPhones['mz-1'] = '0532 000 00 11';
-    mezatPhones['mz-2'] = '0533 000 00 22';
-    mezatPhones['mz-3'] = '0535 000 00 33';
 
     reports = [
       {

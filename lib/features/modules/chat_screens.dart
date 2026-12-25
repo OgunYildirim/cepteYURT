@@ -238,22 +238,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       appBar: AppBar(
         title: Text(displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
-          IconButton(
-            tooltip: 'Şikayet Et',
-            icon: const Icon(Icons.flag_outlined),
-            onPressed: () => reportDialog(
-              context,
-              ref,
-              kind == 'mezat' && refId != null
-                  ? 'mezat_item'
-                  : (otherSenderId != null ? 'user' : 'message'),
-              kind == 'mezat' && refId != null
-                  ? refId
-                  : (otherSenderId ?? widget.conversationId),
-            ),
-          ),
           PopupMenuButton<String>(
-            tooltip: 'Güvenlik seçenekleri',
+            tooltip: 'Güvenlik ve şikayet',
+            icon: const Icon(Icons.more_vert),
             onSelected: (v) async {
               if (v == 'report_listing' && refId != null) {
                 final targetType = switch (kind) {
@@ -297,7 +284,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   Text('Kullanıcıyı / Sohbeti Şikayet Et'),
                 ]),
               ),
-              if (otherSenderId != null)
+              if (otherSenderId != null) ...[
+                const PopupMenuDivider(),
                 const PopupMenuItem(
                   value: 'block_user',
                   child: Row(children: [
@@ -306,6 +294,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     Text('Kullanıcıyı Engelle', style: TextStyle(color: AppColors.danger)),
                   ]),
                 ),
+              ],
             ],
           ),
         ],

@@ -446,7 +446,7 @@ create table public.personal_notes (
   created_at  timestamptz not null default now()
 );
 
--- Öğrenciler arası toplu forum (yalnızca aktif öğrenciler, maks. 3 gün ömürlü)
+-- Öğrenciler arası toplu forum (doğrulama kısıtı olmadan tüm öğrencilere açık, maks. 3 gün ömürlü)
 create table public.forum_topics (
   id            uuid primary key default gen_random_uuid(),
   user_id       uuid not null default auth.uid() references public.profiles(id) on delete cascade,
@@ -454,6 +454,7 @@ create table public.forum_topics (
   category      text not null default 'Genel',
   title         text not null check (char_length(trim(title)) between 3 and 120),
   body          text not null check (char_length(trim(body)) between 5 and 1500),
+  is_anonymous  boolean not null default false,
   reply_count   integer not null default 0 check (reply_count >= 0),
   created_at    timestamptz not null default now(),
   expires_at    timestamptz not null default (now() + interval '3 days'),
@@ -467,6 +468,7 @@ create table public.forum_comments (
   parent_comment_id  uuid references public.forum_comments(id) on delete cascade,
   user_id            uuid not null default auth.uid() references public.profiles(id) on delete cascade,
   body               text not null check (char_length(trim(body)) between 2 and 600),
+  is_anonymous       boolean not null default false,
   created_at         timestamptz not null default now()
 );
 create index forum_comments_topic_idx on public.forum_comments (topic_id, created_at asc);

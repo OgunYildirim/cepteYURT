@@ -425,7 +425,6 @@ class _MezatFormScreenState extends ConsumerState<MezatFormScreen> {
   final _title = TextEditingController();
   final _desc = TextEditingController();
   final _price = TextEditingController();
-  final _phone = TextEditingController();
   String _listingType = 'satilik';
   String _category = mezatCategories.first;
   String _rentalPeriod = 'haftalik';
@@ -437,7 +436,6 @@ class _MezatFormScreenState extends ConsumerState<MezatFormScreen> {
     _title.dispose();
     _desc.dispose();
     _price.dispose();
-    _phone.dispose();
     super.dispose();
   }
 
@@ -445,14 +443,10 @@ class _MezatFormScreenState extends ConsumerState<MezatFormScreen> {
     final title = _title.text.trim();
     final desc = _desc.text.trim();
     final price = double.tryParse(_price.text.replaceAll(',', '.').trim());
-    final phone = _phone.text.trim();
 
     if (title.length < 3) return toast(context, 'Ürün başlığı en az 3 karakter olmalıdır.', error: true);
     if (desc.length < 5) return toast(context, 'Açıklama en az 5 karakter olmalıdır.', error: true);
     if (price == null || price < 0) return toast(context, 'Geçerli bir fiyat girin.', error: true);
-    if (!isValidTrPhone(phone)) {
-      return toast(context, 'İlan açmak için geçerli bir telefon numarası (05XX...) zorunludur.', error: true);
-    }
 
     setState(() => _busy = true);
     final ok = await run(
@@ -464,7 +458,6 @@ class _MezatFormScreenState extends ConsumerState<MezatFormScreen> {
             description: desc,
             price: price,
             rentalPeriod: _listingType == 'kiralik' ? _rentalPeriod : null,
-            phone: phone,
             dormId: ref.read(meProvider).dormitoryId,
             photos: _photos,
           ),
@@ -662,38 +655,6 @@ class _MezatFormScreenState extends ConsumerState<MezatFormScreen> {
             ]),
           ),
         ),
-        const SizedBox(height: 12),
-
-        // 4. Gizli İletişim
-        AuraCard(
-          tint: AppColors.success,
-          variant: 3,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                const Icon(Icons.verified_user_outlined, size: 18, color: AppColors.success),
-                const SizedBox(width: 6),
-                const Text('4. Gizli İletişim Doğrulaması', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
-              ]),
-              const SizedBox(height: 6),
-              Text(
-                'Numaran diğer öğrencilere gösterilmez; görüşmeler güvenli uygulama içi sohbet üzerinden yapılır.',
-                style: TextStyle(fontSize: 12, color: muted),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  labelText: 'Telefon numarası (Zorunlu *)',
-                  hintText: '05XX XXX XX XX',
-                  prefixIcon: Icon(Icons.phone_outlined),
-                ),
-              ),
-            ]),
-          ),
-        ),
         const SizedBox(height: 18),
         FilledButton.icon(
           style: FilledButton.styleFrom(
@@ -862,30 +823,7 @@ class MezatDetailScreen extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 14),
-        if (mine)
-          AuraCard(
-            tint: Theme.of(context).colorScheme.primary,
-            variant: 2,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
-              child: Consumer(
-                builder: (context, ref, _) {
-                  final phone = ref.watch(mezatPhoneProvider(item.id)).value;
-                  return Row(children: [
-                    const Icon(Icons.lock_outline, size: 18, color: AppColors.primary),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Kayıtlı telefonun (yalnızca sana görünür): ${phone ?? '—'}',
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ]);
-                },
-              ),
-            ),
-          )
-        else ...[
+        if (!mine) ...[
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: accent),
             onPressed: () async {
@@ -901,7 +839,7 @@ class MezatDetailScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Gizlilik gereği telefon numarası gizli tutulur. İletişimi uygulama içi mesajlaşma üzerinden sürdürebilirsin.',
+            'İlan sahibiyle görüşmeleri uygulama içi sohbet üzerinden güvenle sürdürebilirsin.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 11.5, color: Colors.black54),
           ),

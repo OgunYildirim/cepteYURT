@@ -223,15 +223,14 @@ class _MealCard extends ConsumerWidget {
                         icon: Icon((x.myRating ?? 0) >= s ? Icons.star_rounded : Icons.star_outline_rounded, color: AppColors.apricot),
                       ),
                   ]),
-                  Text(
-                    x.myRating != null
-                        ? 'Bu öğüne ${x.myRating} yıldız verdin (değiştirmek için yıldıza dokun).'
-                        : canVote
-                            ? 'Puanlamak için yıldızlara dokun (sonradan değiştirebilirsin).'
-                            : 'Puanlama yemek gününde açılır.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: muted, fontSize: 12),
-                  ),
+                  if (x.myRating != null || !canVote)
+                    Text(
+                      x.myRating != null
+                          ? 'Bu öğüne ${x.myRating} yıldız verdin.'
+                          : 'Puanlama yemek gününde açılır.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: muted, fontSize: 12),
+                    ),
                 ]),
               ),
             ),

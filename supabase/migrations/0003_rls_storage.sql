@@ -204,12 +204,16 @@ create policy msg_read on public.messages for select to authenticated using (is_
 create policy msg_insert on public.messages for insert to authenticated
   with check (sender_id = auth.uid() and is_conversation_member(conversation_id));
 
--- ---- Öğrenci Toplu Forumu (memurlara tamamen kapalı: 0 satır) --------------------------
+-- ---- Öğrenci Toplu Forumu (hesap doğrulama kısıtı yok; memurlara kapalı) -------------
 create policy forum_topics_read on public.forum_topics for select to authenticated using (
-  is_admin() or (is_active_student() and expires_at > now())
+  is_admin()
+  or (
+    expires_at > now()
+    and exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'student' and not p.is_blocked)
+  )
 );
 create policy forum_topics_insert on public.forum_topics for insert to authenticated with check (
-  is_active_student()
+  exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'student' and not p.is_blocked)
   and user_id = auth.uid()
   and expires_at > now()
   and expires_at <= now() + interval '3 days'
@@ -221,12 +225,12 @@ create policy forum_topics_delete on public.forum_topics for delete to authentic
 create policy forum_comments_read on public.forum_comments for select to authenticated using (
   is_admin()
   or (
-    is_active_student()
+    exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'student' and not p.is_blocked)
     and exists (select 1 from public.forum_topics t where t.id = topic_id and t.expires_at > now())
   )
 );
 create policy forum_comments_insert on public.forum_comments for insert to authenticated with check (
-  is_active_student()
+  exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'student' and not p.is_blocked)
   and user_id = auth.uid()
   and exists (select 1 from public.forum_topics t where t.id = topic_id and t.expires_at > now())
 );

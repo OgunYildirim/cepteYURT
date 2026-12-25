@@ -767,7 +767,7 @@ create trigger trg_sync_forum_reply_count
   for each row execute function public.sync_forum_reply_count();
 
 -- ---------------------------------------------------------------------
--- Mezat (Satılık / Kiralık): atomik ilan oluşturma (zorunlu gizli telefon) + sohbet başlatma
+-- Mezat (Satılık / Kiralık): atomik ilan oluşturma + sohbet başlatma
 -- ---------------------------------------------------------------------
 create or replace function public.create_mezat_item(
   p_listing_type  text,
@@ -776,7 +776,7 @@ create or replace function public.create_mezat_item(
   p_description   text,
   p_price         numeric,
   p_rental_period text,
-  p_phone         text,
+  p_phone         text default null,
   p_photo_urls    text[] default '{}'
 ) returns uuid
 language plpgsql security definer set search_path = public as $$
@@ -785,9 +785,6 @@ declare
   v_digits text := regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');
 begin
   perform require_student();
-  if char_length(v_digits) < 10 then
-    raise exception 'İlan açmak için geçerli bir telefon numarası zorunludur.';
-  end if;
   if p_listing_type = 'kiralik' and coalesce(p_rental_period, '') not in ('gunluk', 'haftalik', 'aylik') then
     raise exception 'Kiralık ilanlarda kira periyodu seçilmelidir.';
   end if;
@@ -805,8 +802,10 @@ begin
   )
   returning id into v_item_id;
 
-  insert into mezat_contacts (item_id, owner_id, contact_phone)
-  values (v_item_id, auth.uid(), trim(p_phone));
+  if char_length(v_digits) >= 10 then
+    insert into mezat_contacts (item_id, owner_id, contact_phone)
+    values (v_item_id, auth.uid(), trim(p_phone));
+  end if;
   return v_item_id;
 end $$;
 grant execute on function public.create_mezat_item(text, text, text, text, numeric, text, text, text[]) to authenticated;

@@ -368,7 +368,7 @@ void main() {
     expect(expired.remainingLabel(now), 'Süresi doldu');
   });
 
-  testWidgets('Toplu Forum memura kapalıdır; öğrenci form açar, yorum/cevap yazar ve silebilir', (WidgetTester tester) async {
+  testWidgets('Toplu Forum memura kapalıdır; doğrulama kısıtı olmadan form/anonim form ve kalıcı anonim yorum çalışır', (WidgetTester tester) async {
     // 1. Yurt Memuru erişimi engelli
     DemoBackend.instance.currentRole = UserRole.staff;
     await tester.pumpWidget(
@@ -386,7 +386,15 @@ void main() {
     expect(find.text('Bu topluluk forumu yalnızca öğrencilere açıktır.'), findsOneWidget);
     expect(find.textContaining('Final haftasında kampüste'), findsNothing);
 
-    // 2. Öğrenci: form aç → yorum yaz → cevapla → sil
+    // 2. Doğrulanmamış / yurt bilgisi boş öğrenci de erişip form açabilir ve yorum yapabilir
+    final unverifiedStudent = Profile(
+      id: DemoBackend.instance.studentProfile.id,
+      email: 'yeni@gmail.com',
+      role: UserRole.student,
+      fullName: 'Yeni Öğrenci',
+      isVerified: false,
+      dormitoryId: null,
+    );
     DemoBackend.instance.currentRole = UserRole.student;
     await tester.pumpWidget(
       ProviderScope(
@@ -394,37 +402,53 @@ void main() {
         retry: (_, _) => null,
         overrides: [
           demoModeProvider.overrideWith(() => _FixedBoolNotifier(true)),
-          meProvider.overrideWithValue(DemoBackend.instance.studentProfile),
+          meProvider.overrideWithValue(unverifiedStudent),
         ],
         child: const MaterialApp(home: ForumScreen()),
       ),
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Final haftasında kampüste'), findsOneWidget);
+    expect(find.text('Kategori'), findsOneWidget);
     _expectNoDemoLabels();
 
     await tester.tap(find.text('Yeni Form Aç'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('doğrulanmış öğrencilere'), findsNothing);
     await tester.enterText(find.byType(TextField).at(0), 'Deneme Tavsiye Başlığı');
     await tester.enterText(find.byType(TextField).at(1), 'Kampüste uygun fotokopici öneriniz var mı?');
-    await tester.tap(find.text('Formu Yayınla'));
+    final anonSwitch = find.text('Anonim Olarak Yayınla');
+    await tester.ensureVisible(anonSwitch);
+    await tester.pumpAndSettle();
+    await tester.tap(anonSwitch);
+    await tester.pumpAndSettle();
+    final publishBtn = find.text('Formu Yayınla');
+    await tester.ensureVisible(publishBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(publishBtn);
     await tester.pumpAndSettle();
     expect(find.text('Deneme Tavsiye Başlığı'), findsOneWidget);
+    expect(find.textContaining('Anonim Öğrenci'), findsOneWidget);
 
     await tester.tap(find.text('Deneme Tavsiye Başlığı'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
 
-    // Ana yorum ekle
+    // Kalıcı anonim yorum butonunu aç: art arda gönderilen yorumlar anonim gider
+    await tester.tap(find.text('Anonim gönder'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'Çarşıdaki ozalit çok uygun.');
     await tester.tap(find.byIcon(Icons.send));
     await tester.pumpAndSettle();
     expect(find.text('Çarşıdaki ozalit çok uygun.'), findsOneWidget);
+    expect(find.text('Anonim Öğrenci (Sen)'), findsWidgets);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
 
-    // Yoruma cevap yaz
+    // Anonim seçimi kaldırınca cevap açık kimlikle gider
+    await tester.tap(find.text('Anonim gönder'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Cevapla').first);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'Teşekkürler, yarın bakacağım!');
@@ -449,7 +473,7 @@ void main() {
     expect(isValidTrPhone(''), isFalse);
   });
 
-  testWidgets('Mezat memura kapalıdır; telefon zorunlu ama gizlidir ve mesajlaşma açılır', (WidgetTester tester) async {
+  testWidgets('Mezat memura kapalıdır; telefon olmadan ilan açılır ve mesajlaşma başlatılır', (WidgetTester tester) async {
     // 1. Memur erişemez
     DemoBackend.instance.currentRole = UserRole.staff;
     await tester.pumpWidget(
@@ -499,7 +523,7 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
-    // 3. Yeni Kiralık ilan: geçersiz telefonda engellenir, geçerli telefonda açılır
+    // 3. Yeni Kiralık ilan telefon gerekmeden açılır
     await tester.tap(find.text('İlan Ver'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Kiralık'));
@@ -507,27 +531,18 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'Kiralık Ütü');
     await tester.enterText(find.byType(TextField).at(1), 'Hafta sonu kullanımına uygun buharlı ütü.');
     await tester.enterText(find.byType(TextField).at(2), '75');
-    await tester.enterText(find.byType(TextField).at(3), '123');
     final formScroll = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last;
-    await tester.scrollUntilVisible(find.text('Mezat İlanını Yayınla'), 200, scrollable: formScroll);
-    await tester.tap(find.text('Mezat İlanını Yayınla'));
-    await tester.pumpAndSettle();
-    expect(find.text('Mezat İlanı Ver'), findsOneWidget); // geçersiz telefon engellendi
-
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(3), '0555 111 22 33');
     await tester.scrollUntilVisible(find.text('Mezat İlanını Yayınla'), 200, scrollable: formScroll);
     await tester.tap(find.text('Mezat İlanını Yayınla'));
     await tester.pumpAndSettle();
     expect(find.text('Kiralık Ütü'), findsOneWidget);
 
-    // Kendi ilan detayında gizli telefon görünür ve silinebilir
+    // Kendi ilan detayında telefon numarası kartı görünmez ve ilan silinebilir
     await tester.tap(find.text('Kiralık Ütü'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    expect(find.textContaining('0555 111 22 33'), findsOneWidget);
+    expect(find.textContaining('Kayıtlı telefonun'), findsNothing);
     await tester.tap(find.byTooltip('İlanı sil'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Sil'));

@@ -18,7 +18,7 @@ void main() {
     expect(find.text('Hızlı Bağlan'), findsOneWidget);
   });
 
-  testWidgets('GsbWifiConnectScreen ilk girişte tarayıcı butonu olmadan canlı akış, gizlilik notu ve form gösterir', (WidgetTester tester) async {
+  testWidgets('GsbWifiConnectScreen ilk girişte tarayıcı butonu ve dönen mesaj olmadan sabit durum, gizlilik notu ve form gösterir', (WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildTheme(brightness: Brightness.dark),
@@ -27,7 +27,8 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.textContaining('GSB Wi-Fi ağına bağlanılıyor, lütfen bekleyin'), findsOneWidget);
+    expect(find.textContaining('İlk bağlantı için T.C. Kimlik Numaran'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.textContaining('bizim tarafımızdan görülmez'), findsOneWidget);
     expect(find.text('T.C. Kimlik Numarası'), findsOneWidget);
     expect(find.text('GSB Wi-Fi Şifresi'), findsOneWidget);
@@ -35,10 +36,10 @@ void main() {
     // Kullanıcıyı tarayıcıya yönlendiren buton olmamalı
     expect(find.text('wifi.gsb.gov.tr Aç'), findsNothing);
 
-    // 3 saniye sonra akan bilgilendirici mesaj değişmeli
+    // 3 saniye sonra mesaj kendi kendine değişmemeli
     await tester.pump(const Duration(seconds: 3));
     await tester.pump(const Duration(milliseconds: 350));
-    expect(find.textContaining('uygulama içinde güvenle hazırlanıyor'), findsOneWidget);
+    expect(find.textContaining('İlk bağlantı için T.C. Kimlik Numaran'), findsOneWidget);
   });
 
   testWidgets('GsbWifiConnectScreen bağlantı sağlandığında tek onay mesajına döner ve yurdu gösterir', (WidgetTester tester) async {

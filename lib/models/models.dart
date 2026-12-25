@@ -709,12 +709,14 @@ class ForumTopic {
     required this.createdAt,
     required this.expiresAt,
     this.dormitoryId,
+    this.isAnonymous = false,
   });
 
   final String id, userId, category, title, body;
   final String? dormitoryId;
   final int replyCount;
   final DateTime createdAt, expiresAt;
+  final bool isAnonymous;
 
   bool isExpired(DateTime now) => !expiresAt.isAfter(now);
 
@@ -738,6 +740,7 @@ class ForumTopic {
         replyCount: _int(j['reply_count']),
         createdAt: _dt(j['created_at']),
         expiresAt: _dt(j['expires_at']),
+        isAnonymous: j['is_anonymous'] == true,
       );
 }
 
@@ -749,11 +752,13 @@ class ForumComment {
     required this.body,
     required this.createdAt,
     this.parentCommentId,
+    this.isAnonymous = false,
   });
 
   final String id, topicId, userId, body;
   final String? parentCommentId;
   final DateTime createdAt;
+  final bool isAnonymous;
 
   factory ForumComment.fromJson(Map<String, dynamic> j) => ForumComment(
         id: j['id'],
@@ -762,6 +767,7 @@ class ForumComment {
         userId: j['user_id'],
         body: j['body'],
         createdAt: _dt(j['created_at']),
+        isAnonymous: j['is_anonymous'] == true,
       );
 }
 

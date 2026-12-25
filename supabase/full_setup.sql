@@ -450,7 +450,7 @@ create table public.personal_notes (
   created_at  timestamptz not null default now()
 );
 
--- Öğrenciler arası toplu forum (yalnızca aktif öğrenciler, maks. 3 gün ömürlü)
+-- Öğrenciler arası toplu forum (doğrulama kısıtı olmadan tüm öğrencilere açık, maks. 3 gün ömürlü)
 create table public.forum_topics (
   id            uuid primary key default gen_random_uuid(),
   user_id       uuid not null default auth.uid() references public.profiles(id) on delete cascade,
@@ -458,6 +458,7 @@ create table public.forum_topics (
   category      text not null default 'Genel',
   title         text not null check (char_length(trim(title)) between 3 and 120),
   body          text not null check (char_length(trim(body)) between 5 and 1500),
+  is_anonymous  boolean not null default false,
   reply_count   integer not null default 0 check (reply_count >= 0),
   created_at    timestamptz not null default now(),
   expires_at    timestamptz not null default (now() + interval '3 days'),
@@ -471,6 +472,7 @@ create table public.forum_comments (
   parent_comment_id  uuid references public.forum_comments(id) on delete cascade,
   user_id            uuid not null default auth.uid() references public.profiles(id) on delete cascade,
   body               text not null check (char_length(trim(body)) between 2 and 600),
+  is_anonymous       boolean not null default false,
   created_at         timestamptz not null default now()
 );
 create index forum_comments_topic_idx on public.forum_comments (topic_id, created_at asc);
@@ -1257,7 +1259,7 @@ create trigger trg_sync_forum_reply_count
   for each row execute function public.sync_forum_reply_count();
 
 -- ---------------------------------------------------------------------
--- Mezat (Satılık / Kiralık): atomik ilan oluşturma (zorunlu gizli telefon) + sohbet başlatma
+-- Mezat (Satılık / Kiralık): atomik ilan oluşturma + sohbet başlatma
 -- ---------------------------------------------------------------------
 create or replace function public.create_mezat_item(
   p_listing_type  text,
@@ -1266,7 +1268,7 @@ create or replace function public.create_mezat_item(
   p_description   text,
   p_price         numeric,
   p_rental_period text,
-  p_phone         text,
+  p_phone         text default null,
   p_photo_urls    text[] default '{}'
 ) returns uuid
 language plpgsql security definer set search_path = public as $$
@@ -1275,9 +1277,6 @@ declare
   v_digits text := regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');
 begin
   perform require_student();
-  if char_length(v_digits) < 10 then
-    raise exception 'İlan açmak için geçerli bir telefon numarası zorunludur.';
-  end if;
   if p_listing_type = 'kiralik' and coalesce(p_rental_period, '') not in ('gunluk', 'haftalik', 'aylik') then
     raise exception 'Kiralık ilanlarda kira periyodu seçilmelidir.';
   end if;
@@ -1295,8 +1294,10 @@ begin
   )
   returning id into v_item_id;
 
-  insert into mezat_contacts (item_id, owner_id, contact_phone)
-  values (v_item_id, auth.uid(), trim(p_phone));
+  if char_length(v_digits) >= 10 then
+    insert into mezat_contacts (item_id, owner_id, contact_phone)
+    values (v_item_id, auth.uid(), trim(p_phone));
+  end if;
   return v_item_id;
 end $$;
 grant execute on function public.create_mezat_item(text, text, text, text, numeric, text, text, text[]) to authenticated;
@@ -1633,12 +1634,16 @@ create policy msg_read on public.messages for select to authenticated using (is_
 create policy msg_insert on public.messages for insert to authenticated
   with check (sender_id = auth.uid() and is_conversation_member(conversation_id));
 
--- ---- Öğrenci Toplu Forumu (memurlara tamamen kapalı: 0 satır) --------------------------
+-- ---- Öğrenci Toplu Forumu (hesap doğrulama kısıtı yok; memurlara kapalı) -------------
 create policy forum_topics_read on public.forum_topics for select to authenticated using (
-  is_admin() or (is_active_student() and expires_at > now())
+  is_admin()
+  or (
+    expires_at > now()
+    and exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'student' and not p.is_blocked)
+  )
 );
 create policy forum_topics_insert on public.forum_topics for insert to authenticated with check (
-  is_active_student()
+  exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'student' and not p.is_blocked)
   and user_id = auth.uid()
   and expires_at > now()
   and expires_at <= now() + interval '3 days'
@@ -1650,12 +1655,12 @@ create policy forum_topics_delete on public.forum_topics for delete to authentic
 create policy forum_comments_read on public.forum_comments for select to authenticated using (
   is_admin()
   or (
-    is_active_student()
+    exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'student' and not p.is_blocked)
     and exists (select 1 from public.forum_topics t where t.id = topic_id and t.expires_at > now())
   )
 );
 create policy forum_comments_insert on public.forum_comments for insert to authenticated with check (
-  is_active_student()
+  exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'student' and not p.is_blocked)
   and user_id = auth.uid()
   and exists (select 1 from public.forum_topics t where t.id = topic_id and t.expires_at > now())
 );

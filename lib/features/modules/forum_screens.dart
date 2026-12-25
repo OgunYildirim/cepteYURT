@@ -7,8 +7,16 @@ import '../../data/providers.dart';
 import '../../models/models.dart';
 import 'shared.dart';
 
-/// Öğrenciler Arası Toplu Forum — yalnızca doğrulanmış öğrencilere açık,
-/// maksimum 3 gün yayında kalan öneri / tavsiye / tartışma alanı.
+Color _forumCategoryColor(String category) => switch (category) {
+      'Tavsiye' => AppColors.apricot,
+      'Ders & Sınav' => AppColors.info,
+      'Yurt Yaşamı' => AppColors.primary,
+      'Etkinlik' => AppColors.community,
+      _ => AppColors.community,
+    };
+
+/// Öğrenciler Arası Toplu Forum — doğrulama kısıtı olmadan tüm öğrencilere açık,
+/// anonim veya açık kimlikle paylaşım ve yanıt desteği sunan tartışma alanı.
 class ForumScreen extends ConsumerStatefulWidget {
   const ForumScreen({super.key, this.embedded = false});
   final bool embedded;
@@ -19,13 +27,60 @@ class ForumScreen extends ConsumerStatefulWidget {
 
 class _ForumScreenState extends ConsumerState<ForumScreen> {
   String? _category;
+  String _sort = 'recent';
+  final _searchCtrl = TextEditingController();
   String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openCreateTopic() async {
+    final created = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const ForumFormScreen()),
+    );
+    if (created == true) ref.invalidate(forumTopicsProvider);
+  }
+
+  Future<void> _openCategorySheet() async {
+    final picked = await showModalBottomSheet<String?>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('Kategori Seç', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              ChoiceChip(
+                label: const Text('Tüm Konular'),
+                selected: _category == null,
+                onSelected: (_) => Navigator.pop(c, '__ALL__'),
+              ),
+              for (final cat in forumCategories)
+                ChoiceChip(
+                  label: Text(cat),
+                  selected: _category == cat,
+                  onSelected: (_) => Navigator.pop(c, cat),
+                ),
+            ]),
+          ]),
+        ),
+      ),
+    );
+    if (picked == null) return;
+    setState(() => _category = picked == '__ALL__' ? null : picked);
+  }
 
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(meProvider);
     if (me.isStaff) {
-      final restricted = const EmptyState(
+      const restricted = EmptyState(
         message: 'Bu topluluk forumu yalnızca öğrencilere açıktır.',
         icon: Icons.lock_outline,
       );
@@ -35,24 +90,94 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
     final topics = ref.watch(forumTopicsProvider);
     final dormMap = ref.watch(dormMapProvider);
     final now = DateTime.now();
+    final scheme = Theme.of(context).colorScheme;
+    final muted = mutedTextColor(context);
+    final border = subtleBorderColor(context);
 
     final body = Column(children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-        child: TextField(
-          onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
-          decoration: const InputDecoration(
-            hintText: 'Forum başlıklarında ara...',
-            prefixIcon: Icon(Icons.search),
-            isDense: true,
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+        child: Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _searchCtrl,
+              onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+              decoration: InputDecoration(
+                hintText: 'Konu veya soru ara…',
+                prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                isDense: true,
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear_rounded, size: 18),
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() => _query = '');
+                        },
+                      ),
+              ),
+            ),
           ),
-        ),
+          const SizedBox(width: 8),
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: _openCategorySheet,
+            child: Container(
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                color: _category != null
+                    ? scheme.primary.withValues(alpha: 0.12)
+                    : scheme.surface,
+                border: Border.all(
+                  color: _category != null ? scheme.primary : border,
+                ),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(
+                  Icons.tune_rounded,
+                  size: 18,
+                  color: _category != null ? scheme.primary : muted,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  _category ?? 'Kategori',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: _category != null ? scheme.primary : null,
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ]),
       ),
-      ChipBar<String?>(
-        options: [null, ...forumCategories],
-        selected: _category,
-        onSelected: (v) => setState(() => _category = v),
-        label: (v) => v ?? 'Tümü',
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Row(children: [
+          Expanded(
+            child: SegmentedButton<String>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: 'recent', label: Text('En Yeni')),
+                ButtonSegment(value: 'popular', label: Text('Popüler')),
+              ],
+              selected: {_sort},
+              onSelectionChanged: (s) => setState(() => _sort = s.first),
+            ),
+          ),
+          if (_category != null) ...[
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: 'Kategori filtresini temizle',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => setState(() => _category = null),
+              icon: Icon(Icons.filter_alt_off_outlined, size: 20, color: muted),
+            ),
+          ],
+        ]),
       ),
       Expanded(
         child: AsyncView<List<ForumTopic>>(
@@ -67,79 +192,126 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
               return true;
             }).toList();
 
+            if (_sort == 'popular') {
+              list.sort((a, b) {
+                final c = b.replyCount.compareTo(a.replyCount);
+                return c != 0 ? c : b.createdAt.compareTo(a.createdAt);
+              });
+            }
+
             if (list.isEmpty) {
-              return const EmptyState(
-                message: 'Henüz aktif forum başlığı yok. İlk formu sen aç!',
+              return EmptyState(
+                message: _category != null || _query.isNotEmpty
+                    ? 'Bu arama veya kategoriye uygun forum başlığı bulunamadı.'
+                    : 'Henüz aktif forum başlığı yok. İlk tartışmayı sen başlat!',
                 icon: Icons.forum_outlined,
+                action: _category != null || _query.isNotEmpty
+                    ? OutlinedButton.icon(
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() {
+                            _category = null;
+                            _query = '';
+                          });
+                        },
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text('Filtreyi Sıfırla'),
+                      )
+                    : FilledButton.icon(
+                        onPressed: _openCreateTopic,
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Yeni Form Aç'),
+                      ),
               );
             }
 
-            final profiles = ref.watch(profilesByIdsProvider(idsKey(list.map((e) => e.userId)))).value ?? {};
+            final visibleProfileIds = list.where((t) => !t.isAnonymous).map((e) => e.userId);
+            final profiles = ref.watch(profilesByIdsProvider(idsKey(visibleProfileIds))).value ?? {};
+
             return RefreshIndicator(
               onRefresh: () async => ref.invalidate(forumTopicsProvider),
               child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                 itemCount: list.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
                 itemBuilder: (_, i) {
                   final t = list[i];
                   final mine = t.userId == me.id;
+                  final accent = _forumCategoryColor(t.category);
                   return AuraCard(
-                    tint: Theme.of(context).colorScheme.primary,
+                    tint: accent,
                     variant: i,
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ForumDetailScreen(topic: t))),
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Row(children: [
-                            Pill(t.category, color: AppColors.community),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          Pill(t.category, color: accent),
+                          const SizedBox(width: 6),
+                          Pill(t.remainingLabel(now), color: AppColors.apricot, icon: Icons.schedule),
+                          if (t.isAnonymous) ...[
                             const SizedBox(width: 6),
-                            Pill(t.remainingLabel(now), color: AppColors.apricot, icon: Icons.schedule),
-                            const Spacer(),
-                            if (mine)
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
-                                tooltip: 'Formu sil',
-                                icon: const Icon(Icons.delete_outline, size: 20, color: AppColors.danger),
-                                onPressed: () async {
-                                  if (!await confirm(context, 'Bu form ve tüm yorumları silinsin mi?', ok: 'Sil')) return;
-                                  if (!context.mounted) return;
-                                  if (await run(context, () => ref.read(communityRepoProvider).deleteForumTopic(t.id), success: 'Form silindi')) {
-                                    ref.invalidate(forumTopicsProvider);
-                                  }
-                                },
-                              ),
-                          ]),
-                          const SizedBox(height: 8),
-                          Text(t.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
-                          const SizedBox(height: 4),
-                          Text(
-                            t.body,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 13, color: Colors.black87, height: 1.3),
-                          ),
-                          const SizedBox(height: 10),
-                          Row(children: [
-                            Expanded(child: PersonRow(profile: profiles[t.userId], dense: true)),
-                            if (t.dormitoryId != null && dormMap[t.dormitoryId] != null) ...[
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  dormMap[t.dormitoryId]!.name.split(' ').take(2).join(' '),
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 11, color: Colors.black54),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(width: 8),
-                            Row(mainAxisSize: MainAxisSize.min, children: [
-                              const Icon(Icons.chat_bubble_outline, size: 15, color: AppColors.community),
-                              const SizedBox(width: 4),
-                              Text('${t.replyCount}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: AppColors.community)),
-                            ]),
-                          ]),
+                            const Pill('Anonim', color: AppColors.neutral, icon: Icons.visibility_off_outlined),
+                          ],
+                          const Spacer(),
+                          if (mine)
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              tooltip: 'Formu sil',
+                              icon: const Icon(Icons.delete_outline, size: 20, color: AppColors.danger),
+                              onPressed: () async {
+                                if (!await confirm(context, 'Bu form ve tüm yorumları silinsin mi?', ok: 'Sil')) return;
+                                if (!context.mounted) return;
+                                if (await run(context, () => ref.read(communityRepoProvider).deleteForumTopic(t.id), success: 'Form silindi')) {
+                                  ref.invalidate(forumTopicsProvider);
+                                }
+                              },
+                            ),
                         ]),
+                        const SizedBox(height: 8),
+                        Text(t.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, height: 1.25)),
+                        const SizedBox(height: 5),
+                        Text(
+                          t.body,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 13, color: muted, height: 1.35),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(children: [
+                          Expanded(
+                            child: t.isAnonymous
+                                ? _AnonymousAuthorRow(isMine: mine, dense: true)
+                                : PersonRow(profile: profiles[t.userId], dense: true),
+                          ),
+                          if (!t.isAnonymous && t.dormitoryId != null && dormMap[t.dormitoryId] != null) ...[
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                dormMap[t.dormitoryId]!.name.split(' ').take(2).join(' '),
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11, color: muted),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: AppColors.community.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              const Icon(Icons.chat_bubble_outline_rounded, size: 13.5, color: AppColors.community),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${t.replyCount}',
+                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: AppColors.community),
+                              ),
+                            ]),
+                          ),
+                        ]),
+                      ]),
                     ),
                   );
                 },
@@ -154,9 +326,9 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
       appBar: widget.embedded
           ? null
           : AppBar(
-              title: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Öğrenci Toplu Forumu', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-                Text('Sadece öğrenciler görebilir • Maks. 3 gün', style: TextStyle(fontSize: 11, color: Colors.black54)),
+              title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Öğrenci Toplu Forumu', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                Text('Fikir paylaş, soru sor • Maks. 3 gün', style: TextStyle(fontSize: 11, color: muted)),
               ]),
             ),
       floatingActionButton: Padding(
@@ -168,10 +340,7 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
           borderRadius: BorderRadius.circular(20),
           child: InkWell(
             borderRadius: BorderRadius.circular(20),
-            onTap: () async {
-              final created = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const ForumFormScreen()));
-              if (created == true) ref.invalidate(forumTopicsProvider);
-            },
+            onTap: _openCreateTopic,
             child: const Padding(
               padding: EdgeInsets.symmetric(horizontal: 13, vertical: 9),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -191,6 +360,36 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
   }
 }
 
+class _AnonymousAuthorRow extends StatelessWidget {
+  const _AnonymousAuthorRow({this.isMine = false, this.dense = false});
+  final bool isMine;
+  final bool dense;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = mutedTextColor(context);
+    return Row(children: [
+      CircleAvatar(
+        radius: dense ? 14 : 18,
+        backgroundColor: AppColors.neutral.withValues(alpha: 0.14),
+        child: Icon(Icons.visibility_off_outlined, size: dense ? 15 : 18, color: muted),
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Row(children: [
+          Flexible(
+            child: Text(
+              isMine ? 'Anonim Öğrenci (Sen)' : 'Anonim Öğrenci',
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ]),
+      ),
+    ]);
+  }
+}
+
 class ForumFormScreen extends ConsumerStatefulWidget {
   const ForumFormScreen({super.key});
   @override
@@ -202,6 +401,7 @@ class _ForumFormScreenState extends ConsumerState<ForumFormScreen> {
   final _body = TextEditingController();
   String _category = forumCategories.first;
   int _durationDays = maxForumDurationDays;
+  bool _isAnonymous = false;
   bool _busy = false;
 
   @override
@@ -226,8 +426,9 @@ class _ForumFormScreenState extends ConsumerState<ForumFormScreen> {
             body: body,
             durationDays: _durationDays,
             dormId: ref.read(meProvider).dormitoryId,
+            isAnonymous: _isAnonymous,
           ),
-      success: 'Formun yayınlandı',
+      success: _isAnonymous ? 'Anonim formun yayınlandı' : 'Formun yayınlandı',
     );
     if (mounted) {
       setState(() => _busy = false);
@@ -236,77 +437,125 @@ class _ForumFormScreenState extends ConsumerState<ForumFormScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Yeni Forum Başlığı Aç')),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
-          DropdownButtonFormField<String>(
-            initialValue: _category,
-            decoration: const InputDecoration(labelText: 'Kategori'),
-            items: [for (final c in forumCategories) DropdownMenuItem(value: c, child: Text(c))],
-            onChanged: (v) => setState(() => _category = v ?? forumCategories.first),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _title,
-            maxLength: 120,
-            decoration: const InputDecoration(
-              labelText: 'Başlık',
-              hintText: 'Örn. Final haftası çalışma alanı önerisi?',
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _body,
-            maxLength: 1500,
-            minLines: 4,
-            maxLines: 8,
-            decoration: const InputDecoration(
-              labelText: 'Soru, öneri veya mesajın',
-              hintText: 'Diğer öğrencilere sormak veya paylaşmak istediğini yaz...',
-              alignLabelWithHint: true,
-            ),
-          ),
-          const SizedBox(height: 14),
-          const Text('Yayında Kalma Süresi (maks. 3 gün)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-          const SizedBox(height: 8),
-          SegmentedButton<int>(
-            segments: const [
-              ButtonSegment(value: 1, label: Text('1 Gün')),
-              ButtonSegment(value: 2, label: Text('2 Gün')),
-              ButtonSegment(value: 3, label: Text('3 Gün (Maks.)')),
-            ],
-            selected: {_durationDays},
-            onSelectionChanged: (s) => setState(() => _durationDays = s.first),
-          ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.community.withValues(alpha: 0.06),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(Icons.lock_outline, size: 18, color: AppColors.community),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Bu form yalnızca doğrulanmış öğrencilere görünür. Süre dolunca otomatik kaldırılır; istediğin zaman kendin de silebilirsin.',
-                  style: TextStyle(fontSize: 12, color: Colors.black87, height: 1.3),
+  Widget build(BuildContext context) {
+    final me = ref.watch(meProvider);
+    final scheme = Theme.of(context).colorScheme;
+    final muted = mutedTextColor(context);
+    final displayName = (me.fullName ?? '').trim().isNotEmpty ? me.fullName!.trim() : 'Öğrenci';
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Yeni Forum Başlığı Aç')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        AuraCard(
+          tint: scheme.primary,
+          variant: 0,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              DropdownButtonFormField<String>(
+                initialValue: _category,
+                decoration: const InputDecoration(labelText: 'Kategori', prefixIcon: Icon(Icons.category_outlined)),
+                items: [for (final c in forumCategories) DropdownMenuItem(value: c, child: Text(c))],
+                onChanged: (v) => setState(() => _category = v ?? forumCategories.first),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _title,
+                maxLength: 120,
+                decoration: const InputDecoration(
+                  labelText: 'Başlık',
+                  hintText: 'Örn. Final haftası çalışma alanı önerisi?',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _body,
+                maxLength: 1500,
+                minLines: 4,
+                maxLines: 8,
+                decoration: const InputDecoration(
+                  labelText: 'Soru, öneri veya mesajın',
+                  hintText: 'Diğer öğrencilere sormak veya paylaşmak istediğini yaz...',
+                  alignLabelWithHint: true,
                 ),
               ),
             ]),
           ),
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.community),
-            onPressed: _busy ? null : _submit,
-            icon: _busy
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : const Icon(Icons.send),
-            label: const Text('Formu Yayınla'),
+        ),
+        const SizedBox(height: 12),
+        AuraCard(
+          tint: AppColors.community,
+          variant: 1,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Yayında Kalma Süresi (maks. 3 gün)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+              const SizedBox(height: 8),
+              SegmentedButton<int>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: 1, label: Text('1 Gün')),
+                  ButtonSegment(value: 2, label: Text('2 Gün')),
+                  ButtonSegment(value: 3, label: Text('3 Gün (Maks.)')),
+                ],
+                selected: {_durationDays},
+                onSelectionChanged: (s) => setState(() => _durationDays = s.first),
+              ),
+              const SizedBox(height: 10),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(Icons.schedule_outlined, size: 17, color: muted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Konun seçtiğin süre sonunda otomatik kaldırılır; istediğin zaman kendin de silebilirsin.',
+                    style: TextStyle(fontSize: 12, color: muted, height: 1.3),
+                  ),
+                ),
+              ]),
+            ]),
           ),
-        ]),
-      );
+        ),
+        const SizedBox(height: 12),
+        // Form açmaya özgü Anonim Yayınlama kartı (yorum içindeki butondan ayrı tasarım)
+        AuraCard(
+          tint: _isAnonymous ? AppColors.primary : scheme.outline,
+          variant: 2,
+          child: SwitchListTile.adaptive(
+            contentPadding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+            secondary: CircleAvatar(
+              backgroundColor: (_isAnonymous ? AppColors.primary : muted).withValues(alpha: 0.14),
+              child: Icon(
+                _isAnonymous ? Icons.visibility_off_outlined : Icons.person_outline_rounded,
+                color: _isAnonymous ? AppColors.primary : muted,
+              ),
+            ),
+            title: const Text('Anonim Olarak Yayınla', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+            subtitle: Text(
+              _isAnonymous
+                  ? 'Adın ve yurdun gizlenir; konu "Anonim Öğrenci" adıyla açılır.'
+                  : 'Konu profil adınla ($displayName) yayınlanır.',
+              style: TextStyle(fontSize: 12, color: muted, height: 1.3),
+            ),
+            value: _isAnonymous,
+            onChanged: (v) => setState(() => _isAnonymous = v),
+          ),
+        ),
+        const SizedBox(height: 18),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.community,
+            minimumSize: const Size.fromHeight(48),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+          onPressed: _busy ? null : _submit,
+          icon: _busy
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+              : const Icon(Icons.send_rounded),
+          label: const Text('Formu Yayınla', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+        ),
+      ]),
+    );
+  }
 }
 
 class ForumDetailScreen extends ConsumerStatefulWidget {
@@ -321,6 +570,7 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
   final _commentCtrl = TextEditingController();
   ForumComment? _replyTo;
   String? _replyToName;
+  bool _commentAnonymous = false;
   bool _sending = false;
 
   @override
@@ -337,8 +587,17 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
     final now = DateTime.now();
     final expired = t.isExpired(now);
     final commentsAsync = ref.watch(forumCommentsProvider(t.id));
-    final authorProfile = ref.watch(profilesByIdsProvider(idsKey([t.userId]))).value?[t.userId];
-    final dorm = t.dormitoryId == null ? null : ref.watch(dormMapProvider)[t.dormitoryId];
+    final authorProfile = t.isAnonymous
+        ? null
+        : ref.watch(profilesByIdsProvider(idsKey([t.userId]))).value?[t.userId];
+    final dorm = (!t.isAnonymous && t.dormitoryId != null)
+        ? ref.watch(dormMapProvider)[t.dormitoryId]
+        : null;
+    final accent = _forumCategoryColor(t.category);
+    final muted = mutedTextColor(context);
+    final border = subtleBorderColor(context);
+    final scheme = Theme.of(context).colorScheme;
+    final myDisplayName = (me.fullName ?? '').trim().isNotEmpty ? me.fullName!.trim() : 'Ad Soyad';
 
     return Scaffold(
       appBar: AppBar(
@@ -371,14 +630,16 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
             onRefresh: () async => ref.invalidate(forumCommentsProvider(t.id)),
             child: ListView(padding: const EdgeInsets.all(16), children: [
               AuraCard(
-                tint: Theme.of(context).colorScheme.primary,
+                tint: accent,
                 variant: t.id.hashCode.abs(),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Wrap(spacing: 6, runSpacing: 6, children: [
-                      Pill(t.category, color: AppColors.community),
+                      Pill(t.category, color: accent),
                       Pill(t.remainingLabel(now), color: expired ? AppColors.danger : AppColors.apricot, icon: Icons.schedule),
+                      if (t.isAnonymous)
+                        const Pill('Anonim', color: AppColors.neutral, icon: Icons.visibility_off_outlined),
                       if (dorm != null) Pill(dorm.name.split(' ').take(2).join(' '), color: AppColors.primary),
                     ]),
                     const SizedBox(height: 10),
@@ -389,8 +650,12 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
                     const Divider(height: 1),
                     const SizedBox(height: 10),
                     Row(children: [
-                      Expanded(child: PersonRow(profile: authorProfile, dense: true)),
-                      Text(timeAgo(t.createdAt), style: const TextStyle(fontSize: 11.5, color: Colors.black54)),
+                      Expanded(
+                        child: t.isAnonymous
+                            ? _AnonymousAuthorRow(isMine: mine, dense: true)
+                            : PersonRow(profile: authorProfile, dense: true),
+                      ),
+                      Text(timeAgo(t.createdAt), style: TextStyle(fontSize: 11.5, color: muted)),
                     ]),
                   ]),
                 ),
@@ -402,27 +667,33 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
                 builder: (all) {
                   if (all.isEmpty) {
                     return AuraCard(
-                      tint: Theme.of(context).colorScheme.primary,
+                      tint: scheme.primary,
                       variant: 1,
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-                        child: Text('Henüz yorum yok. İlk öneri veya cevabı sen yaz!', style: TextStyle(color: mutedTextColor(context))),
+                        child: Text('Henüz yorum yok. İlk öneri veya cevabı sen yaz!', style: TextStyle(color: muted)),
                       ),
                     );
                   }
-                  final names = ref.watch(profilesByIdsProvider(idsKey(all.map((c) => c.userId)))).value ?? {};
+                  final nonAnonUserIds = all.where((c) => !c.isAnonymous).map((c) => c.userId);
+                  final names = ref.watch(profilesByIdsProvider(idsKey(nonAnonUserIds))).value ?? {};
+                  String authorLabelOf(ForumComment c) {
+                    if (c.isAnonymous) return 'Anonim Öğrenci';
+                    return names[c.userId]?.name ?? 'Öğrenci';
+                  }
+
                   final topLevel = all.where((c) => c.parentCommentId == null).toList();
                   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     for (final parent in topLevel) ...[
                       _ForumCommentCard(
                         comment: parent,
-                        authorName: names[parent.userId]?.name ?? 'Öğrenci',
+                        authorName: authorLabelOf(parent),
                         isMine: parent.userId == me.id,
                         onReply: expired
                             ? null
                             : () => setState(() {
                                   _replyTo = parent;
-                                  _replyToName = names[parent.userId]?.name ?? 'Öğrenci';
+                                  _replyToName = authorLabelOf(parent);
                                 }),
                         onDelete: () async {
                           if (!await confirm(context, 'Yorumun silinsin mi?', ok: 'Sil')) return;
@@ -442,9 +713,9 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
                           padding: const EdgeInsets.only(left: 26, top: 6),
                           child: _ForumCommentCard(
                             comment: reply,
-                            authorName: names[reply.userId]?.name ?? 'Öğrenci',
+                            authorName: authorLabelOf(reply),
                             isMine: reply.userId == me.id,
-                            replyToLabel: names[parent.userId]?.name ?? 'Öğrenci',
+                            replyToLabel: authorLabelOf(parent),
                             onReply: null,
                             onDelete: () async {
                               if (!await confirm(context, 'Cevabın silinsin mi?', ok: 'Sil')) return;
@@ -475,7 +746,7 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
               decoration: BoxDecoration(
                 color: Theme.of(context).cardColor,
-                border: Border(top: BorderSide(color: Colors.black.withValues(alpha: 0.08))),
+                border: Border(top: BorderSide(color: border)),
               ),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 if (_replyTo != null)
@@ -501,6 +772,62 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
                       ),
                     ]),
                   ),
+                // Kalıcı yorum anonim seçim butonu: işaretliyse tüm yorumlar anonim, kaldırılırsa ad soyadla gider
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(children: [
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: () => setState(() => _commentAnonymous = !_commentAnonymous),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(20),
+                            color: _commentAnonymous
+                                ? AppColors.community.withValues(alpha: 0.14)
+                                : scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                            border: Border.all(
+                              color: _commentAnonymous ? AppColors.community : border,
+                              width: _commentAnonymous ? 1.4 : 1,
+                            ),
+                          ),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(
+                              _commentAnonymous ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
+                              size: 17,
+                              color: _commentAnonymous ? AppColors.community : muted,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Anonim gönder',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: _commentAnonymous ? AppColors.community : scheme.onSurface,
+                              ),
+                            ),
+                          ]),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _commentAnonymous ? 'Yorumların "Anonim Öğrenci" adıyla gider' : '$myDisplayName adıyla gider',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: _commentAnonymous ? FontWeight.w600 : FontWeight.w400,
+                          color: _commentAnonymous ? AppColors.community : muted,
+                        ),
+                      ),
+                    ),
+                  ]),
+                ),
                 Row(children: [
                   Expanded(
                     child: TextField(
@@ -509,7 +836,9 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
                       minLines: 1,
                       maxLines: 3,
                       decoration: InputDecoration(
-                        hintText: _replyTo != null ? 'Cevabını yaz...' : 'Öneri, tavsiye veya yorum yaz...',
+                        hintText: _commentAnonymous
+                            ? (_replyTo != null ? 'Anonim cevabını yaz...' : 'Anonim yorum veya öneri yaz...')
+                            : (_replyTo != null ? 'Cevabını yaz...' : 'Öneri, tavsiye veya yorum yaz...'),
                         counterText: '',
                         isDense: true,
                       ),
@@ -532,6 +861,7 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
                                     topicId: t.id,
                                     body: txt,
                                     parentCommentId: _replyTo?.id,
+                                    isAnonymous: _commentAnonymous,
                                   ),
                               success: _replyTo != null ? 'Cevabın eklendi' : 'Yorumun eklendi',
                             );
@@ -575,55 +905,67 @@ class _ForumCommentCard extends StatelessWidget {
   final String? replyToLabel;
 
   @override
-  Widget build(BuildContext context) => AuraCard(
-        tint: Theme.of(context).colorScheme.primary,
-        variant: replyToLabel != null ? 2 : 0,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              CircleAvatar(
-                radius: 13,
-                backgroundColor: AppColors.community.withValues(alpha: 0.14),
-                child: Text(
-                  authorName.isEmpty ? 'Ö' : authorName[0].toUpperCase(),
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.community),
-                ),
+  Widget build(BuildContext context) {
+    final muted = mutedTextColor(context);
+    final anon = comment.isAnonymous;
+    return AuraCard(
+      tint: Theme.of(context).colorScheme.primary,
+      variant: replyToLabel != null ? 2 : 0,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            CircleAvatar(
+              radius: 13,
+              backgroundColor: anon
+                  ? AppColors.neutral.withValues(alpha: 0.14)
+                  : AppColors.community.withValues(alpha: 0.14),
+              child: anon
+                  ? Icon(Icons.visibility_off_outlined, size: 14, color: muted)
+                  : Text(
+                      authorName.isEmpty ? 'Ö' : authorName[0].toUpperCase(),
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.community),
+                    ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                anon && isMine ? 'Anonim Öğrenci (Sen)' : authorName,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(authorName, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
-              ),
-              Text(timeAgo(comment.createdAt), style: const TextStyle(fontSize: 11, color: Colors.black54)),
-              if (isMine)
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  tooltip: 'Yorumu sil',
-                  icon: const Icon(Icons.delete_outline, size: 17, color: AppColors.danger),
-                  onPressed: onDelete,
-                ),
-            ]),
-            if (replyToLabel != null) ...[
-              const SizedBox(height: 4),
-              Text('↳ @$replyToLabel', style: const TextStyle(fontSize: 11, color: AppColors.community, fontWeight: FontWeight.w700)),
-            ],
-            const SizedBox(height: 6),
-            Text(comment.body, style: const TextStyle(fontSize: 13.5, height: 1.35)),
-            if (onReply != null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
-                    minimumSize: const Size(0, 28),
-                  ),
-                  onPressed: onReply,
-                  icon: const Icon(Icons.reply, size: 15),
-                  label: const Text('Cevapla', style: TextStyle(fontSize: 12)),
-                ),
+            ),
+            Text(timeAgo(comment.createdAt), style: TextStyle(fontSize: 11, color: muted)),
+            if (isMine)
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Yorumu sil',
+                icon: const Icon(Icons.delete_outline, size: 17, color: AppColors.danger),
+                onPressed: onDelete,
               ),
           ]),
-        ),
-      );
+          if (replyToLabel != null) ...[
+            const SizedBox(height: 4),
+            Text('↳ @$replyToLabel', style: const TextStyle(fontSize: 11, color: AppColors.community, fontWeight: FontWeight.w700)),
+          ],
+          const SizedBox(height: 6),
+          Text(comment.body, style: const TextStyle(fontSize: 13.5, height: 1.35)),
+          if (onReply != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
+                  minimumSize: const Size(0, 28),
+                ),
+                onPressed: onReply,
+                icon: const Icon(Icons.reply, size: 15),
+                label: const Text('Cevapla', style: TextStyle(fontSize: 12)),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
 }

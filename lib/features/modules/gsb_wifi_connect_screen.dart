@@ -66,8 +66,8 @@ class GsbWifiConnectCard extends StatelessWidget {
 
 /// Otomatik GSB Wi-Fi Bağlantı Ekranı (tarayıcısız / sessiz uygulama içi bağlantı).
 /// - Kullanıcıyı asla tarayıcıya veya ham portal sayfasına yönlendirmez.
-/// - Üstteki canlı akış mesajı bağlantı sağlandığında **tek bir onay mesajına** dönüşür
-///   ve algılanan yurt adını gösterir.
+/// - Kullanıcı bağlan düğmesine bastığında arka planda bağlantı kurulurken uygulama ikonu döner;
+///   bağlantı sağlandığında onay mesajı ve algılanan yurt adı gösterilir.
 /// - Açık ve koyu temada yüksek kontrastlı, okunaklı renkler kullanır.
 class GsbWifiConnectScreen extends StatefulWidget {
   const GsbWifiConnectScreen({
@@ -86,16 +86,11 @@ class GsbWifiConnectScreen extends StatefulWidget {
   State<GsbWifiConnectScreen> createState() => _GsbWifiConnectScreenState();
 }
 
-class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
-  static const List<String> _tickerMessages = [
-    'GSB Wi-Fi ağına bağlanılıyor, lütfen bekleyin...',
-    'Kimlik doğrulama işlemi uygulama içinde güvenle hazırlanıyor...',
-    'Yalnızca ilk girişte bilgileriniz istenir; verileriniz tarafımızca görülmez.',
-    'Bağlantı kurulduğunda yurt bilginiz otomatik olarak alınacaktır.',
-  ];
-
+class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen>
+    with SingleTickerProviderStateMixin {
   final _tc = TextEditingController();
   final _pwd = TextEditingController();
+  late final AnimationController _spinController;
   bool _hasCreds = false;
   bool _loadingCreds = true;
   bool _obscure = true;
@@ -103,32 +98,35 @@ class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
   bool _connected = false;
   String? _detectedDorm;
   String? _errorMessage;
-  int _tickerIndex = 0;
-  Timer? _tickerTimer;
 
   @override
   void initState() {
     super.initState();
+    _spinController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    );
     _connected = widget.initialConnected ?? false;
     _detectedDorm = widget.initialDetectedDorm;
     _loadState();
-    if (!_connected) {
-      _startTicker();
-    }
   }
 
-  void _startTicker() {
-    _tickerTimer?.cancel();
-    _tickerTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (mounted && !_connected && _errorMessage == null) {
-        setState(() => _tickerIndex = (_tickerIndex + 1) % _tickerMessages.length);
+  void _setConnecting(bool value) {
+    if (value) {
+      if (!_spinController.isAnimating) {
+        _spinController.repeat();
       }
-    });
+    } else {
+      _spinController
+        ..stop()
+        ..reset();
+    }
+    _connecting = value;
   }
 
   @override
   void dispose() {
-    _tickerTimer?.cancel();
+    _spinController.dispose();
     _tc.dispose();
     _pwd.dispose();
     super.dispose();
@@ -160,7 +158,6 @@ class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
     try {
       final dorm = await GsbWifiService.checkLivePortalDorm();
       if (!mounted || dorm == null || dorm.isEmpty) return;
-      _tickerTimer?.cancel();
       setState(() {
         _connected = true;
         _detectedDorm = dorm;
@@ -180,11 +177,10 @@ class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
     }
 
     setState(() {
-      _connecting = true;
+      _setConnecting(true);
       _connected = false;
       _errorMessage = null;
     });
-    _startTicker();
 
     try {
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
@@ -204,7 +200,6 @@ class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
       if (!mounted) return;
 
       if (res.connected) {
-        _tickerTimer?.cancel();
         setState(() {
           _connected = true;
           _detectedDorm = res.dormName ?? _detectedDorm;
@@ -217,22 +212,20 @@ class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
         });
       }
     } finally {
-      if (mounted) setState(() => _connecting = false);
+      if (mounted) setState(() => _setConnecting(false));
     }
   }
 
   Future<void> _quickReconnect() async {
     setState(() {
-      _connecting = true;
+      _setConnecting(true);
       _connected = false;
       _errorMessage = null;
     });
-    _startTicker();
     try {
       final res = await GsbWifiService.connectPortalSilent();
       if (!mounted) return;
       if (res.connected) {
-        _tickerTimer?.cancel();
         setState(() {
           _connected = true;
           _detectedDorm = res.dormName ?? _detectedDorm;
@@ -245,7 +238,7 @@ class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
         });
       }
     } finally {
-      if (mounted) setState(() => _connecting = false);
+      if (mounted) setState(() => _setConnecting(false));
     }
   }
 
@@ -269,50 +262,60 @@ class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
             ? _errorMessage!
             : _connecting
                 ? 'GSB Wi-Fi ağına bağlanılıyor, lütfen bekleyin...'
-                : _tickerMessages[_tickerIndex];
+                : _hasCreds
+                    ? 'Otomatik bağlantı hazır. Tek dokunuşla bağlanabilirsin.'
+                    : 'İlk bağlantı için T.C. Kimlik Numaran ve GSB Wi-Fi şifreni gir.';
 
     return Scaffold(
-      body: Column(children: [
-        AuraModuleHeader(
-          title: 'Otomatik GSB Wi-Fi',
-          subtitle: 'Uygulama içi hızlı bağlantı',
-          style: AuraStyle.diagonalGlow,
-          seedColor: Theme.of(context).colorScheme.primary,
-          actions: [
-            IconButton(
-              tooltip: 'Wi-Fi Ayarları',
-              icon: const Icon(Icons.wifi_find_rounded, color: Colors.white),
-              onPressed: GsbWifiService.openWifiSettings,
-            ),
-          ],
-        ),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.all(16), children: [
-        // Canlı akış şeridi — bağlantı sağlandığında tek onay mesajına döner
-        AuraCard(
-          tint: statusAccent,
-          variant: 0,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                if (_connected)
-                  Icon(Icons.check_circle_rounded, color: statusAccent, size: 22)
-                else if (_errorMessage != null)
-                  Icon(Icons.info_outline_rounded, color: statusAccent, size: 22)
-                else
-                  SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2.3, color: statusAccent),
-                  ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 300),
+      body: Stack(children: [
+        Column(children: [
+          AuraModuleHeader(
+            title: 'Otomatik GSB Wi-Fi',
+            subtitle: 'Uygulama içi hızlı bağlantı',
+            style: AuraStyle.diagonalGlow,
+            seedColor: Theme.of(context).colorScheme.primary,
+            actions: [
+              IconButton(
+                tooltip: 'Wi-Fi Ayarları',
+                icon: const Icon(Icons.wifi_find_rounded, color: Colors.white),
+                onPressed: GsbWifiService.openWifiSettings,
+              ),
+            ],
+          ),
+          Expanded(
+            child: ListView(padding: const EdgeInsets.all(16), children: [
+          // Sabit durum şeridi — yalnızca bağlandı / hata / bağlanıyor durumunu gösterir
+          AuraCard(
+            tint: statusAccent,
+            variant: 0,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  if (_connected)
+                    Icon(Icons.check_circle_rounded, color: statusAccent, size: 22)
+                  else if (_errorMessage != null)
+                    Icon(Icons.info_outline_rounded, color: statusAccent, size: 22)
+                  else if (_connecting)
+                    RotationTransition(
+                      turns: _spinController,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.asset(
+                          'assets/images/logo.png',
+                          width: 24,
+                          height: 24,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Icon(Icons.wifi_rounded, color: statusAccent, size: 22),
+                        ),
+                      ),
+                    )
+                  else
+                    Icon(Icons.wifi_tethering_rounded, color: statusAccent, size: 22),
+                  const SizedBox(width: 12),
+                  Expanded(
                     child: Text(
                       bannerMessage,
-                      key: ValueKey(_connected ? 'ok' : (_errorMessage ?? (_connecting ? 'conn' : 't-$_tickerIndex'))),
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
@@ -321,17 +324,16 @@ class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
                       ),
                     ),
                   ),
-                ),
-              ]),
-              if (_connected && _detectedDorm != null && _detectedDorm!.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Wrap(spacing: 6, runSpacing: 6, children: [
-                  Pill('Algılanan yurt: $_detectedDorm', color: statusAccent, icon: Icons.apartment_rounded),
                 ]),
-              ],
-            ]),
+                if (_connected && _detectedDorm != null && _detectedDorm!.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 6, runSpacing: 6, children: [
+                    Pill('Algılanan yurt: $_detectedDorm', color: statusAccent, icon: Icons.apartment_rounded),
+                  ]),
+                ],
+              ]),
+            ),
           ),
-        ),
         const SizedBox(height: 12),
 
         // Gizlilik ve ilk giriş açıklaması (açık/koyu tema okunaklı)
@@ -401,7 +403,6 @@ class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
                         _connected = false;
                         _errorMessage = null;
                       });
-                      _startTicker();
                       if (context.mounted) toast(context, 'Kayıtlı bilgiler cihazdan silindi.');
                     }
                   },
@@ -478,6 +479,54 @@ class _GsbWifiConnectScreenState extends State<GsbWifiConnectScreen> {
         ),
       ]),
         ),
+      ]),
+        if (_connecting)
+          Positioned.fill(
+            child: AbsorbPointer(
+              child: ColoredBox(
+                color: Colors.black.withValues(alpha: 0.42),
+                child: Center(
+                  child: Material(
+                    color: scheme.surface,
+                    elevation: 10,
+                    borderRadius: BorderRadius.circular(24),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        RotationTransition(
+                          turns: _spinController,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(18),
+                            child: Image.asset(
+                              'assets/images/logo.png',
+                              width: 62,
+                              height: 62,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => Icon(Icons.wifi_rounded, color: scheme.primary, size: 52),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'GSB Wi-Fi’ye Bağlanılıyor',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15.5,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Lütfen bekleyin...',
+                          style: TextStyle(fontSize: 12.5, color: muted),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ]),
     );
   }

@@ -2022,12 +2022,19 @@ class CommunityRepo {
     return _rows(r).map(ForumTopic.fromJson).toList();
   }
 
+  bool _isMissingForumAnonColumn(Object e) {
+    if (e is! PostgrestException) return false;
+    final msg = '${e.code ?? ''} ${e.message} ${e.details ?? ''}'.toLowerCase();
+    return msg.contains('is_anonymous') && (msg.contains('pgrst204') || msg.contains('42703') || msg.contains('column'));
+  }
+
   Future<ForumTopic> createForumTopic({
     required String category,
     required String title,
     required String body,
     required int durationDays,
     String? dormId,
+    bool isAnonymous = false,
   }) async {
     final days = durationDays.clamp(1, maxForumDurationDays);
     final now = DateTime.now();
@@ -2040,6 +2047,7 @@ class CommunityRepo {
         category: category,
         title: title.trim(),
         body: body.trim(),
+        isAnonymous: isAnonymous,
         replyCount: 0,
         createdAt: now,
         expiresAt: expiresAt,
@@ -2048,19 +2056,29 @@ class CommunityRepo {
       demo!.forumCommentsByTopic[t.id] = [];
       return t;
     }
-    final r = await c
-        .from('forum_topics')
-        .insert({
-          'user_id': uid,
-          'dormitory_id': ?dormId,
-          'category': category,
-          'title': title.trim(),
-          'body': body.trim(),
-          'expires_at': expiresAt.toUtc().toIso8601String(),
-        })
-        .select()
-        .single();
-    return ForumTopic.fromJson(r);
+    final payload = <String, dynamic>{
+      'user_id': uid,
+      'dormitory_id': ?dormId,
+      'category': category,
+      'title': title.trim(),
+      'body': body.trim(),
+      'is_anonymous': isAnonymous,
+      'expires_at': expiresAt.toUtc().toIso8601String(),
+    };
+    try {
+      final r = await c.from('forum_topics').insert(payload).select().single();
+      return ForumTopic.fromJson(r);
+    } on PostgrestException catch (e) {
+      if (_isMissingForumAnonColumn(e)) {
+        if (isAnonymous) {
+          throw Exception('Anonim form açabilmek için Supabase 0008 forum güncellemesi uygulanmalıdır.');
+        }
+        payload.remove('is_anonymous');
+        final r = await c.from('forum_topics').insert(payload).select().single();
+        return ForumTopic.fromJson(r);
+      }
+      rethrow;
+    }
   }
 
   Future<void> deleteForumTopic(String topicId) async {
@@ -2088,6 +2106,7 @@ class CommunityRepo {
     required String topicId,
     required String body,
     String? parentCommentId,
+    bool isAnonymous = false,
   }) async {
     final clean = body.trim();
     if (clean.length < 2) throw Exception('Yorum en az 2 karakter olmalıdır.');
@@ -2104,6 +2123,7 @@ class CommunityRepo {
           parentCommentId: parentCommentId,
           userId: uid,
           body: clean,
+          isAnonymous: isAnonymous,
           createdAt: DateTime.now(),
         ),
       );
@@ -2115,18 +2135,33 @@ class CommunityRepo {
         category: t.category,
         title: t.title,
         body: t.body,
+        isAnonymous: t.isAnonymous,
         replyCount: list.length,
         createdAt: t.createdAt,
         expiresAt: t.expiresAt,
       );
       return;
     }
-    await c.from('forum_comments').insert({
+    final payload = <String, dynamic>{
       'topic_id': topicId,
       'parent_comment_id': ?parentCommentId,
       'user_id': uid,
       'body': clean,
-    });
+      'is_anonymous': isAnonymous,
+    };
+    try {
+      await c.from('forum_comments').insert(payload);
+    } on PostgrestException catch (e) {
+      if (_isMissingForumAnonColumn(e)) {
+        if (isAnonymous) {
+          throw Exception('Anonim yorum göndermek için Supabase 0008 forum güncellemesi uygulanmalıdır.');
+        }
+        payload.remove('is_anonymous');
+        await c.from('forum_comments').insert(payload);
+        return;
+      }
+      rethrow;
+    }
   }
 
   Future<void> deleteForumComment({required String topicId, required String commentId}) async {
@@ -2144,6 +2179,7 @@ class CommunityRepo {
             category: t.category,
             title: t.title,
             body: t.body,
+            isAnonymous: t.isAnonymous,
             replyCount: list.length,
             createdAt: t.createdAt,
             expiresAt: t.expiresAt,
@@ -2180,13 +2216,9 @@ class CommunityRepo {
     required String description,
     required double price,
     String? rentalPeriod,
-    required String phone,
     String? dormId,
     List<PickedImage> photos = const [],
   }) async {
-    if (!isValidTrPhone(phone)) {
-      throw Exception('İlan açmak için geçerli bir telefon numarası (örn. 05XX XXX XX XX) zorunludur.');
-    }
     if (listingType == 'kiralik' && (rentalPeriod == null || rentalPeriod.isEmpty)) {
       throw Exception('Kiralık ilanlarda kira periyodu seçilmelidir.');
     }
@@ -2208,7 +2240,6 @@ class CommunityRepo {
           createdAt: DateTime.now(),
         ),
       );
-      demo!.mezatPhones[id] = phone.trim();
       return id;
     }
     final urls = <String>[];
@@ -2217,34 +2248,23 @@ class CommunityRepo {
       await c.storage.from('post-images').uploadBinary(path, p.bytes);
       urls.add(c.storage.from('post-images').getPublicUrl(path));
     }
-    final res = await c.rpc('create_mezat_item', params: {
-      'p_listing_type': listingType,
-      'p_category': category,
-      'p_title': title.trim(),
-      'p_description': description.trim(),
-      'p_price': price,
-      'p_rental_period': listingType == 'kiralik' ? rentalPeriod : null,
-      'p_phone': phone.trim(),
-      'p_photo_urls': urls,
-    });
-    return res as String;
-  }
-
-  /// Yalnızca ilan sahibi (ve admin) kendi kayıtlı telefon numarasını okuyabilir.
-  Future<String?> myMezatPhone(String itemId) async {
-    if (isDemo) {
-      final item = demo!.mezatItems.where((m) => m.id == itemId).firstOrNull;
-      if (item == null || item.userId != uid) return null;
-      return demo!.mezatPhones[itemId];
-    }
-    final r = await c.from('mezat_contacts').select('contact_phone').eq('item_id', itemId).maybeSingle();
-    return r?['contact_phone'] as String?;
+    final row = await c.from('mezat_items').insert({
+      'user_id': uid,
+      'dormitory_id': dormId,
+      'listing_type': listingType,
+      'category': category.trim().isEmpty ? 'Diğer' : category.trim(),
+      'title': title.trim(),
+      'description': description.trim(),
+      'price': price,
+      'rental_period': listingType == 'kiralik' ? rentalPeriod : null,
+      'photo_urls': urls,
+    }).select('id').single();
+    return row['id'].toString();
   }
 
   Future<void> deleteMezatItem(String itemId) async {
     if (isDemo) {
       demo!.mezatItems.removeWhere((m) => m.id == itemId);
-      demo!.mezatPhones.remove(itemId);
       return;
     }
     await c.from('mezat_items').delete().eq('id', itemId);
@@ -2346,7 +2366,6 @@ class CommunityRepo {
         }
         if (r.targetType == 'mezat_item') {
           demo!.mezatItems.removeWhere((m) => m.id == r.targetId);
-          demo!.mezatPhones.remove(r.targetId);
         }
         if (r.targetType == 'place') demo!.places.removeWhere((p) => p.id == r.targetId);
         if (r.targetType == 'meal_comment') demo!.mealComments.removeWhere((m) => m.id == r.targetId);

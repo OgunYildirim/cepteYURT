@@ -299,9 +299,6 @@ final forumCommentsProvider = FutureProvider.autoDispose.family<List<ForumCommen
 final mezatItemsProvider = FutureProvider.autoDispose<List<MezatItem>>(
     (ref) => ref.watch(communityRepoProvider).mezatItems());
 
-final mezatPhoneProvider = FutureProvider.autoDispose.family<String?, String>(
-    (ref, itemId) => ref.watch(communityRepoProvider).myMezatPhone(itemId));
-
 /// Canlı Malatya nöbetçi eczane listesi (sahte/demo veri kullanmaz).
 final dutyPharmaciesProvider = FutureProvider.autoDispose<DutyPharmacyResult>(
     (ref) => DutyPharmacyService.fetchLive());
