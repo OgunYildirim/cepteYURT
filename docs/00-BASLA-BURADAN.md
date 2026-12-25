@@ -45,12 +45,16 @@ docs/
     │   ├── 04-student-shell-home-services.md   # StudentShell, Ana Sayfa, Hizmetler, Meydan, Profil
     │   ├── 05-official-modules.md              # Konum, Duyuru, Yemek, Arıza/Şikayet, Ulaşım, Kantin
     │   ├── 06-laundry-module.md                # Canlı 1–17 çamaşırhane takibi
-    │   ├── 07-swap-and-community-modules.md    # Becayiş + 7 topluluk ilanı (kargo kodu gizli)
+    │   ├── 07-swap-and-community-modules.md    # Becayiş + topluluk ilanları (kargo kodu gizli)
     │   ├── 08-chat-and-notifications.md        # Gerçek zamanlı sohbet & bildirim merkezi
-    │   └── 11-personal-tools-and-places.md     # İzin sayacı, notlar & Malatya mekan önerileri
+    │   ├── 11-personal-tools-and-places.md     # İzin sayacı, notlar & Malatya mekan önerileri
+    │   ├── 14-auto-gsb-wifi-widget.md          # Otomatik GSB Wi-Fi bağlanma & yurt analizi
+    │   ├── 15-motas-live-transport-and-gps.md  # MOTAŞ canlı hat, çift yön durak & gizli GPS
+    │   └── 16-mezat-competitions-and-ux-refinements.md # Aura, Splash, Mezat/Sohbet, Yemek & Yurt konumları
     ├── 04-memur-ve-yonetici-panelleri/
     │   ├── 09-staff-panel.md                   # İzole 3 sekmeli Yurt Memuru Paneli
-    │   └── 10-admin-panel.md                   # İzole 4 sekmeli Sistem Yöneticisi Paneli
+    │   ├── 10-admin-panel.md                   # İzole 4 sekmeli Sistem Yöneticisi Paneli
+    │   └── 17-admin-content-notifications-and-places.md # İçerik, Bildirim Merkezi, Geçmiş & Android İkonu
     └── 05-iyilestirme-ve-test/
         ├── 12-ui-refinement-and-rebranding.md  # cepteYURT markası, 7 yurt & panel ayrımı
         └── 13-testing-and-verification.md      # Widget testi, RLS testleri & canlı geçiş listesi
@@ -99,4 +103,4 @@ docs/
 | **4 — Modüller & Kodlama** | Öğrenci, Memur ve Yönetici panelleri modül şartnamelerine göre geliştirildi. | `04-moduller/`, `05-promptlar/01..04` |
 | **5 — Yurt Adları & Ayrım** | 7 Malatya yurdu (`Battalgazi Erkek Öğrenci Yurdu` dahil) ve `cepteYURT` markası eklendi; 3 panel ve 2 giriş ekranı kesin olarak ayrıldı. | `05-promptlar/05-iyilestirme-ve-test/` |
 | **6 — GSB Wi-Fi, Temiz Arayüz & Forum** | GSB Wi-Fi ilk kayıt + personel kullanıcı adı girişi eklendi; tüm `Demo` etiketleri kaldırıldı; saat pencereli yemekhane yorumları (`06–16` / `16–23`) ve 3 günlük öğrenci toplu forumu geliştirildi; tüm gerçek prompt’lar günlüğe işlendi. | `05-promptlar/00-kullanici-prompt-gunlugu.md`, `02-kimlik-ve-roller/`, `03-ogrenci-uygulamasi/` |
-| **7 — Canlıya Geçiş (Sıradaki)** | Canlı Supabase kurulumu, Edge Function CIDR doğrulaması, RLS negatif testleri ve APK yayını. | `05-promptlar/05-iyilestirme-ve-test/13-testing-and-verification.md` |
+| **7 — Canlıya Geçiş & MOTAŞ/Admin Geliştirmeleri** | Canlı Supabase bağlantısı, `NotchDock` + `AuraHeader` + Splash, MOTAŞ canlı SSR & gizli WebView GPS, Admin Bildirim Merkezi + Gönderilenler Widget’ı, Android bildirim ikonu, gerçek 7 yurt koordinatı, düzenlenebilir yemek puanı, Mezat & Sohbet sadeleştirmesi tamamlandı; **44/44 test geçti**. | `05-promptlar/00-kullanici-prompt-gunlugu.md`, `15..17*.md`, `13-testing-and-verification.md` |

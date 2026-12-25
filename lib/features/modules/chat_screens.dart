@@ -238,16 +238,31 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       appBar: AppBar(
         title: Text(displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
-          if (refId != null)
-            TextButton.icon(
-              onPressed: () => _openListingByRef(context, ref, kind, refId),
-              icon: const Icon(Icons.open_in_new_rounded, size: 17),
-              label: const Text('İlan'),
+          IconButton(
+            tooltip: 'Şikayet Et',
+            icon: const Icon(Icons.flag_outlined),
+            onPressed: () => reportDialog(
+              context,
+              ref,
+              kind == 'mezat' && refId != null
+                  ? 'mezat_item'
+                  : (otherSenderId != null ? 'user' : 'message'),
+              kind == 'mezat' && refId != null
+                  ? refId
+                  : (otherSenderId ?? widget.conversationId),
             ),
+          ),
           PopupMenuButton<String>(
             tooltip: 'Güvenlik seçenekleri',
             onSelected: (v) async {
-              if (v == 'report_conv') {
+              if (v == 'report_listing' && refId != null) {
+                final targetType = switch (kind) {
+                  'mezat' => 'mezat_item',
+                  'swap' => 'swap_listing',
+                  _ => 'community_post',
+                };
+                await reportDialog(context, ref, targetType, refId);
+              } else if (v == 'report_conv') {
                 await reportDialog(
                   context,
                   ref,
@@ -265,12 +280,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               }
             },
             itemBuilder: (_) => [
+              if (refId != null)
+                const PopupMenuItem(
+                  value: 'report_listing',
+                  child: Row(children: [
+                    Icon(Icons.report_gmailerrorred_outlined, size: 18),
+                    SizedBox(width: 8),
+                    Text('İlanı Şikayet Et'),
+                  ]),
+                ),
               const PopupMenuItem(
                 value: 'report_conv',
                 child: Row(children: [
                   Icon(Icons.flag_outlined, size: 18),
                   SizedBox(width: 8),
-                  Text('Şikayet Et'),
+                  Text('Kullanıcıyı / Sohbeti Şikayet Et'),
                 ]),
               ),
               if (otherSenderId != null)

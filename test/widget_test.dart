@@ -10,10 +10,13 @@ import 'package:malatya_yurt/data/monthly_menus.dart';
 import 'package:malatya_yurt/data/providers.dart';
 import 'package:malatya_yurt/features/admin/admin_content_tab.dart';
 import 'package:malatya_yurt/features/auth/staff_login_screen.dart';
+import 'package:malatya_yurt/features/modules.dart';
+import 'package:malatya_yurt/features/modules/dorm_locations_screen.dart';
 import 'package:malatya_yurt/features/modules/duty_pharmacies_screen.dart';
 import 'package:malatya_yurt/features/modules/forum_screens.dart';
 import 'package:malatya_yurt/features/modules/meals_screen.dart';
 import 'package:malatya_yurt/features/modules/mezat_screens.dart';
+import 'package:malatya_yurt/features/square/square_screen.dart';
 import 'package:malatya_yurt/main.dart';
 import 'package:malatya_yurt/models/models.dart';
 
@@ -286,10 +289,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final verticalScroll = find
-        .descendant(
-          of: find.byType(TabBarView),
-          matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down),
-        )
+        .byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down)
         .first;
     await tester.scrollUntilVisible(find.text('Günlük Yemekhane Yorumları'), 200, scrollable: verticalScroll);
     expect(find.text('Açık • 06:00–16:00'), findsOneWidget);
@@ -310,7 +310,10 @@ void main() {
     expect(find.text('Çaylar çok güzeldi!'), findsNothing);
 
     // Akşam sekmesinde 09:00'da yorumlar gizli ve kapalı olmalı
-    await tester.scrollUntilVisible(find.text('Akşam Yemeği'), -200, scrollable: verticalScroll);
+    await tester.drag(verticalScroll, const Offset(0, 600));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Akşam Yemeği'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Akşam Yemeği'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Günlük Yemekhane Yorumları'), 200, scrollable: verticalScroll);
@@ -670,6 +673,76 @@ void main() {
     await tester.ensureVisible(find.widgetWithText(TextField, 'Bildirim Başlığı'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, 'Deneme Anlık Duyuru'), findsOneWidget);
+  });
+
+  testWidgets('Modül adları, Yemek Menüsü düzenlenebilir puanlama, Yurt Konum sıralama ve Meydan sekmeleri doğrudur', (WidgetTester tester) async {
+    expect(moduleById('transport')?.title, 'Ulaşım Saatleri');
+    expect(moduleById('meals')?.title, 'Yemek Menüsü');
+    expect(moduleById('second_hand'), isNull);
+
+    DemoBackend.instance.currentRole = UserRole.student;
+
+    // 1. Yemek Menüsü: Talep-İstek yok ve puanlama sonradan değiştirilebilir
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('meals-editable-rating'),
+        retry: (_, _) => null,
+        overrides: [
+          demoModeProvider.overrideWith(() => _FixedBoolNotifier(true)),
+          meProvider.overrideWithValue(DemoBackend.instance.studentProfile),
+          mealClockProvider.overrideWithValue(() => DateTime(2026, 12, 16, 12, 0)),
+        ],
+        child: const MaterialApp(home: MealsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Talep – İstek'), findsNothing);
+    expect(find.text('Yemek Menüsü'), findsOneWidget);
+
+    final star3 = find.byIcon(Icons.star_outline_rounded).at(2);
+    await tester.ensureVisible(star3);
+    await tester.pumpAndSettle();
+    await tester.tap(star3);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Bu öğüne 3 yıldız verdin'), findsOneWidget);
+
+    final star5 = find.byIcon(Icons.star_outline_rounded).last;
+    await tester.tap(star5);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Bu öğüne 5 yıldız verdin'), findsOneWidget);
+
+    // 2. Yurt Konum & Adresler: sürükle-sırala ve En yakın durak kaldırılmış
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('dorm-locations'),
+        retry: (_, _) => null,
+        overrides: [
+          demoModeProvider.overrideWith(() => _FixedBoolNotifier(true)),
+          meProvider.overrideWithValue(DemoBackend.instance.studentProfile),
+        ],
+        child: const MaterialApp(home: DormLocationsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ReorderableListView), findsOneWidget);
+    expect(find.textContaining('basılı tutup sürükleyerek'), findsOneWidget);
+    expect(find.text('En yakın otobüs / trambüs durağı'), findsNothing);
+
+    // 3. Öğrenci Meydanı: İkinci El sekmesi kaldırılmış, Mezat var
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('square-no-second-hand'),
+        retry: (_, _) => null,
+        overrides: [
+          demoModeProvider.overrideWith(() => _FixedBoolNotifier(true)),
+          meProvider.overrideWithValue(DemoBackend.instance.studentProfile),
+        ],
+        child: const MaterialApp(home: SquareScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Mezat'), findsOneWidget);
+    expect(find.text('İkinci El'), findsNothing);
   });
 }
 

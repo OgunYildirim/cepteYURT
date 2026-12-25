@@ -11,7 +11,7 @@ import '../modules/places_screen.dart';
 import '../modules/posts_screens.dart';
 import '../modules/swap_screens.dart';
 
-/// Sekme 3 — Öğrenci Meydanı: Becayiş, İkinci El, Yol Arkadaşı, Ortak Sipariş
+/// Sekme 3 — Öğrenci Meydanı: Forum, Mezat, Becayiş, Yol Arkadaşı, Ortak Sipariş
 /// ve diğer öğrenci topluluk alanları (Yurt memurlarına tamamen kapalı).
 class SquareScreen extends ConsumerWidget {
   const SquareScreen({super.key, this.onOpenMenu});
@@ -21,7 +21,7 @@ class SquareScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final seedColor = ref.watch(appearanceProvider).seedColor;
     return DefaultTabController(
-      length: 10,
+      length: 9,
       child: Scaffold(
         body: Column(children: [
           AuraHeader(
@@ -51,7 +51,6 @@ class SquareScreen extends ConsumerWidget {
             Tab(text: 'Toplu Forum'),
             Tab(text: 'Mezat'),
             Tab(text: 'Becayiş (Nakil)'),
-            Tab(text: 'İkinci El'),
             Tab(text: 'Yol Arkadaşı'),
             Tab(text: 'Ortak Sipariş'),
             Tab(text: 'Ödünç & Acil'),
@@ -64,7 +63,6 @@ class SquareScreen extends ConsumerWidget {
               ForumScreen(embedded: true),
               MezatScreen(embedded: true),
               SwapScreen(embedded: true),
-              PostsScreen(kind: PostKind.secondHand, embedded: true),
               PostsScreen(kind: PostKind.ride, embedded: true),
               PostsScreen(kind: PostKind.groupOrder, embedded: true),
               PostsScreen(kind: PostKind.borrow, embedded: true),

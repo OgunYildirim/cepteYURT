@@ -99,6 +99,9 @@ create policy ratings_own_read on public.meal_ratings for select to authenticate
 create policy ratings_insert on public.meal_ratings for insert to authenticated with check (
   user_id = auth.uid() and is_active_student()
   and exists (select 1 from meals m where m.id = meal_id and m.dormitory_id = my_dorm()));
+create policy ratings_own_update on public.meal_ratings for update to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid() and is_active_student());
 
 create policy attendance_own_read on public.meal_attendance for select to authenticated using (user_id = auth.uid());
 create policy attendance_insert on public.meal_attendance for insert to authenticated with check (

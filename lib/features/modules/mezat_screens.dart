@@ -28,40 +28,40 @@ class MezatCardWidget extends ConsumerWidget {
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MezatScreen())),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
-            child: Row(children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppColors.apricot.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.storefront_outlined, color: AppColors.apricot),
+          child: Row(children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: AppColors.apricot.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    const Text('Mezat', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
-                    const SizedBox(width: 6),
-                    Pill('$satilik Satılık', color: AppColors.primary),
-                    const SizedBox(width: 4),
-                    Pill('$kiralik Kiralık', color: AppColors.community),
-                  ]),
-                  const SizedBox(height: 3),
-                  Text(
-                    latest == null
-                        ? 'Kullanmadığın eşyaları sat veya kirala, mesajlaşarak anlaş.'
-                        : 'Yeni: ${latest.title} • ${latest.priceText}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: muted),
-                  ),
+              child: const Icon(Icons.storefront_outlined, color: AppColors.apricot),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  const Text('Mezat', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                  const SizedBox(width: 6),
+                  Pill('$satilik Satılık', color: AppColors.primary),
+                  const SizedBox(width: 4),
+                  Pill('$kiralik Kiralık', color: AppColors.community),
                 ]),
-              ),
-              Icon(Icons.chevron_right_rounded, color: muted),
-            ]),
-          ),
+                const SizedBox(height: 3),
+                Text(
+                  latest == null
+                      ? 'Kullanmadığın eşyaları sat veya kirala, mesajlaşarak anlaş.'
+                      : 'Yeni: ${latest.title} • ${latest.priceText}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: muted),
+                ),
+              ]),
+            ),
+            Icon(Icons.chevron_right_rounded, color: muted),
+          ]),
+        ),
       ),
     );
   }
@@ -80,7 +80,53 @@ class MezatScreen extends ConsumerStatefulWidget {
 class _MezatScreenState extends ConsumerState<MezatScreen> {
   String? _listingType;
   String? _category;
+  final _searchCtrl = TextEditingController();
   String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openCreateListing() async {
+    final created = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const MezatFormScreen()),
+    );
+    if (created == true) ref.invalidate(mezatItemsProvider);
+  }
+
+  Future<void> _openCategorySheet() async {
+    final picked = await showModalBottomSheet<String?>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('Kategori Seç', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              ChoiceChip(
+                label: const Text('Tüm Kategoriler'),
+                selected: _category == null,
+                onSelected: (_) => Navigator.pop(c, '__ALL__'),
+              ),
+              for (final cat in mezatCategories)
+                ChoiceChip(
+                  label: Text(cat),
+                  selected: _category == cat,
+                  onSelected: (_) => Navigator.pop(c, cat),
+                ),
+            ]),
+          ]),
+        ),
+      ),
+    );
+    if (picked == null) return;
+    setState(() => _category = picked == '__ALL__' ? null : picked);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -95,36 +141,95 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
 
     final itemsAsync = ref.watch(mezatItemsProvider);
     final dormMap = ref.watch(dormMapProvider);
+    final scheme = Theme.of(context).colorScheme;
+    final muted = mutedTextColor(context);
+    final border = subtleBorderColor(context);
 
     final body = Column(children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-        child: TextField(
-          onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
-          decoration: const InputDecoration(
-            hintText: 'Mezat ürünlerinde ara...',
-            prefixIcon: Icon(Icons.search),
-            isDense: true,
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+        child: Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _searchCtrl,
+              onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+              decoration: InputDecoration(
+                hintText: 'Ürün veya anahtar kelime ara…',
+                prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                isDense: true,
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear_rounded, size: 18),
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() => _query = '');
+                        },
+                      ),
+              ),
+            ),
           ),
-        ),
+          const SizedBox(width: 8),
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: _openCategorySheet,
+            child: Container(
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                color: _category != null
+                    ? scheme.primary.withValues(alpha: 0.12)
+                    : scheme.surface,
+                border: Border.all(
+                  color: _category != null ? scheme.primary : border,
+                ),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(
+                  Icons.tune_rounded,
+                  size: 18,
+                  color: _category != null ? scheme.primary : muted,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  _category ?? 'Filtre',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: _category != null ? scheme.primary : null,
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ]),
       ),
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        child: SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: 'all', label: Text('Tümü')),
-            ButtonSegment(value: 'satilik', label: Text('Satılık')),
-            ButtonSegment(value: 'kiralik', label: Text('Kiralık')),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Row(children: [
+          Expanded(
+            child: SegmentedButton<String>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: 'all', label: Text('Tümü')),
+                ButtonSegment(value: 'satilik', label: Text('Satılık')),
+                ButtonSegment(value: 'kiralik', label: Text('Kiralık')),
+              ],
+              selected: {_listingType ?? 'all'},
+              onSelectionChanged: (s) => setState(() => _listingType = s.first == 'all' ? null : s.first),
+            ),
+          ),
+          if (_category != null) ...[
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: 'Kategori filtresini temizle',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => setState(() => _category = null),
+              icon: Icon(Icons.filter_alt_off_outlined, size: 20, color: muted),
+            ),
           ],
-          selected: {_listingType ?? 'all'},
-          onSelectionChanged: (s) => setState(() => _listingType = s.first == 'all' ? null : s.first),
-        ),
-      ),
-      ChipBar<String?>(
-        options: [null, ...mezatCategories],
-        selected: _category,
-        onSelected: (v) => setState(() => _category = v),
-        label: (v) => v ?? 'Tümü',
+        ]),
       ),
       Expanded(
         child: AsyncView<List<MezatItem>>(
@@ -135,15 +240,30 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
               if (_listingType != null && m.listingType != _listingType) return false;
               if (_category != null && m.category != _category) return false;
               if (_query.isNotEmpty) {
-                return m.title.toLowerCase().contains(_query) || m.description.toLowerCase().contains(_query);
+                return m.title.toLowerCase().contains(_query) ||
+                    m.description.toLowerCase().contains(_query) ||
+                    m.category.toLowerCase().contains(_query);
               }
               return true;
             }).toList();
 
             if (list.isEmpty) {
-              return const EmptyState(
-                message: 'Henüz aktif Mezat ilanı yok. İlk satılık veya kiralık ürünü sen ekle!',
-                icon: Icons.storefront_outlined,
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const EmptyState(
+                      message: 'Seçilen filtrede Mezat ilanı bulunamadı.',
+                      icon: Icons.storefront_outlined,
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: _openCreateListing,
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('İlk İlanı Sen Ver'),
+                    ),
+                  ]),
+                ),
               );
             }
 
@@ -151,7 +271,7 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
             return RefreshIndicator(
               onRefresh: () async => ref.invalidate(mezatItemsProvider),
               child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
                 itemCount: list.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
                 itemBuilder: (_, i) {
@@ -159,58 +279,83 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
                   final mine = m.userId == me.id;
                   final accent = m.isKiralik ? AppColors.community : AppColors.primary;
                   return AuraCard(
-                    tint: Theme.of(context).colorScheme.primary,
+                    tint: scheme.primary,
                     variant: i,
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MezatDetailScreen(item: m))),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Row(children: [
-                            Pill(m.typeLabel, color: accent),
-                            const SizedBox(width: 6),
-                            Pill(m.category, color: AppColors.apricot),
-                            const Spacer(),
-                            Text(m.priceText, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: accent)),
-                            if (mine)
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
-                                tooltip: 'İlanı sil',
-                                icon: const Icon(Icons.delete_outline, size: 19, color: AppColors.danger),
-                                onPressed: () async {
-                                  if (!await confirm(context, 'Mezat ilanı silinsin mi?', ok: 'Sil')) return;
-                                  if (!context.mounted) return;
-                                  if (await run(context, () => ref.read(communityRepoProvider).deleteMezatItem(m.id), success: 'İlan silindi')) {
-                                    ref.invalidate(mezatItemsProvider);
-                                  }
-                                },
-                              ),
-                          ]),
-                          const SizedBox(height: 8),
-                          Text(m.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
-                          const SizedBox(height: 4),
-                          Text(
-                            m.description,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 13, color: Colors.black87, height: 1.3),
+                      padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: m.photoUrls.isNotEmpty
+                                ? Image.network(
+                                    m.photoUrls.first,
+                                    width: 56,
+                                    height: 56,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => _CategoryThumb(accent: accent, isKiralik: m.isKiralik),
+                                  )
+                                : _CategoryThumb(accent: accent, isKiralik: m.isKiralik),
                           ),
-                          const SizedBox(height: 10),
-                          Row(children: [
-                            Expanded(child: PersonRow(profile: profiles[m.userId], dense: true)),
-                            if (m.dormitoryId != null && dormMap[m.dormitoryId] != null) ...[
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  dormMap[m.dormitoryId]!.name.split(' ').take(2).join(' '),
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 11, color: Colors.black54),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Row(children: [
+                                Pill(m.typeLabel, color: accent),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    m.category,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 11.5, color: muted, fontWeight: FontWeight.w600),
+                                  ),
                                 ),
+                                Text(m.priceText, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: accent)),
+                              ]),
+                              const SizedBox(height: 5),
+                              Text(m.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                              const SizedBox(height: 3),
+                              Text(
+                                m.description,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12.5, color: muted, height: 1.3),
                               ),
-                            ],
-                            const SizedBox(width: 8),
-                            const Icon(Icons.chat_bubble_outline, size: 15, color: AppColors.primary),
-                          ]),
+                            ]),
+                          ),
+                          if (mine)
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              tooltip: 'İlanı sil',
+                              icon: const Icon(Icons.delete_outline, size: 19, color: AppColors.danger),
+                              onPressed: () async {
+                                if (!await confirm(context, 'Mezat ilanı silinsin mi?', ok: 'Sil')) return;
+                                if (!context.mounted) return;
+                                if (await run(context, () => ref.read(communityRepoProvider).deleteMezatItem(m.id), success: 'İlan silindi')) {
+                                  ref.invalidate(mezatItemsProvider);
+                                }
+                              },
+                            ),
                         ]),
+                        const SizedBox(height: 10),
+                        Row(children: [
+                          Expanded(child: PersonRow(profile: profiles[m.userId], dense: true)),
+                          if (m.dormitoryId != null && dormMap[m.dormitoryId] != null) ...[
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                dormMap[m.dormitoryId]!.name.split(' ').take(2).join(' '),
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11, color: muted),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(width: 8),
+                          Icon(Icons.chat_bubble_outline_rounded, size: 15, color: scheme.primary),
+                        ]),
+                      ]),
                     ),
                   );
                 },
@@ -233,17 +378,39 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
       floatingActionButton: Padding(
         padding: EdgeInsets.only(bottom: widget.embedded ? 56 : 0),
         child: FloatingActionButton.extended(
-          backgroundColor: const Color(0xFFB45309),
+          backgroundColor: scheme.primary,
           foregroundColor: Colors.white,
-          onPressed: () async {
-            final created = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const MezatFormScreen()));
-            if (created == true) ref.invalidate(mezatItemsProvider);
-          },
-          icon: const Icon(Icons.add_business_outlined),
-          label: const Text('İlan Ver'),
+          elevation: 3,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          onPressed: _openCreateListing,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('İlan Ver', style: TextStyle(fontWeight: FontWeight.w700)),
         ),
       ),
       body: body,
+    );
+  }
+}
+
+class _CategoryThumb extends StatelessWidget {
+  const _CategoryThumb({required this.accent, required this.isKiralik});
+  final Color accent;
+  final bool isKiralik;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Icon(
+        isKiralik ? Icons.timelapse_rounded : Icons.storefront_outlined,
+        color: accent,
+        size: 24,
+      ),
     );
   }
 }
@@ -310,114 +477,286 @@ class _MezatFormScreenState extends ConsumerState<MezatFormScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Mezat İlanı Ver')),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'satilik', label: Text('Satılık'), icon: Icon(Icons.sell_outlined)),
-              ButtonSegment(value: 'kiralik', label: Text('Kiralık'), icon: Icon(Icons.timelapse)),
-            ],
-            selected: {_listingType},
-            onSelectionChanged: (s) => setState(() => _listingType = s.first),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: _category,
-            decoration: const InputDecoration(labelText: 'Kategori'),
-            items: [for (final c in mezatCategories) DropdownMenuItem(value: c, child: Text(c))],
-            onChanged: (v) => setState(() => _category = v ?? mezatCategories.first),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _title,
-            maxLength: 120,
-            decoration: const InputDecoration(labelText: 'Ürün adı', hintText: 'Örn. Mini buzdolabı / Hesap makinesi'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _desc,
-            maxLength: 1200,
-            minLines: 3,
-            maxLines: 6,
-            decoration: const InputDecoration(
-              labelText: 'Açıklama ve ürün durumu',
-              hintText: 'Eşyanın durumunu ve teslim koşullarını yaz...',
-              alignLabelWithHint: true,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(children: [
-            Expanded(
-              child: TextField(
-                controller: _price,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(
-                  labelText: _listingType == 'kiralik' ? 'Kira bedeli (₺)' : 'Satış fiyatı (₺)',
-                  prefixIcon: const Icon(Icons.currency_lira),
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final muted = mutedTextColor(context);
+    final border = subtleBorderColor(context);
+    final accent = _listingType == 'kiralik' ? AppColors.community : scheme.primary;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Mezat İlanı Ver')),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        // 1. Tür & Kategori Kartı
+        AuraCard(
+          tint: accent,
+          variant: 0,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('1. İlan Türü ve Kategori', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(
+                  child: _ListingTypeTile(
+                    label: 'Satılık',
+                    subtitle: 'Eşyanı devret / sat',
+                    icon: Icons.sell_outlined,
+                    selected: _listingType == 'satilik',
+                    color: scheme.primary,
+                    onTap: () => setState(() => _listingType = 'satilik'),
+                  ),
                 ),
-              ),
-            ),
-            if (_listingType == 'kiralik') ...[
-              const SizedBox(width: 10),
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  initialValue: _rentalPeriod,
-                  decoration: const InputDecoration(labelText: 'Kira periyodu'),
-                  items: [for (final e in mezatRentalPeriods.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-                  onChanged: (v) => setState(() => _rentalPeriod = v ?? 'haftalik'),
-                ),
-              ),
-            ],
-          ]),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _phone,
-            keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(
-              labelText: 'Telefon numarası (Zorunlu *)',
-              hintText: '05XX XXX XX XX',
-              prefixIcon: Icon(Icons.phone_outlined),
-              helperText: 'Gizli tutulur; diğer öğrencilere gösterilmez, iletişim mesajlaşma ile yapılır.',
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            OutlinedButton.icon(
-              onPressed: () async {
-                final picked = await pickImages(max: 3 - _photos.length);
-                if (picked.isNotEmpty) setState(() => _photos = [..._photos, ...picked].take(3).toList());
-              },
-              icon: const Icon(Icons.add_a_photo_outlined),
-              label: Text('Fotoğraf Ekle (${_photos.length}/3)'),
-            ),
-            for (var i = 0; i < _photos.length; i++)
-              Stack(children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.memory(_photos[i].bytes, width: 64, height: 64, fit: BoxFit.cover),
-                ),
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  child: InkWell(
-                    onTap: () => setState(() => _photos.removeAt(i)),
-                    child: const CircleAvatar(radius: 10, backgroundColor: Colors.black54, child: Icon(Icons.close, size: 12, color: Colors.white)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _ListingTypeTile(
+                    label: 'Kiralık',
+                    subtitle: 'Günlük / haftalık ver',
+                    icon: Icons.timelapse_rounded,
+                    selected: _listingType == 'kiralik',
+                    color: AppColors.community,
+                    onTap: () => setState(() => _listingType = 'kiralik'),
                   ),
                 ),
               ]),
-          ]),
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB45309)),
-            onPressed: _busy ? null : _submit,
-            icon: _busy
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : const Icon(Icons.check_circle_outline),
-            label: const Text('Mezat İlanını Yayınla'),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _category,
+                decoration: const InputDecoration(
+                  labelText: 'Kategori',
+                  prefixIcon: Icon(Icons.category_outlined),
+                ),
+                items: [for (final c in mezatCategories) DropdownMenuItem(value: c, child: Text(c))],
+                onChanged: (v) => setState(() => _category = v ?? mezatCategories.first),
+              ),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // 2. Ürün Bilgileri Kartı
+        AuraCard(
+          tint: accent,
+          variant: 1,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('2. Ürün Bilgileri', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _title,
+                maxLength: 120,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'Ürün adı',
+                  hintText: 'Örn. Mini buzdolabı / Hesap makinesi',
+                  counterText: '',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _desc,
+                maxLength: 1200,
+                minLines: 3,
+                maxLines: 6,
+                decoration: const InputDecoration(
+                  labelText: 'Açıklama ve ürün durumu',
+                  hintText: 'Eşyanın durumu, teslim yeri (blok/yurt) ve varsa ek bilgileri yaz…',
+                  alignLabelWithHint: true,
+                ),
+              ),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // 3. Fiyatlandırma & Fotoğraflar
+        AuraCard(
+          tint: accent,
+          variant: 2,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('3. Fiyat ve Görseller', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: _price,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(
+                      labelText: _listingType == 'kiralik' ? 'Kira bedeli (₺)' : 'Satış fiyatı (₺)',
+                      prefixIcon: const Icon(Icons.currency_lira),
+                    ),
+                  ),
+                ),
+                if (_listingType == 'kiralik') ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _rentalPeriod,
+                      decoration: const InputDecoration(labelText: 'Kira periyodu'),
+                      items: [for (final e in mezatRentalPeriods.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+                      onChanged: (v) => setState(() => _rentalPeriod = v ?? 'haftalik'),
+                    ),
+                  ),
+                ],
+              ]),
+              const SizedBox(height: 8),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final quick in [0, 50, 100, 250, 500])
+                  ActionChip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(quick == 0 ? 'Ücretsiz (0 ₺)' : '$quick ₺', style: const TextStyle(fontSize: 11.5)),
+                    onPressed: () => setState(() => _price.text = '$quick'),
+                  ),
+              ]),
+              const SizedBox(height: 12),
+              Text('Fotoğraflar (${_photos.length}/3)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: muted)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 10, runSpacing: 10, children: [
+                if (_photos.length < 3)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () async {
+                      final picked = await pickImages(max: 3 - _photos.length);
+                      if (picked.isNotEmpty) setState(() => _photos = [..._photos, ...picked].take(3).toList());
+                    },
+                    child: Container(
+                      width: 74,
+                      height: 74,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: border),
+                        color: accent.withValues(alpha: 0.06),
+                      ),
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(Icons.add_a_photo_outlined, size: 22, color: accent),
+                        const SizedBox(height: 4),
+                        Text('Ekle', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: accent)),
+                      ]),
+                    ),
+                  ),
+                for (var i = 0; i < _photos.length; i++)
+                  Stack(children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.memory(_photos[i].bytes, width: 74, height: 74, fit: BoxFit.cover),
+                    ),
+                    Positioned(
+                      top: 3,
+                      right: 3,
+                      child: InkWell(
+                        onTap: () => setState(() => _photos.removeAt(i)),
+                        child: const CircleAvatar(
+                          radius: 10,
+                          backgroundColor: Colors.black54,
+                          child: Icon(Icons.close, size: 12, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ]),
+              ]),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // 4. Gizli İletişim
+        AuraCard(
+          tint: AppColors.success,
+          variant: 3,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Icon(Icons.verified_user_outlined, size: 18, color: AppColors.success),
+                const SizedBox(width: 6),
+                const Text('4. Gizli İletişim Doğrulaması', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+              ]),
+              const SizedBox(height: 6),
+              Text(
+                'Numaran diğer öğrencilere gösterilmez; görüşmeler güvenli uygulama içi sohbet üzerinden yapılır.',
+                style: TextStyle(fontSize: 12, color: muted),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Telefon numarası (Zorunlu *)',
+                  hintText: '05XX XXX XX XX',
+                  prefixIcon: Icon(Icons.phone_outlined),
+                ),
+              ),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 18),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: accent,
+            minimumSize: const Size.fromHeight(50),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+          onPressed: _busy ? null : _submit,
+          icon: _busy
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+              : const Icon(Icons.check_circle_outline),
+          label: const Text('Mezat İlanını Yayınla', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+        ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _ListingTypeTile extends StatelessWidget {
+  const _ListingTypeTile({
+    required this.label,
+    required this.subtitle,
+    required this.icon,
+    required this.selected,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String label, subtitle;
+  final IconData icon;
+  final bool selected;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final border = subtleBorderColor(context);
+    final muted = mutedTextColor(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          color: selected ? color.withValues(alpha: 0.1) : Colors.transparent,
+          border: Border.all(color: selected ? color : border, width: selected ? 1.6 : 1),
+        ),
+        child: Row(children: [
+          Icon(icon, size: 20, color: selected ? color : muted),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: selected ? color : null)),
+              Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: muted)),
+            ]),
           ),
         ]),
-      );
+      ),
+    );
+  }
 }
 
 class MezatDetailScreen extends ConsumerWidget {
@@ -436,12 +775,26 @@ class MezatDetailScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Mezat Ürün Detayı'),
         actions: [
-          if (!mine)
+          if (!mine) ...[
             IconButton(
               tooltip: 'Şikayet et',
               icon: const Icon(Icons.flag_outlined),
               onPressed: () => reportDialog(context, ref, 'mezat_item', item.id),
             ),
+            IconButton(
+              tooltip: 'Kullanıcıyı engelle',
+              icon: const Icon(Icons.block_outlined),
+              onPressed: () async {
+                final blocked = await blockUserDialog(
+                  context,
+                  ref,
+                  userId: item.userId,
+                  displayName: author?.name,
+                );
+                if (blocked && context.mounted) Navigator.pop(context);
+              },
+            ),
+          ],
           if (mine)
             IconButton(
               tooltip: 'İlanı sil',

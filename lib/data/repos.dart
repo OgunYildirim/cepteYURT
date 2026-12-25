@@ -659,13 +659,22 @@ class CoreRepo {
 
   Future<void> rateMeal(String mealId, int rating) async {
     if (isDemo) {
+      final prev = demo!.myRatingsMap[mealId];
       demo!.myRatingsMap[mealId] = rating;
       final s = demo!.mealStatsMap[mealId] ?? MealStats();
-      final total = s.avg * s.count + rating;
-      demo!.mealStatsMap[mealId] = MealStats(avg: total / (s.count + 1), count: s.count + 1, ateIn: s.ateIn, ateOut: s.ateOut);
+      if (prev != null && s.count > 0) {
+        final total = (s.avg * s.count) - prev + rating;
+        demo!.mealStatsMap[mealId] = MealStats(avg: total / s.count, count: s.count, ateIn: s.ateIn, ateOut: s.ateOut);
+      } else {
+        final total = s.avg * s.count + rating;
+        demo!.mealStatsMap[mealId] = MealStats(avg: total / (s.count + 1), count: s.count + 1, ateIn: s.ateIn, ateOut: s.ateOut);
+      }
       return;
     }
-    await c.from('meal_ratings').insert({'meal_id': mealId, 'user_id': uid, 'rating': rating});
+    await c.from('meal_ratings').upsert(
+      {'meal_id': mealId, 'user_id': uid, 'rating': rating},
+      onConflict: 'meal_id,user_id',
+    );
   }
 
   Future<void> setAttendance(String mealId, bool inCafeteria) async {

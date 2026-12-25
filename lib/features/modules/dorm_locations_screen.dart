@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/aura_header.dart';
@@ -9,14 +10,67 @@ import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
 
+const _kDormOrderPrefsKey = 'dorm_locations_order_v1';
+
 /// 4.1 Yurt Konum ve Adres Rehberi
-class DormLocationsScreen extends ConsumerWidget {
+class DormLocationsScreen extends ConsumerStatefulWidget {
   const DormLocationsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DormLocationsScreen> createState() => _DormLocationsScreenState();
+}
+
+class _DormLocationsScreenState extends ConsumerState<DormLocationsScreen> {
+  List<String>? _savedOrder;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadOrder();
+  }
+
+  Future<void> _loadOrder() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final ids = prefs.getStringList(_kDormOrderPrefsKey);
+      if (ids != null && ids.isNotEmpty && mounted) {
+        setState(() => _savedOrder = ids);
+      }
+    } catch (_) {}
+  }
+
+  List<Dormitory> _ordered(List<Dormitory> source) {
+    final order = _savedOrder;
+    if (order == null || order.isEmpty) return source;
+    final byId = {for (final d in source) d.id: d};
+    final result = <Dormitory>[
+      for (final id in order)
+        if (byId.containsKey(id)) byId[id]!,
+      for (final d in source)
+        if (!order.contains(d.id)) d,
+    ];
+    return result;
+  }
+
+  Future<void> _onReorderItem(List<Dormitory> current, int oldIndex, int newIndex) async {
+    final next = List<Dormitory>.from(current);
+    final moved = next.removeAt(oldIndex);
+    next.insert(newIndex, moved);
+    final nextIds = [for (final d in next) d.id];
+    HapticFeedback.selectionClick();
+    setState(() => _savedOrder = nextIds);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_kDormOrderPrefsKey, nextIds);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final dorms = ref.watch(dormsProvider);
     final myDorm = ref.watch(meProvider).dormitoryId;
+    final muted = mutedTextColor(context);
+
     return Scaffold(
       body: Column(children: [
         AuraModuleHeader(
@@ -28,12 +82,43 @@ class DormLocationsScreen extends ConsumerWidget {
           child: AsyncView<List<Dormitory>>(
             value: dorms,
             onRetry: () => ref.invalidate(dormsProvider),
-            builder: (list) => ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: list.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 12),
-              itemBuilder: (_, i) => _DormCard(d: list[i], mine: list[i].id == myDorm),
-            ),
+            builder: (rawList) {
+              final list = _ordered(rawList);
+              return Column(children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+                  child: Row(children: [
+                    Icon(Icons.drag_indicator_rounded, size: 16, color: muted),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Kartlara basılı tutup sürükleyerek yurt sırasını özelleştirebilirsin.',
+                        style: TextStyle(fontSize: 11.5, color: muted),
+                      ),
+                    ),
+                  ]),
+                ),
+                Expanded(
+                  child: ReorderableListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    buildDefaultDragHandles: false,
+                    itemCount: list.length,
+                    onReorderItem: (oldIndex, newIndex) => _onReorderItem(list, oldIndex, newIndex),
+                    itemBuilder: (_, i) {
+                      final d = list[i];
+                      return ReorderableDelayedDragStartListener(
+                        key: ValueKey(d.id),
+                        index: i,
+                        child: Padding(
+                          padding: EdgeInsets.only(bottom: i == list.length - 1 ? 0 : 12),
+                          child: _DormCard(d: d, mine: d.id == myDorm),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ]);
+            },
           ),
         ),
       ]),
@@ -54,62 +139,61 @@ class _DormCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => AuraCard(
-        tint: Theme.of(context).colorScheme.primary,
-        variant: d.id.hashCode.abs(),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Text(d.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
-              Pill(d.typeLabel, color: d.isFemale ? const Color(0xFFDB2777) : const Color(0xFF2563EB)),
-              if (mine) ...[const SizedBox(width: 6), const Pill('Yurdum', color: AppColors.success)],
-            ]),
-            const SizedBox(height: 8),
-            Text(d.fullAddress),
-            const SizedBox(height: 8),
-            Row(children: [
-              IconButton.filledTonal(
-                tooltip: 'Haritada aç / yol tarifi',
-                onPressed: _mapUri == null ? null : () => _open(context, _mapUri!),
-                icon: const Icon(Icons.map_outlined),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filledTonal(
-                tooltip: 'Adresi kopyala',
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: d.fullAddress));
-                  if (context.mounted) toast(context, 'Adres kopyalandı');
-                },
-                icon: const Icon(Icons.copy_rounded),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filledTonal(
-                tooltip: 'Paylaş',
-                onPressed: () => SharePlus.instance.share(ShareParams(text: '${d.name}\n${d.fullAddress}${_mapUri == null ? '' : '\n$_mapUri'}')),
-                icon: const Icon(Icons.share_outlined),
-              ),
-            ]),
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: const Text('Ek bilgiler', style: TextStyle(fontSize: 14)),
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.phone_outlined),
-                  title: Text(d.phone ?? 'Telefon bilgisi girilmemiş'),
-                  subtitle: const Text('İletişim Numarası'),
-                  onTap: d.phone == null ? null : () => _open(context, Uri(scheme: 'tel', path: d.phone!.replaceAll(' ', ''))),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.directions_bus_outlined),
-                  title: Text(d.nearestStop ?? 'Bilgi girilmemiş'),
-                  subtitle: const Text('En yakın otobüs / trambüs durağı'),
-                ),
-              ],
+  Widget build(BuildContext context) {
+    final muted = mutedTextColor(context);
+    return AuraCard(
+      tint: Theme.of(context).colorScheme.primary,
+      variant: d.id.hashCode.abs(),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(d.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+            Pill(d.typeLabel, color: d.isFemale ? const Color(0xFFDB2777) : const Color(0xFF2563EB)),
+            if (mine) ...[const SizedBox(width: 6), const Pill('Yurdum', color: AppColors.success)],
+            const SizedBox(width: 4),
+            Icon(Icons.drag_indicator_rounded, size: 18, color: muted.withValues(alpha: 0.65)),
+          ]),
+          const SizedBox(height: 8),
+          Text(d.fullAddress),
+          const SizedBox(height: 8),
+          Row(children: [
+            IconButton.filledTonal(
+              tooltip: 'Haritada aç / yol tarifi',
+              onPressed: _mapUri == null ? null : () => _open(context, _mapUri!),
+              icon: const Icon(Icons.map_outlined),
+            ),
+            const SizedBox(width: 8),
+            IconButton.filledTonal(
+              tooltip: 'Adresi kopyala',
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: d.fullAddress));
+                if (context.mounted) toast(context, 'Adres kopyalandı');
+              },
+              icon: const Icon(Icons.copy_rounded),
+            ),
+            const SizedBox(width: 8),
+            IconButton.filledTonal(
+              tooltip: 'Paylaş',
+              onPressed: () => SharePlus.instance.share(ShareParams(text: '${d.name}\n${d.fullAddress}${_mapUri == null ? '' : '\n$_mapUri'}')),
+              icon: const Icon(Icons.share_outlined),
             ),
           ]),
-        ),
-      );
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('Ek bilgiler', style: TextStyle(fontSize: 14)),
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.phone_outlined),
+                title: Text(d.phone ?? 'Telefon bilgisi girilmemiş'),
+                subtitle: const Text('İletişim Numarası'),
+                onTap: d.phone == null ? null : () => _open(context, Uri(scheme: 'tel', path: d.phone!.replaceAll(' ', ''))),
+              ),
+            ],
+          ),
+        ]),
+      ),
+    );
+  }
 }

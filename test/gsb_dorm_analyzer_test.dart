@@ -67,8 +67,8 @@ void main() {
       final beydagiWithGps = GsbDormAnalyzer.analyze(
         dorms: dorms,
         portalLastActionsDorm: 'BEYDAĞI ÖĞRENCİ YURDU',
-        lat: 38.3408,
-        lng: 38.4455,
+        lat: 38.3494,
+        lng: 38.3665,
       );
       expect(beydagiWithGps.dormitoryId, 'dorm-5');
       expect(beydagiWithGps.confidence, DormDetectionConfidence.low);
@@ -142,8 +142,8 @@ void main() {
       final clear = GsbDormAnalyzer.analyze(
         dorms: dorms,
         ssid: 'GSBWIFI',
-        lat: 38.3340,
-        lng: 38.4320,
+        lat: 38.3295,
+        lng: 38.4502,
       );
       expect(clear.source, DormDetectionSource.gps);
       expect(clear.confidence, DormDetectionConfidence.medium);
@@ -152,8 +152,8 @@ void main() {
       final ambiguous = GsbDormAnalyzer.analyze(
         dorms: dorms,
         ssid: 'GSBWIFI',
-        lat: 38.3410,
-        lng: 38.4460,
+        lat: 38.34945,
+        lng: 38.3670,
       );
       expect(ambiguous.source, DormDetectionSource.gps);
       expect(ambiguous.confidence, DormDetectionConfidence.low);
@@ -245,8 +245,8 @@ void main() {
               isGsbWifi: true,
               inMalatya: true,
               ssid: 'GSBWIFI',
-              lat: 38.3410,
-              lng: 38.4460,
+              lat: 38.34945,
+              lng: 38.3670,
               message: 'ok',
             ),
           ),

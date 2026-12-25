@@ -42,6 +42,19 @@
 | 36 | 2026-12-16 | **`İlk Kayıt`** ekranının uygulama temasına uygun düzenli kartlarla sadeleştirilmesi (ilerleme şeridi kaldırıldı) | `login_screen.dart` |
 | 38 | 2026-12-23 | Supabase uzaktan bağlantı uyumu (`handle_new_user` + `protect_profile_columns`), **NotchDock** footer ve **TR / EN** dil desteği | `0002_logic.sql`, `supabase-baglanti-rehberi.md`, `student_shell.dart`, `student_drawer.dart`, `app_i18n.dart` |
 | 39 | 2026-12-23 | 3 referans video akışının **cepteYURT**’a uyarlanması: Dalgalı başlık + 6 kutulu OTP + Doğrulandı geçişi, **NotchDock**, **Görünüm & Ayarlar** ekranı | `login_screen.dart`, `appearance_screen.dart`, `core.dart`, `providers.dart`, `main.dart` |
+| 40–46 | 2026-12-23 | Dalgalı login, GSB mini kutular, OTP çıkış düzeltmesi, logo & e-posta şablonları, canlı MOTAŞ SSR hat/harita, **Aura** başlık stilleri | `aura_header.dart`, `motas_live_service.dart`, `transport_screen.dart`, `email_templates/*.html` |
+| 47 | 2026-12-24 | Animasyonlu login motion paketi (`auth/motion/*`), Supabase yarışma/iletişim/kurutma/UGC kuralları, admin canlı içerik & sponsorlu mekan yönetimi, Android bildirim/alarm servisi | `4f44aad`..`9291970`, `competitions*.dart`, `admin_content_tab.dart`, `NotificationReceiver.kt`, `0004_ugc_account_delete.sql` |
+| 48 | 2026-12-25 | E-posta doğrulama şablonundaki logo yolunun `assets/images/logo.png?v=2` olarak düzeltilmesi | `confirm_signup.html`, `magic_link_login.html` |
+| 49 | 2026-12-25 | MOTAŞ çift yönlü (`Gidiş`/`Dönüş`) canlı durak ayrıştırması (`departureStops` & `arrivalStops`) | `motas_live_service.dart`, `transport_screen.dart`, `449139b` |
+| 50 | 2026-12-25 | Gizli `Opacity(0)` WebView ile `arrivals?` / `live?variant_id=` JSON yakalama ve doğrudan `BU DURAĞA YAKLAŞAN HATLAR` tek kartına bağlama (alttaki ikinci kart kaldırıldı) | `motas_live_gps_panel.dart`, `transport_screen.dart`, `40dae7b` |
+| 51 | 2026-12-25 | Kayıtlı kullanıcılar için her uygulama açılışında `CepteYurtOpeningOverlay` cepteYURT animasyonu | `opening_splash_overlay.dart`, `main.dart`, `e6087c3` |
+| 52 | 2026-12-25 | `0 dk` → `Şimdi`, yenilemede mevcut canlı veriyi koruma (`preserveLive`), `En Yakın` durağa basınca tarife yerine yükleniyor durumu, `PLAN` seferlerde kehribar **`Planlı Sefer`** rozeti ve toolbar sağ üst yenileme ikonunun kaldırılması | `transport_screen.dart`, `862e254`, `104b5dc` |
+| 53 | 2026-12-25 | Android bildirim durum çubuğu ikonunun **cepteYURT** logolu şeffaf tek renkli vektör (`ic_stat_cepteyurt.xml`) ile düzeltilmesi ve zamanlı bildirim çift tetikleme koruması | `ic_stat_cepteyurt.xml`, `NotificationReceiver.kt`, `MainActivity.kt`, `student_shell.dart` |
+| 54 | 2026-12-25 | Admin **Bildirim & Zamanlayıcı Merkezi** RLS düzeltmesi (`notif_admin_insert` + `notif_admin_read`) ve **`Gönderilen Bildirimler`** geçmiş/alıcı takip widget’ı | `0005_notifications_admin_insert.sql`, `admin_content_tab.dart`, `repos.dart`, `104b5dc` |
+| 55 | 2026-12-25 | Yurt Konum kartlarında basılı tutup sıralama (`ReorderableListView`), `En yakın durak` kaldırma ve 7 Malatya KYK yurdunun gerçek araştırılmış adres/GPS koordinatları | `dorm_locations_screen.dart`, `demo_backend.dart`, `seed.sql`, `0006_real_dorms_and_editable_ratings.sql` |
+| 56 | 2026-12-25 | Yemek Menüsü’nden `Talep – İstek` sekmesinin kaldırılması ve yıldız puanlamanın sonradan değiştirilebilir (`upsert` + RLS `UPDATE`) yapılması | `meals_screen.dart`, `repos.dart`, `0003_rls_storage.sql`, `0006_real_dorms_and_editable_ratings.sql` |
+| 57 | 2026-12-25 | `Ulaşım & Ring Saatleri` → **`Ulaşım Saatleri`**; **`İkinci El & Eşya Devri`** modül/sekmesinin kaldırılarak **Mezat** altında birleştirilmesi | `modules.dart`, `square_screen.dart` |
+| 58 | 2026-12-25 | Mezat filtre sadeleştirmesi (kategori şeridi yerine `Filtre` alt penceresi), 4 kartlı profesyonel **İlan Ver** ekranı ve sohbet ekranında üst sade butonun kaldırılıp `Şikayet Et` aksiyonunun öne çıkarılması | `mezat_screens.dart`, `chat_screens.dart`, `widget_test.dart` |
 
 ---
 
@@ -337,6 +350,65 @@
 - **Etkisi:**
   - `lib/core/aura_header.dart`: Her ana ekrana tema rengine (`appearanceProvider.seedColor`) göre uyarlanan 4 farklı dalga ve ışıltı geometrisi (`AuraStyle.leftSweep`, `rightSwoop`, `centerArch`, `diagonalGlow`) oluşturuldu.
   - `HomeScreen` (`leftSweep`), `ServicesScreen` (`rightSwoop`), `SquareScreen` (`centerArch`), `ProfileScreen` (`diagonalGlow` + dinamik tema renkli Dijital Öğrenci Kartı) ve `StudentDrawer` üst kartı aynı zarif aura diline geçirildi.
+
+### Prompt 47 — `2026-12-24`
+> Animasyonlu giriş/splash akışı (`auth/motion/*`), Supabase tablolarının tamamlanması (`competitions`, `contact_requests`, `laundry_dryer`, `0004_ugc_account_delete.sql`), canlı içerik/mekan/yarışma yönetimi (`AdminContentTab`), Android yerel bildirim ve zamanlanmış alarm servisi (`NotificationReceiver.kt`).
+
+- **Etkisi:**
+  - Commit `4f44aad`..`9291970`: `lib/features/auth/motion/*` animasyon bileşenleri, `competitions_screen.dart` & `competitions_store.dart`, `contact_screen.dart`, `admin_content_tab.dart` (yemek, kantin, yarışma, sponsorlu mekanlar, toplu/zamanlı bildirim), Android `NotificationReceiver.kt` (`AlarmManager`), `0004_ugc_account_delete.sql` (engelleme + 3 şikayette oto-moderasyon + hesap silme) ve `concurrency_and_ugc_test.dart` eklendi.
+
+### Prompt 48 — `2026-12-25`
+> E-posta doğrulama şablonundaki logo adresi düzenlemesi (`https://raw.githubusercontent.com/OgunYildirim/cepteYURT/main/assets/images/logo.png?v=2`).
+
+- **Etkisi:** `confirm_signup.html` ve `magic_link_login.html` şablonlarındaki logo yolu GitHub deposunun kök dizinindeki gerçek konuma düzeltildi (`449139b`).
+
+### Prompt 49 — `2026-12-25`
+> ulaşım kısmında kacirdigimiz bir nokta var bazı duraklar karsilikli ya hani git gel olarak dusunebilirsin bunlar zaten o motasun verişinde var durak sayilarunda bir yanlışlık var biz tek yön olarak yapmışız onu canlı durak verilerine göre çek ve hangi durağa hangi araç sıralamasıni zaten çok iyi yapmistin bunu değiştirmen gerekiyor revize et bunu
+
+- **Etkisi:** `MotasRouteParser` ve `TransportScreen`, `departureStops` yanında `arrivalStops` (dönüş duraklarını) da ayrıştırıp `Gidiş (N)` / `Dönüş (M)` seçicisiyle durak sayılarını ve durağa yaklaşan hat eşleşmelerini çift yönlü hesaplayacak şekilde güncellendi (`449139b`).
+
+### Prompt 50 — `2026-12-25`
+> WEBVİEW İÇERİSİNDEKİ GÖRÜNÜMLERİ KENDİ GÖRÜNÜMÜZÜE ÇEVİRİP WEBVİEWI KULLANICIYA GÖSTERMEDEN BİZ ORDA OKUMA YAPIP KULLANICIIYA SADE BİR ŞEKİLDE LİSTELEYELİM ... TransportScreen + MotasLiveGpsCard onLiveData entegrasyonu; alttaki Canlı Araç Takibi kartını kaldırıp tüm veriyi yukarıdaki "BU DURAĞA YAKLAŞAN HATLAR" kartına bas.
+
+- **Etkisi:**
+  - `lib/features/modules/motas_live_gps_panel.dart`: Geliştirici tarafından sağlanan `1×1` `Opacity(0)` gizli `WebViewWidget` + `_motasFetchHookJs` (`live?variant_id=` & `arrivals?` JSON yakalama) `onLiveData` callback’i ile `TransportScreen`’e bağlandı (`40dae7b`).
+  - İkinci alt kart tamamen kaldırıldı; canlı dakikalar, plaka/aktif araç sayısı ve saat bilgisi doğrudan tek **`BU DURAĞA YAKLAŞAN HATLAR`** kartına aktarıldı.
+
+### Prompt 51 — `2026-12-25`
+> bir de sana demiştim ya hani uygulama illk açılınca mevcut olan kullanıcı login ekranından önce gelen bir cepteYURT animasyonu var bu sadece kullanııcı login falan olmadıysa var ben bunu kullanıcı örneğin geziniyor ana sayfada uygulamadan çıktı kapattı tekrar girdiğinde de animasyon ile girebilemesini istiyorum anladın mı şuan o yok onu eklemen gerekiyor.
+
+- **Etkisi:** `lib/features/auth/motion/opening_splash_overlay.dart` (`CepteYurtOpeningOverlay`) oluşturuldu ve `lib/main.dart` üzerinden oturum durumundan bağımsız her uygulama açılışında gösterilecek şekilde entegre edildi (`e6087c3`).
+
+### Prompt 52 — `2026-12-25`
+> cardın sağ üstüne bir restart ikonu koysak ... 0dk kaldı yerine Şimdi yazsın ... aynı durakta Yenile'ye basıldığında mevcut canlı veriyi korusun ... en yakın durağa basınca ilk 2 sn tarife verisi gösterilmesin ... plaka PLAN yazan seferlerde Canlı yazısı yerine Planlı Sefer yazsın ... ulaşım ve duraklarda toolbardaki sağ üstteki reload ikonunu sil ona gerek yok.
+
+- **Etkisi:**
+  - Kart yenileme ikonu, `preserveLive: true` (10 sn zaman aşımı), `0 dk` → `Şimdi`, `En Yakın`/durak seçiminde `Canlı veriler alınıyor...` yükleme koruması, `_isPlannedArrival` (`plateNumber == 'PLAN'` → kehribar **`Planlı Sefer`** rozeti) ve `_TransportWaveHeader` sağ üst `Icons.sync_rounded` butonunun kaldırılması tamamlandı (`862e254`, `104b5dc`).
+
+### Prompt 53 — `2026-12-25`
+> bir de bildirim geldi bana fakat ikon gözükmüyor onu bir kontrol et neden gözükmüyor ? ... bizim ikonumuz olsun .
+
+- **Etkisi:**
+  - `R.mipmap.ic_launcher` opak gradyanlı olduğu için Android’in bildirim çubuğunda boş kareye çevirdiği tespit edildi.
+  - Şeffaf arka planlı, tek renkli (`#FFFFFFFF`) **cepteYURT** telefon + yurt binası silüetli [ic_stat_cepteyurt.xml](../../android/app/src/main/res/drawable/ic_stat_cepteyurt.xml) vektör ikonu üretildi; `NotificationReceiver.buildNotification` (`#1F6E75` vurgu rengiyle) hem `NotificationReceiver.kt` hem `MainActivity.kt` için ortaklandı.
+  - `student_shell.dart`: Realtime ile gelen bildirimde `_seenNotifIds.add(n.id)` eklenerek zamanlı bildirimlerin erken çift tetiklenmesi önlendi.
+
+### Prompt 54 — `2026-12-25`
+> admin panelinde bildirim ve zamanlayıcı merkezinden bildirim gönder diyince bu işlem için yetkiniz yok uyarısı alıyorum ? ... admin panelinde gönderilen bildirimleri de görebilmeliyim kullanıcı odaklı bir şekilde bldirim ve zamanlayıcı panelinin içine sonuçta admin kime ne zaman hangi mesajları göndermiş görebilmeli bunu yaptıktan sonra admin paneli bildirim widgetı diye de commiti pushla
+
+- **Etkisi:**
+  - Commit `104b5dc` (`admin paneli bildirim widgetı`): `public.notifications` tablosunda eksik olan `INSERT` ve admin `SELECT` RLS politikaları (`0005_notifications_admin_insert.sql`: `notif_admin_insert` & `notif_admin_read`) eklendi; kişisel `notifications()` sorgusu `.eq('user_id', uid)` ile sınırlandı.
+  - `AdminContentTab` içinde **`_AdminBroadcastWorkspace`** + **`Gönderilen Bildirimler`** (`_AdminSentNotificationsCard`) widget’ı oluşturuldu: `batch_id`/`scope` gruplama, alıcı/yurt hedefi, okunma sayısı (`Okundu: x/N`), arama & tür filtreleri, `Alıcılar (N)` alt sayfası ve `Şablona Al` aksiyonu eklendi.
+
+### Prompt 55–58 — `2026-12-25`
+> yurt konum adresler panelinin içindeki cardları da kullancıı basılı tutup istediği sıralamayı yapabilmeli ek bilgiler kısmında en yakın duraklar kısmını kadlrıalım ona aslında daha işlevsel farklı ne yazabiliriz onu düşünelim benim onayıma sun aklına gelen fikirleri ve oradaki konum bilgileri yanlış tüm yurtların konum bilgilerini gerçekten araştır ve gerçek olanları koy, yemek menüsündeki talep istek kısmını kaldır , puanla kısmına bir kez tıklayınca bir daha değiştirilemiyor onu değiştirileibilir yap . ulaşım ve ring saatleri yerine Ulaşım Saatleri yaz , zaten mezat ile ikinci el ve eşya devri aynı şey sayılır onun için ikinci el eşya devrini sileceğiz. birde mezattaki o yukarıdaki tümü elektronik mini buzdolabı tarzı şeyler çok karmaşık duruyor o arayüzü daha kullanışlı ve kullanıcıyı yormayan bir hale getir ve ilan ver butonu kısmına da gerekli arayüz kullanışını ekle o kısım profosyonel bir şey olsun ek olarak ta ordan sohbete gidince hem yukarıda ilan hem altta ilana git var yukarıdaki sade gösterimi kaldır 2. olan kalsın o daha şık ve profsoynel duruyor şikayet etme vs de olsun .
+
+- **Etkisi:**
+  - `DormLocationsScreen`: `ReorderableListView.builder` + `SharedPreferences` ile basılı tutup sıralama; `En yakın durak` kaldırılması; 7 Malatya KYK yurdunun OSM / Yandex / GSB / MOTAŞ ile doğrulanmış gerçek adres & GPS koordinatları (`demo_backend.dart`, `seed.sql`, `full_setup.sql`, `0006_real_dorms_and_editable_ratings.sql`, `gsb_dorm_analyzer_test.dart`).
+  - `MealsScreen` & `CoreRepo.rateMeal`: Öğrenci tarafından `Talep – İstek` sekmesi kaldırıldı; yıldız puanlama `upsert` + RLS `UPDATE` (`ratings_own_update`) ile sonradan değiştirilebilir yapıldı.
+  - `modules.dart` & `SquareScreen`: `Ulaşım & Ring Saatleri` → `Ulaşım Saatleri`; `İkinci El & Eşya Devri` kaldırılarak `Mezat` altında birleştirildi.
+  - `MezatScreen` & `MezatFormScreen` & `ChatScreen`: Karmaşık üst kategori şeridi yerine sade arama + `Filtre` alt penceresi, 4 kartlı profesyonel **Mezat İlanı Ver** ekranı, sohbet AppBar’ından sade `"İlan"` butonunun kaldırılıp şık **`İlana Git →`** kartının korunması ve belirgin **`Şikayet Et` / `İlanı Şikayet Et` / `Engelle`** aksiyonları eklendi (`44/44` test geçti).
+
 
 
 

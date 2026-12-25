@@ -30,24 +30,20 @@ final mealExtrasProvider = FutureProvider.autoDispose.family<MealExtras, String>
   return MealExtras((r[0] as Map<String, MealStats>)[mealId] ?? MealStats(), (r[1] as Map<String, int>)[mealId], (r[2] as Map<String, bool>)[mealId]);
 });
 
-/// 4.4 Yemek Menüsü, Oylama ve Menü Talep–İstek
+/// 4.4 Yemek Menüsü ve Puanlama
 class MealsScreen extends ConsumerWidget {
   const MealsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => DefaultTabController(
-        length: 2,
-        child: Scaffold(
-          body: Column(children: [
-            AuraModuleHeader(
-              title: 'Yemek Menüsü & Talep',
-              style: AuraStyle.rightSwoop,
-              seedColor: ref.watch(appearanceProvider).seedColor,
-            ),
-            const TabBar(tabs: [Tab(text: 'Menü & Puanlama'), Tab(text: 'Talep – İstek')]),
-            const Expanded(child: TabBarView(children: [_DailyMenuTab(), MealRequestsTab()])),
-          ]),
-        ),
+  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+        body: Column(children: [
+          AuraModuleHeader(
+            title: 'Yemek Menüsü',
+            style: AuraStyle.rightSwoop,
+            seedColor: ref.watch(appearanceProvider).seedColor,
+          ),
+          const Expanded(child: _DailyMenuTab()),
+        ]),
       );
 }
 
@@ -214,15 +210,28 @@ class _MealCard extends ConsumerWidget {
                     for (var s = 1; s <= 5; s++)
                       IconButton(
                         iconSize: 36,
-                        onPressed: x.myRating != null || !canVote
+                        onPressed: !canVote
                             ? null
                             : () async {
-                                if (await run(context, () => repo.rateMeal(meal.id, s), success: 'Oyun kaydedildi')) ref.invalidate(mealExtrasProvider(meal.id));
+                                final prev = x.myRating;
+                                if (prev == s) return;
+                                final msg = prev == null ? 'Oyun kaydedildi' : 'Puanın $s yıldız olarak güncellendi';
+                                if (await run(context, () => repo.rateMeal(meal.id, s), success: msg)) {
+                                  ref.invalidate(mealExtrasProvider(meal.id));
+                                }
                               },
                         icon: Icon((x.myRating ?? 0) >= s ? Icons.star_rounded : Icons.star_outline_rounded, color: AppColors.apricot),
                       ),
                   ]),
-                  Text(x.myRating != null ? 'Bu öğüne ${x.myRating} yıldız verdin.' : canVote ? 'Her öğrenci öğün başına 1 kez oy kullanabilir.' : 'Puanlama yemek gününde açılır.', style: TextStyle(color: muted, fontSize: 12)),
+                  Text(
+                    x.myRating != null
+                        ? 'Bu öğüne ${x.myRating} yıldız verdin (değiştirmek için yıldıza dokun).'
+                        : canVote
+                            ? 'Puanlamak için yıldızlara dokun (sonradan değiştirebilirsin).'
+                            : 'Puanlama yemek gününde açılır.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: muted, fontSize: 12),
+                  ),
                 ]),
               ),
             ),

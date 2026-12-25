@@ -4,13 +4,13 @@
 -- =====================================================================
 
 insert into public.dormitories (id, name, dorm_type, address, district, postal_code, lat, lng, phone, nearest_stop, laundry_machine_count) values
-  ('00000000-0000-0000-0000-000000000001', 'Eşref Bitlis Kız Öğrenci Yurdu',      'kiz',   'Bulgurlu Mah. Cuma Sok. No: 12-14',                                          'Battalgazi', '44210', 38.3325, 38.4361, '0422 502 09 94', 'Kampüs Doğu Durağı (Trambüs & 17B)', 17),
-  ('00000000-0000-0000-0000-000000000002', 'Malatya Kız Öğrenci Yurdu',           'kiz',   'Üniversite Mah. Kampüs Cad. Sosyal Tesisler No: 6/7',                        'Battalgazi', '44210', 38.3362, 38.4290, '0422 341 05 08', 'Üniversite Ana Giriş Durağı',       15),
-  ('00000000-0000-0000-0000-000000000003', 'Gözde Kız Öğrenci Yurdu',             'kiz',   'Orduzu Mah. Kanyon Cad. Beydağı Öğrenci Yurdu Müdürlüğü Blok No: 17/1',     'Battalgazi', '44210', 38.3390, 38.4420, null,             'Teknopark / Yurtlar Durağı',        14),
-  ('00000000-0000-0000-0000-000000000004', 'İlhan Akıncı Kız Öğrenci Yurdu',      'kiz', 'Üniversite Mah. Üniversite Bulvarı No: 5',                                   'Battalgazi', '44210', 38.3340, 38.4320, '0422 503 00 71', 'Üniversite Merkez Durağı',          17),
-  ('00000000-0000-0000-0000-000000000005', 'Beydağı A Blok Erkek Öğrenci Yurdu',  'erkek', 'Orduzu Mah. Elazığ Bulvarı No: 7 (A Blok)',                                  'Battalgazi', '44210', 38.3408, 38.4455, '0422 371 16 71', 'Elazığ Yolu / Beydağı Durağı',      17),
-  ('00000000-0000-0000-0000-000000000006', 'Beydağı B Blok Erkek Öğrenci Yurdu',  'erkek', 'Orduzu Mah. Elazığ Bulvarı No: 7 (B Blok)',                                  'Battalgazi', '44210', 38.3412, 38.4465, '0422 371 16 71', 'Elazığ Yolu / Beydağı Durağı',      17),
-  ('00000000-0000-0000-0000-000000000007', 'Battalgazi Erkek Öğrenci Yurdu',      'erkek', 'Bulgurlu Mah. Elazığ Bulvarı No: 83',                                        'Battalgazi', '44210', 38.3385, 38.4395, '0422 311 11 45', 'Battalgazi / Elazığ Yolu Durağı',   17)
+  ('00000000-0000-0000-0000-000000000001', 'Eşref Bitlis Kız Öğrenci Yurdu',      'kiz',   'Bulgurlu Mah. Cuma Sok. No: 12-14',                                          'Battalgazi', '44210', 38.3455, 38.4162, '0422 502 09 94', 'Maksan / Bulgurlu Durağı (Trambüs & 17B)', 17),
+  ('00000000-0000-0000-0000-000000000002', 'Malatya Kız Öğrenci Yurdu',           'kiz',   'Üniversite Mah. Kampüs Cad. Sosyal Tesisler No: 6/7',                        'Battalgazi', '44210', 38.3349, 38.4308, '0422 341 05 08', 'Diş Hekimliği / Rektörlük Durağı',         15),
+  ('00000000-0000-0000-0000-000000000003', 'Gözde Kız Öğrenci Yurdu',             'kiz',   'Orduzu Mah. Kanyon Cad. Beydağı Öğrenci Yurdu Müdürlüğü Blok No: 17/1',     'Battalgazi', '44210', 38.3506, 38.3686, null,             'Seyrantepe / Beydağı Durağı',               14),
+  ('00000000-0000-0000-0000-000000000004', 'İlhan Akıncı Kız Öğrenci Yurdu',      'kiz',   'Üniversite Mah. Elazığ Bulvarı No: 5 (Kampüs Doğu)',                         'Battalgazi', '44210', 38.3295, 38.4502, '0422 503 00 71', 'BESYO / Yonca Kavşak Durağı',               17),
+  ('00000000-0000-0000-0000-000000000005', 'Beydağı A Blok Erkek Öğrenci Yurdu',  'erkek', 'Orduzu Mah. Kanyon Cad. Elazığ Yolu 1. Km No: 28 (A Blok)',                  'Battalgazi', '44210', 38.3494, 38.3665, '0422 371 16 71', 'Seyrantepe / Malatya Anadolu Lisesi Durağı',17),
+  ('00000000-0000-0000-0000-000000000006', 'Beydağı B Blok Erkek Öğrenci Yurdu',  'erkek', 'Orduzu Mah. Kanyon Cad. Elazığ Yolu 1. Km No: 28 (B Blok)',                  'Battalgazi', '44210', 38.3495, 38.3677, '0422 371 16 71', 'Seyrantepe / Elazığ Yolu Durağı',           17),
+  ('00000000-0000-0000-0000-000000000007', 'Battalgazi Erkek Öğrenci Yurdu',      'erkek', 'Bulgurlu Mah. Elazığ Bulvarı No: 83/5',                                      'Battalgazi', '44210', 38.3476, 38.4052, '0422 311 11 45', 'Battalgazi Erkek Yurdu Durağı',             17)
 on conflict (id) do update set
   name = excluded.name,
   dorm_type = excluded.dorm_type,
