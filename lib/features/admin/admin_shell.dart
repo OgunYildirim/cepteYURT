@@ -686,6 +686,7 @@ class _AdminModerationTabState extends ConsumerState<_AdminModerationTab> {
                                             : 'Talebiniz Yanıtlandı (${req.subject})',
                                         body: reply.isEmpty ? 'İletişim talebiniz yönetici tarafından çözüldü olarak işaretlendi.' : reply,
                                       );
+                                  ref.invalidate(adminSentNotificationsProvider);
                                 }
                                 if (context.mounted) {
                                   toast(context, req.isResolved ? 'Yanıt güncellendi.' : 'Talep çözüldü ve öğrenciye bildirim gönderildi.');

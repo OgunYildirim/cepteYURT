@@ -1197,7 +1197,28 @@ class CoreRepo {
   // ---- Bildirimler
   Future<List<AppNotification>> notifications() async {
     if (isDemo) return List<AppNotification>.from(demo!.notifications);
-    final r = await c.from('notifications').select().order('created_at', ascending: false).limit(100);
+    final r = await c
+        .from('notifications')
+        .select()
+        .eq('user_id', uid)
+        .order('created_at', ascending: false)
+        .limit(100);
+    return _rows(r).map(AppNotification.fromJson).toList();
+  }
+
+  Future<List<AppNotification>> adminSentNotifications() async {
+    const adminTypes = ['admin_broadcast', 'reminder', 'admin_reply'];
+    if (isDemo) {
+      return demo!.notifications
+          .where((n) => adminTypes.contains(n.type))
+          .toList();
+    }
+    final r = await c
+        .from('notifications')
+        .select()
+        .inFilter('type', adminTypes)
+        .order('created_at', ascending: false)
+        .limit(300);
     return _rows(r).map(AppNotification.fromJson).toList();
   }
 
@@ -1207,14 +1228,17 @@ class CoreRepo {
     required String body,
   }) async {
     if (userId.isEmpty) return;
+    final data = <String, dynamic>{'scope': 'user', 'batch_id': _uuid.v4()};
     if (isDemo) {
       demo!.notifications.insert(
         0,
         AppNotification(
           id: 'n-${_uuid.v4()}',
+          userId: userId,
           type: 'admin_reply',
           title: title,
           body: body,
+          data: data,
           isRead: false,
           createdAt: DateTime.now(),
         ),
@@ -1226,6 +1250,7 @@ class CoreRepo {
       'type': 'admin_reply',
       'title': title,
       'body': body,
+      'data': data,
     });
   }
 
@@ -1237,28 +1262,55 @@ class CoreRepo {
     DateTime? scheduledAt,
     bool isAlarm = false,
   }) async {
+    final hasUser = userId != null && userId.isNotEmpty;
     final data = <String, dynamic>{
+      'batch_id': _uuid.v4(),
+      'scope': hasUser ? 'user' : (dormId != null ? 'dorm' : 'all'),
+      'dorm_id': ?dormId,
       if (scheduledAt != null) 'scheduled_at': scheduledAt.toUtc().toIso8601String(),
       if (isAlarm) 'is_alarm': true,
     };
-    if (isDemo) {
-      demo!.notifications.insert(
-        0,
-        AppNotification(
-          id: 'n-${_uuid.v4()}',
-          type: scheduledAt != null ? 'reminder' : 'admin_broadcast',
-          title: title,
-          body: body,
-          data: data,
-          isRead: false,
-          createdAt: DateTime.now(),
-        ),
-      );
-      if (userId != null) return 1;
-      return demo!.managedUsers.where((u) => u.role == UserRole.student && (dormId == null || u.dormitoryId == dormId)).length;
-    }
     final type = scheduledAt != null ? 'reminder' : 'admin_broadcast';
-    if (userId != null && userId.isNotEmpty) {
+    if (isDemo) {
+      final targets = hasUser
+          ? demo!.managedUsers.where((u) => u.id == userId).toList()
+          : demo!.managedUsers
+              .where((u) => u.role == UserRole.student && !u.isBlocked && (dormId == null || u.dormitoryId == dormId))
+              .toList();
+      if (targets.isEmpty && hasUser) {
+        demo!.notifications.insert(
+          0,
+          AppNotification(
+            id: 'n-${_uuid.v4()}',
+            userId: userId,
+            type: type,
+            title: title,
+            body: body,
+            data: data,
+            isRead: false,
+            createdAt: DateTime.now(),
+          ),
+        );
+        return 1;
+      }
+      for (final u in targets) {
+        demo!.notifications.insert(
+          0,
+          AppNotification(
+            id: 'n-${_uuid.v4()}',
+            userId: u.id,
+            type: type,
+            title: title,
+            body: body,
+            data: data,
+            isRead: false,
+            createdAt: DateTime.now(),
+          ),
+        );
+      }
+      return targets.length;
+    }
+    if (hasUser) {
       await c.from('notifications').insert({
         'user_id': userId,
         'type': type,

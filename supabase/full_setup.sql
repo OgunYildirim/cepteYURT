@@ -1476,6 +1476,8 @@ create policy settings_admin on public.app_settings for all to authenticated
   using (is_admin()) with check (is_admin());
 
 create policy notif_own_read   on public.notifications for select to authenticated using (user_id = auth.uid());
+create policy notif_admin_read on public.notifications for select to authenticated using (is_admin());
+create policy notif_admin_insert on public.notifications for insert to authenticated with check (is_admin());
 create policy notif_own_update on public.notifications for update to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy notif_own_delete on public.notifications for delete to authenticated using (user_id = auth.uid());

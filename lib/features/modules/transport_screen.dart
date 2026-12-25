@@ -656,8 +656,6 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                 _searchCtrl.clear();
                 setState(() {});
               },
-              onRefresh: _loadingRoute ? null : _refreshCurrentView,
-              loading: _loadingRoute,
             ),
           ),
 
@@ -905,8 +903,6 @@ class _TransportWaveHeader extends StatelessWidget {
     required this.searchController,
     required this.onSearchChanged,
     required this.onClearSearch,
-    required this.onRefresh,
-    required this.loading,
   });
 
   final Color headerBase;
@@ -915,8 +911,6 @@ class _TransportWaveHeader extends StatelessWidget {
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
   final VoidCallback onClearSearch;
-  final VoidCallback? onRefresh;
-  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -974,19 +968,6 @@ class _TransportWaveHeader extends StatelessWidget {
                       ),
                     ]),
                   ),
-                  if (!kIsWeb) ...[
-                    const SizedBox(width: 4),
-                    IconButton(
-                      onPressed: onRefresh,
-                      icon: loading
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : const Icon(Icons.sync_rounded, color: Colors.white),
-                    ),
-                  ],
                 ]),
                 const SizedBox(height: 12),
                 Padding(
@@ -1512,6 +1493,26 @@ class _SelectedStopApproachingCard extends StatelessWidget {
               ),
           ]),
           const SizedBox(height: 8),
+          if (supportsInlineMotasWebView &&
+              refreshing &&
+              liveArrivals.isEmpty &&
+              liveVehiclesByVariant.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 22),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2.2, color: scheme.primary),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  AppI18n.t(context, 'Canlı veriler alınıyor...', 'Fetching live data...'),
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: muted),
+                ),
+              ]),
+            )
+          else ...[
           for (var i = 0; i < approaching.length; i++) ...[
             _ApproachingLineRow(
               line: approaching[i],
@@ -1537,6 +1538,8 @@ class _SelectedStopApproachingCard extends StatelessWidget {
               final matchingVehicles = allLiveVehicles
                   .where((v) => v.routeCode.trim().toUpperCase() == upper)
                   .toList();
+              final isPlanned = _isPlannedArrival(a) && matchingVehicles.isEmpty;
+              final statusColor = isPlanned ? AppColors.apricot : AppColors.success;
               final detail = _liveDetail(context, a, matchingVehicles);
               final badge = _formatLiveEtaBadge(context, a.minutesText);
               final sched = routeSummary == null
@@ -1578,11 +1581,13 @@ class _SelectedStopApproachingCard extends StatelessWidget {
                           style: const TextStyle(fontSize: 12.8, fontWeight: FontWeight.w600),
                         ),
                         Row(children: [
-                          const Icon(Icons.circle, size: 6, color: AppColors.success),
+                          Icon(Icons.circle, size: 6, color: statusColor),
                           const SizedBox(width: 4),
                           Text(
-                            AppI18n.t(context, 'Canlı', 'Live'),
-                            style: const TextStyle(fontSize: 10, color: AppColors.success, fontWeight: FontWeight.w600),
+                            isPlanned
+                                ? AppI18n.t(context, 'Planlı Sefer', 'Scheduled')
+                                : AppI18n.t(context, 'Canlı', 'Live'),
+                            style: TextStyle(fontSize: 10, color: statusColor, fontWeight: FontWeight.w600),
                           ),
                           if (matchingVehicles.isNotEmpty)
                             Text(
@@ -1596,7 +1601,7 @@ class _SelectedStopApproachingCard extends StatelessWidget {
                     ),
                     if (badge != null) ...[
                       const SizedBox(width: 8),
-                      Pill(badge, color: AppColors.success),
+                      Pill(badge, color: statusColor),
                     ],
                   ]),
                 ),
@@ -1604,11 +1609,15 @@ class _SelectedStopApproachingCard extends StatelessWidget {
             }),
             if (i != extraArrivals.length - 1) const SizedBox(height: 8),
           ],
+          ],
         ]),
       ),
     );
   }
 }
+
+bool _isPlannedArrival(MotasArrival a) =>
+    a.plateNumber.trim().toUpperCase() == 'PLAN';
 
 int _liveEtaSortKey(MotasArrival a) {
   final digits = a.minutesText.replaceAll(RegExp(r'[^0-9]'), '');
@@ -1637,16 +1646,19 @@ String _liveDetail(BuildContext context, MotasArrival? arrival, List<MotasVehicl
       speed(vehicles.first),
     ].join(' • ');
   }
-  final same = vehicles
-      .where((v) => arrival.plateNumber.isNotEmpty && norm(v.plateNumber) == norm(arrival.plateNumber))
-      .firstOrNull;
+  final isPlanned = _isPlannedArrival(arrival);
+  final same = isPlanned
+      ? null
+      : vehicles
+          .where((v) => arrival.plateNumber.isNotEmpty && norm(v.plateNumber) == norm(arrival.plateNumber))
+          .firstOrNull;
   final stopsText = arrival.remainingStops == null
       ? null
       : (arrival.remainingStops!.trim() == '0'
           ? AppI18n.t(context, 'Durağa yaklaştı', 'Approaching stop')
           : AppI18n.t(context, '${arrival.remainingStops} durak kaldı', '${arrival.remainingStops} stops left'));
   return [
-    if (arrival.plateNumber.isNotEmpty) arrival.plateNumber,
+    if (!isPlanned && arrival.plateNumber.isNotEmpty) arrival.plateNumber,
     if (same != null) speed(same),
     ?stopsText,
   ].join(' • ');
@@ -1718,12 +1730,18 @@ class _ApproachingLineRow extends StatelessWidget {
         .expand((e) => e)
         .where((v) => v.routeCode.trim().toUpperCase() == code)
         .toList();
-    final hasLiveGps = liveArrival != null || routeVehicles.isNotEmpty;
-    final statusText = hasLiveGps
-        ? AppI18n.t(context, 'Canlı', 'Live')
-        : (isLive ? 'Canlı MOTAŞ' : 'Tarife');
-    final statusColor = hasLiveGps || isLive ? AppColors.success : muted;
+    final isPlannedOnly = liveArrival != null && _isPlannedArrival(liveArrival) && routeVehicles.isEmpty;
+    final hasLiveGps = (liveArrival != null && !isPlannedOnly) || routeVehicles.isNotEmpty;
+    final statusText = isPlannedOnly
+        ? AppI18n.t(context, 'Planlı Sefer', 'Scheduled')
+        : (hasLiveGps
+            ? AppI18n.t(context, 'Canlı', 'Live')
+            : (isLive ? 'Canlı MOTAŞ' : 'Tarife'));
+    final statusColor = isPlannedOnly
+        ? AppColors.apricot
+        : (hasLiveGps || isLive ? AppColors.success : muted);
     final liveBadge = _formatLiveEtaBadge(context, liveArrival?.minutesText ?? '');
+    final liveBadgeColor = isPlannedOnly ? AppColors.apricot : AppColors.success;
     final detail = _liveDetail(context, liveArrival, routeVehicles);
 
     return InkWell(
@@ -1783,7 +1801,7 @@ class _ApproachingLineRow extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           if (liveBadge != null)
-            Pill(liveBadge, color: AppColors.success)
+            Pill(liveBadge, color: liveBadgeColor)
           else if (etaLabel != null)
             Pill('$arrLabel • $etaLabel', color: etaLabel == 'Şimdi' ? AppColors.success : accent)
           else

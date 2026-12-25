@@ -339,7 +339,7 @@ class _AdminContentTabState extends ConsumerState<AdminContentTab> {
         page: () => Scaffold(
               body: Column(children: [
                 AuraModuleHeader(title: 'Bildirim & Zamanlayıcı Merkezi', style: AuraStyle.diagonalGlow, seedColor: seedColor),
-                Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [_AdminBroadcastCard(dorms: dorms)])),
+                Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [_AdminBroadcastWorkspace(dorms: dorms)])),
               ]),
             ),
       ),
@@ -1145,9 +1145,56 @@ class _AdminLaundryCardState extends ConsumerState<_AdminLaundryCard> {
   }
 }
 
-class _AdminBroadcastCard extends ConsumerStatefulWidget {
-  const _AdminBroadcastCard({required this.dorms});
+class _AdminBroadcastWorkspace extends StatefulWidget {
+  const _AdminBroadcastWorkspace({required this.dorms});
   final List<Dormitory> dorms;
+
+  @override
+  State<_AdminBroadcastWorkspace> createState() => _AdminBroadcastWorkspaceState();
+}
+
+class _AdminBroadcastWorkspaceState extends State<_AdminBroadcastWorkspace> {
+  final _titleCtrl = TextEditingController();
+  final _bodyCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _bodyCtrl.dispose();
+    super.dispose();
+  }
+
+  void _applySentTemplate(String title, String body) {
+    _titleCtrl.text = title;
+    _bodyCtrl.text = body;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _AdminBroadcastCard(
+        dorms: widget.dorms,
+        titleController: _titleCtrl,
+        bodyController: _bodyCtrl,
+      ),
+      const SizedBox(height: 14),
+      _AdminSentNotificationsCard(
+        dorms: widget.dorms,
+        onUseTemplate: _applySentTemplate,
+      ),
+    ]);
+  }
+}
+
+class _AdminBroadcastCard extends ConsumerStatefulWidget {
+  const _AdminBroadcastCard({
+    required this.dorms,
+    this.titleController,
+    this.bodyController,
+  });
+  final List<Dormitory> dorms;
+  final TextEditingController? titleController;
+  final TextEditingController? bodyController;
 
   @override
   ConsumerState<_AdminBroadcastCard> createState() => _AdminBroadcastCardState();
@@ -1161,14 +1208,17 @@ class _AdminBroadcastCardState extends ConsumerState<_AdminBroadcastCard> {
   int _delayMins = 15;
   TimeOfDay? _pickedTime;
   bool _isAlarm = true;
-  final _titleCtrl = TextEditingController();
-  final _bodyCtrl = TextEditingController();
+  TextEditingController? _ownedTitleCtrl;
+  TextEditingController? _ownedBodyCtrl;
   bool _sending = false;
+
+  TextEditingController get _titleCtrl => widget.titleController ?? (_ownedTitleCtrl ??= TextEditingController());
+  TextEditingController get _bodyCtrl => widget.bodyController ?? (_ownedBodyCtrl ??= TextEditingController());
 
   @override
   void dispose() {
-    _titleCtrl.dispose();
-    _bodyCtrl.dispose();
+    _ownedTitleCtrl?.dispose();
+    _ownedBodyCtrl?.dispose();
     super.dispose();
   }
 
@@ -1206,6 +1256,7 @@ class _AdminBroadcastCardState extends ConsumerState<_AdminBroadcastCard> {
             isAlarm: _scheduled && _isAlarm,
           );
       if (!mounted) return;
+      ref.invalidate(adminSentNotificationsProvider);
       _titleCtrl.clear();
       _bodyCtrl.clear();
       toast(
@@ -1338,6 +1389,384 @@ class _AdminBroadcastCardState extends ConsumerState<_AdminBroadcastCard> {
             onPressed: _sending ? null : _send,
             icon: Icon(_scheduled ? Icons.alarm_add_rounded : Icons.send_rounded),
             label: Text(_sending ? 'Gönderiliyor...' : (_scheduled ? 'Zamanlayıcıyı Gönder' : 'Bildirimi Gönder')),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _SentNotificationGroup {
+  _SentNotificationGroup(this.items);
+  final List<AppNotification> items;
+
+  AppNotification get latest => items.first;
+  int get readCount => items.where((n) => n.isRead).length;
+  String? get scope => latest.data['scope']?.toString();
+  String? get dormId => latest.data['dorm_id']?.toString();
+  bool get isAlarm => latest.data['is_alarm'] == true;
+  DateTime? get scheduledAt {
+    final raw = latest.data['scheduled_at']?.toString();
+    return raw == null ? null : DateTime.tryParse(raw)?.toLocal();
+  }
+}
+
+class _AdminSentNotificationsCard extends ConsumerStatefulWidget {
+  const _AdminSentNotificationsCard({
+    required this.dorms,
+    required this.onUseTemplate,
+  });
+
+  final List<Dormitory> dorms;
+  final void Function(String title, String body) onUseTemplate;
+
+  @override
+  ConsumerState<_AdminSentNotificationsCard> createState() => _AdminSentNotificationsCardState();
+}
+
+class _AdminSentNotificationsCardState extends ConsumerState<_AdminSentNotificationsCard> {
+  String _typeFilter = 'all'; // all | admin_broadcast | reminder | admin_reply
+  final _searchCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  List<_SentNotificationGroup> _groupNotifications(List<AppNotification> rows) {
+    final grouped = <String, List<AppNotification>>{};
+    for (final n in rows) {
+      final batchId = n.data['batch_id']?.toString();
+      final key = (batchId != null && batchId.isNotEmpty)
+          ? 'b:$batchId'
+          : 'l:${n.type}|${n.title}|${n.body ?? ''}|${n.createdAt.year}-${n.createdAt.month}-${n.createdAt.day}-${n.createdAt.hour}-${n.createdAt.minute}';
+      grouped.putIfAbsent(key, () => []).add(n);
+    }
+    final list = [for (final entry in grouped.values) _SentNotificationGroup(entry)];
+    list.sort((a, b) => b.latest.createdAt.compareTo(a.latest.createdAt));
+    return list;
+  }
+
+  String _targetLabel(
+    _SentNotificationGroup group,
+    Map<String, Profile> profileById,
+    Map<String, Dormitory> dormById,
+  ) {
+    if (group.scope == 'all') {
+      return 'Tüm Yurtlar • ${group.items.length} öğrenci';
+    }
+    if (group.scope == 'dorm') {
+      final dormName = group.dormId != null ? dormById[group.dormId!]?.name : null;
+      return '${dormName ?? 'Seçili Yurt'} • ${group.items.length} öğrenci';
+    }
+    if (group.items.length == 1) {
+      final uid = group.latest.userId;
+      final profile = uid == null ? null : profileById[uid];
+      if (profile != null) {
+        final name = (profile.fullName ?? '').trim();
+        return name.isNotEmpty ? '$name (${profile.email})' : profile.email;
+      }
+      return '1 öğrenci';
+    }
+    return '${group.items.length} alıcı';
+  }
+
+  void _showRecipientsSheet(
+    BuildContext context,
+    _SentNotificationGroup group,
+    Map<String, Profile> profileById,
+    Map<String, Dormitory> dormById,
+  ) {
+    final targetLabel = _targetLabel(group, profileById, dormById);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.55,
+        maxChildSize: 0.85,
+        builder: (_, scrollCtrl) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(group.latest.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              Text(
+                '$targetLabel • Okundu: ${group.readCount}/${group.items.length}',
+                style: TextStyle(fontSize: 12.5, color: mutedTextColor(c)),
+              ),
+            ]),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: ListView.separated(
+              controller: scrollCtrl,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              itemCount: group.items.length,
+              separatorBuilder: (_, _) => const Divider(height: 1),
+              itemBuilder: (_, i) {
+                final item = group.items[i];
+                final u = item.userId == null ? null : profileById[item.userId!];
+                final dormName = u?.dormitoryId == null ? null : dormById[u!.dormitoryId!]?.name;
+                final displayName = (u?.fullName ?? '').trim().isNotEmpty
+                    ? u!.fullName!
+                    : (u?.email ?? item.userId ?? 'Bilinmeyen Alıcı');
+                final subtitleParts = [
+                  if ((u?.email ?? '').isNotEmpty && displayName != u!.email) u.email,
+                  if ((dormName ?? '').isNotEmpty) dormName!,
+                ];
+                return ListTile(
+                  dense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  leading: CircleAvatar(
+                    radius: 16,
+                    backgroundColor: (item.isRead ? AppColors.success : AppColors.primary).withValues(alpha: 0.14),
+                    child: Icon(
+                      item.isRead ? Icons.done_all_rounded : Icons.mark_email_unread_outlined,
+                      size: 16,
+                      color: item.isRead ? AppColors.success : AppColors.primary,
+                    ),
+                  ),
+                  title: Text(displayName, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  subtitle: subtitleParts.isEmpty ? null : Text(subtitleParts.join(' • '), style: const TextStyle(fontSize: 11.5)),
+                  trailing: Pill(
+                    item.isRead ? 'Okundu' : 'Bekliyor',
+                    color: item.isRead ? AppColors.success : mutedTextColor(c),
+                  ),
+                );
+              },
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = mutedTextColor(context);
+    final border = subtleBorderColor(context);
+    final sentAsync = ref.watch(adminSentNotificationsProvider);
+    final profiles = ref.watch(adminProfilesProvider).value ?? const <Profile>[];
+    final profileById = {for (final p in profiles) p.id: p};
+    final dormById = {for (final d in widget.dorms) d.id: d};
+    final q = _searchCtrl.text.trim().toLowerCase();
+
+    return AuraCard(
+      tint: AppColors.primary,
+      variant: 2,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const Icon(Icons.history_rounded, color: AppColors.primary),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text('Gönderilen Bildirimler', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+            ),
+            if (sentAsync.value != null)
+              Pill('${_groupNotifications(sentAsync.value!).length} kayıt', color: AppColors.primary),
+            IconButton(
+              tooltip: 'Listeyi Yenile',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => ref.invalidate(adminSentNotificationsProvider),
+              icon: const Icon(Icons.refresh_rounded, size: 20),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+            'Hangi kullanıcıya veya yurda, ne zaman hangi mesajın gönderildiğini ve okunma durumunu buradan takip edebilirsin.',
+            style: TextStyle(fontSize: 12, color: muted),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _searchCtrl,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              isDense: true,
+              prefixIcon: const Icon(Icons.search_rounded, size: 19),
+              hintText: 'Başlık, mesaj, yurt veya alıcı ara...',
+              suffixIcon: _searchCtrl.text.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.clear_rounded, size: 18),
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() {});
+                      },
+                    ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (final f in const [
+                ('all', 'Tümü'),
+                ('admin_broadcast', 'Anlık'),
+                ('reminder', 'Zamanlı'),
+                ('admin_reply', 'Talep Yanıtı'),
+              ]) ...[
+                ChoiceChip(
+                  label: Text(f.$2, style: const TextStyle(fontSize: 12)),
+                  selected: _typeFilter == f.$1,
+                  onSelected: (_) => setState(() => _typeFilter = f.$1),
+                ),
+                const SizedBox(width: 8),
+              ],
+            ]),
+          ),
+          const SizedBox(height: 12),
+          sentAsync.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.symmetric(vertical: 28),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (e, _) => EmptyState(
+              message: errorMessage(e),
+              icon: Icons.error_outline_rounded,
+            ),
+            data: (rows) {
+              final allGroups = _groupNotifications(rows);
+              final filtered = allGroups.where((g) {
+                if (_typeFilter != 'all' && g.latest.type != _typeFilter) return false;
+                if (q.isEmpty) return true;
+                final target = _targetLabel(g, profileById, dormById).toLowerCase();
+                final recipientMatch = g.items.any((n) {
+                  final u = n.userId == null ? null : profileById[n.userId!];
+                  if (u == null) return false;
+                  return (u.fullName ?? '').toLowerCase().contains(q) || u.email.toLowerCase().contains(q);
+                });
+                return g.latest.title.toLowerCase().contains(q) ||
+                    (g.latest.body ?? '').toLowerCase().contains(q) ||
+                    target.contains(q) ||
+                    recipientMatch;
+              }).toList();
+
+              if (filtered.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: EmptyState(
+                    message: q.isNotEmpty || _typeFilter != 'all'
+                        ? 'Filtreye uygun gönderilmiş bildirim bulunamadı.'
+                        : 'Henüz yönetici tarafından gönderilmiş bildirim görünmüyor.',
+                    icon: Icons.notifications_none_rounded,
+                  ),
+                );
+              }
+
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (var i = 0; i < filtered.length; i++) ...[
+                  Builder(builder: (context) {
+                    final g = filtered[i];
+                    final n = g.latest;
+                    final target = _targetLabel(g, profileById, dormById);
+                    final isReply = n.type == 'admin_reply';
+                    final isScheduled = n.type == 'reminder' || g.scheduledAt != null;
+                    final typeLabel = isReply
+                        ? 'Talep Yanıtı'
+                        : (g.isAlarm ? 'Alarm' : (isScheduled ? 'Zamanlı' : 'Anlık'));
+                    final typeColor = isReply
+                        ? AppColors.info
+                        : (g.isAlarm
+                            ? AppColors.apricot
+                            : (isScheduled ? AppColors.community : AppColors.primary));
+                    final readLabel = g.items.length == 1
+                        ? (n.isRead ? 'Okundu' : 'Okunmadı')
+                        : 'Okundu: ${g.readCount}/${g.items.length}';
+                    final readColor = g.readCount > 0 ? AppColors.success : muted;
+
+                    return Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: border),
+                        color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.65),
+                      ),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          Pill(typeLabel, color: typeColor),
+                          const SizedBox(width: 6),
+                          Pill(readLabel, color: readColor),
+                          const Spacer(),
+                          Text(
+                            fmtDateTime(n.createdAt),
+                            style: TextStyle(fontSize: 11, color: muted, fontWeight: FontWeight.w600),
+                          ),
+                        ]),
+                        const SizedBox(height: 8),
+                        Text(n.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                        if ((n.body ?? '').trim().isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            n.body!.trim(),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12.5, color: muted, height: 1.35),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          Icon(
+                            g.scope == 'user' || g.items.length == 1 ? Icons.person_outline_rounded : Icons.groups_outlined,
+                            size: 15,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              'Hedef: $target',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ]),
+                        if (g.scheduledAt != null) ...[
+                          const SizedBox(height: 4),
+                          Row(children: [
+                            Icon(Icons.alarm_on_rounded, size: 14, color: typeColor),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Zamanlanan saat: ${fmtDateTime(g.scheduledAt!)}${g.isAlarm ? ' • Alarm sesi' : ''}',
+                              style: TextStyle(fontSize: 11.5, color: typeColor, fontWeight: FontWeight.w600),
+                            ),
+                          ]),
+                        ],
+                        const SizedBox(height: 6),
+                        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            onPressed: () => _showRecipientsSheet(context, g, profileById, dormById),
+                            icon: const Icon(Icons.visibility_outlined, size: 16),
+                            label: Text('Alıcılar (${g.items.length})', style: const TextStyle(fontSize: 12)),
+                          ),
+                          const SizedBox(width: 4),
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            onPressed: () {
+                              widget.onUseTemplate(n.title, n.body ?? '');
+                              toast(context, 'Başlık ve mesaj yukarıdaki forma aktarıldı.');
+                            },
+                            icon: const Icon(Icons.copy_outlined, size: 15),
+                            label: const Text('Şablona Al', style: TextStyle(fontSize: 12)),
+                          ),
+                        ]),
+                      ]),
+                    );
+                  }),
+                  if (i != filtered.length - 1) const SizedBox(height: 10),
+                ],
+              ]);
+            },
           ),
         ]),
       ),

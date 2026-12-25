@@ -8,6 +8,7 @@ import 'package:malatya_yurt/core/gsb_wifi_service.dart';
 import 'package:malatya_yurt/data/demo_backend.dart';
 import 'package:malatya_yurt/data/monthly_menus.dart';
 import 'package:malatya_yurt/data/providers.dart';
+import 'package:malatya_yurt/features/admin/admin_content_tab.dart';
 import 'package:malatya_yurt/features/auth/staff_login_screen.dart';
 import 'package:malatya_yurt/features/modules/duty_pharmacies_screen.dart';
 import 'package:malatya_yurt/features/modules/forum_screens.dart';
@@ -627,6 +628,48 @@ void main() {
     expect(december2026Menu.last.date, DateTime(2026, 12, 31));
     expect(december2026Menu.last.dinner, contains('Ayran veya Meyve Suyu'));
     expect(DemoBackend.instance.meals.length, DemoBackend.instance.dorms.length * 31 * 2);
+  });
+
+  testWidgets('Admin Bildirim & Zamanlayıcı Merkezinde gönderilen bildirimler listelenir ve şablona alınır', (WidgetTester tester) async {
+    DemoBackend.instance.currentRole = UserRole.admin;
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          demoModeProvider.overrideWith(() => _FixedBoolNotifier(true)),
+          meProvider.overrideWithValue(DemoBackend.instance.adminProfile),
+        ],
+        child: const MaterialApp(home: Scaffold(body: AdminContentTab())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Bildirim & Zamanlayıcı'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bildirim & Zamanlayıcı Merkezi'), findsWidgets);
+    expect(find.text('Gönderilen Bildirimler'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Bildirim Başlığı'), 'Deneme Anlık Duyuru');
+    await tester.enterText(find.widgetWithText(TextField, 'Mesaj İçeriği'), 'Öğrencilere test mesajı gönderiliyor.');
+    await tester.ensureVisible(find.text('Bildirimi Gönder'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bildirimi Gönder'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Deneme Anlık Duyuru').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Deneme Anlık Duyuru'), findsOneWidget);
+    expect(find.textContaining('Hedef: Tüm Yurtlar'), findsOneWidget);
+    expect(find.text('Şablona Al'), findsWidgets);
+
+    await tester.ensureVisible(find.text('Şablona Al').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Şablona Al').first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(TextField, 'Bildirim Başlığı'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'Deneme Anlık Duyuru'), findsOneWidget);
   });
 }
 

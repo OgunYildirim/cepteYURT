@@ -76,6 +76,7 @@ class _StudentShellState extends ConsumerState<StudentShell> {
           callback: (payload) {
             final row = payload.newRecord;
             final n = AppNotification.fromJson(row);
+            _seenNotifIds.add(n.id);
             ref.invalidate(notificationsProvider);
             ref.invalidate(unreadProvider);
             final scheduledRaw = n.data['scheduled_at']?.toString();

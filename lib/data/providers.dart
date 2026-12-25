@@ -239,6 +239,9 @@ final unreadProvider = StreamProvider<int>((ref) {
 final notificationsProvider = FutureProvider.autoDispose<List<AppNotification>>(
     (ref) => ref.watch(coreRepoProvider).notifications());
 
+final adminSentNotificationsProvider = FutureProvider.autoDispose<List<AppNotification>>(
+    (ref) => ref.watch(coreRepoProvider).adminSentNotifications());
+
 final myTicketsProvider = FutureProvider.autoDispose<List<Ticket>>((ref) => ref.watch(coreRepoProvider).myTickets());
 final staffTicketsProvider = FutureProvider.autoDispose<List<Ticket>>((ref) => ref.watch(coreRepoProvider).staffTickets());
 

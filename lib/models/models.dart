@@ -851,14 +851,24 @@ class PersonalNote {
 }
 
 class AppNotification {
-  AppNotification({required this.id, required this.type, required this.title, required this.isRead, required this.createdAt, this.body, this.data = const {}});
+  AppNotification({
+    required this.id,
+    required this.type,
+    required this.title,
+    required this.isRead,
+    required this.createdAt,
+    this.userId,
+    this.body,
+    this.data = const {},
+  });
   final String id, type, title;
-  final String? body;
+  final String? userId, body;
   final bool isRead;
   final DateTime createdAt;
   final Map<String, dynamic> data;
   factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
         id: j['id'],
+        userId: j['user_id']?.toString(),
         type: j['type'],
         title: j['title'],
         body: j['body'],

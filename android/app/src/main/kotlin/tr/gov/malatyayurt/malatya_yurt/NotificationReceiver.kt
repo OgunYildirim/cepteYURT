@@ -1,6 +1,7 @@
 package tr.gov.malatyayurt.malatya_yurt
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -51,32 +52,7 @@ class NotificationReceiver : BroadcastReceiver() {
             nm.createNotificationChannel(ch)
         }
 
-        val launchIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val contentIntent = PendingIntent.getActivity(
-            context,
-            id,
-            launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(contentIntent)
-
-        if (isAlarm) {
-            builder.setCategory(NotificationCompat.CATEGORY_ALARM)
-            builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
-            builder.setVibrate(longArrayOf(0, 350, 200, 350))
-        }
-
-        nm.notify(id, builder.build())
+        nm.notify(id, buildNotification(context, channelId, id, title, body, isAlarm))
     }
 
     companion object {
@@ -86,5 +62,43 @@ class NotificationReceiver : BroadcastReceiver() {
         const val EXTRA_TITLE = "notif_title"
         const val EXTRA_BODY = "notif_body"
         const val EXTRA_IS_ALARM = "notif_is_alarm"
+        private const val BRAND_TEAL = 0xFF1F6E75.toInt()
+
+        fun buildNotification(
+            context: Context,
+            channelId: String,
+            id: Int,
+            title: String,
+            body: String,
+            isAlarm: Boolean = false,
+        ): Notification {
+            val launchIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val contentIntent = PendingIntent.getActivity(
+                context,
+                id,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+
+            val builder = NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(R.drawable.ic_stat_cepteyurt)
+                .setColor(BRAND_TEAL)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(contentIntent)
+
+            if (isAlarm) {
+                builder.setCategory(NotificationCompat.CATEGORY_ALARM)
+                builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+                builder.setVibrate(longArrayOf(0, 350, 200, 350))
+            }
+
+            return builder.build()
+        }
     }
 }
