@@ -167,6 +167,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
   }
 
   Future<void> _selectRoute(MotasRouteSummary route, {String? selectStopId, bool forceRefresh = false}) async {
+    final preferReturn = forceRefresh && route.slug == _selectedRoute.slug && _isReturnDirection;
     setState(() {
       _liveUpdatedAt = null;
       _liveArrivals = const [];
@@ -189,16 +190,31 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     MotasStop? pickedStop;
 
     if (selectStopId != null) {
-      final depFound = depStops.indexWhere((s) => s.id == selectStopId);
-      if (depFound >= 0) {
-        stopIdx = depFound;
-        pickedStop = depStops[depFound];
-      } else {
+      if (preferReturn) {
         final retFound = retStops.indexWhere((s) => s.id == selectStopId);
         if (retFound >= 0) {
           isReturn = true;
           stopIdx = retFound;
           pickedStop = retStops[retFound];
+        } else {
+          final depFound = depStops.indexWhere((s) => s.id == selectStopId);
+          if (depFound >= 0) {
+            stopIdx = depFound;
+            pickedStop = depStops[depFound];
+          }
+        }
+      } else {
+        final depFound = depStops.indexWhere((s) => s.id == selectStopId);
+        if (depFound >= 0) {
+          stopIdx = depFound;
+          pickedStop = depStops[depFound];
+        } else {
+          final retFound = retStops.indexWhere((s) => s.id == selectStopId);
+          if (retFound >= 0) {
+            isReturn = true;
+            stopIdx = retFound;
+            pickedStop = retStops[retFound];
+          }
         }
       }
     } else {
@@ -270,6 +286,19 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     }
   }
 
+  void _pickStop(List<MotasStop> stops, int idx) {
+    if (idx < 0 || idx >= stops.length) return;
+    final stop = stops[idx];
+    setState(() {
+      _liveUpdatedAt = null;
+      _liveArrivals = const [];
+      _liveVehiclesByVariant = const {};
+      _selectedStopIndex = idx;
+      _selectedStop = stop;
+    });
+    unawaited(_warmUpApproachingForStop(stop));
+  }
+
   Future<void> _warmUpApproachingForStop(MotasStop stop) async {
     final matching = _approachingLinesForStop(stop)
         .map((l) => l.route.slug)
@@ -333,13 +362,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
             bestIdx = i;
           }
         }
-        setState(() {
-          _liveUpdatedAt = null;
-          _liveArrivals = const [];
-          _liveVehiclesByVariant = const {};
-          _selectedStopIndex = bestIdx;
-          _selectedStop = stops[bestIdx];
-        });
+        _pickStop(stops, bestIdx);
         toast(
           context,
           AppI18n.t(
@@ -462,12 +485,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
       ),
     );
     if (picked != null && picked >= 0 && picked < stops.length) {
-      setState(() {
-        _liveArrivals = const [];
-        _liveVehiclesByVariant = const {};
-        _selectedStopIndex = picked;
-        _selectedStop = stops[picked];
-      });
+      _pickStop(stops, picked);
     }
   }
 
@@ -621,12 +639,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                     onPickStop: (idx) {
                       _searchCtrl.clear();
                       FocusScope.of(context).unfocus();
-                      setState(() {
-                        _liveArrivals = const [];
-                        _liveVehiclesByVariant = const {};
-                        _selectedStopIndex = idx;
-                        _selectedStop = stops[idx];
-                      });
+                      _pickStop(stops, idx);
                     },
                   ),
                   const SizedBox(height: 12),
@@ -715,13 +728,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                   userLocation: _myLocation,
                   locating: _locating,
                   onLocateMe: () => _resolveUserLocation(askPermission: true, focusNearest: true),
-                  onTapStop: (idx) => setState(() {
-                    _liveUpdatedAt = null;
-                    _liveArrivals = const [];
-                    _liveVehiclesByVariant = const {};
-                    _selectedStopIndex = idx;
-                    _selectedStop = stops[idx];
-                  }),
+                  onTapStop: (idx) => _pickStop(stops, idx),
                 ),
                 const SizedBox(height: 12),
 

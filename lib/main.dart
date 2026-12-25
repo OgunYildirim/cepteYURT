@@ -10,6 +10,7 @@ import 'data/demo_backend.dart';
 import 'data/providers.dart';
 import 'features/admin/admin_shell.dart';
 import 'features/auth/login_screen.dart';
+import 'features/auth/motion/opening_splash_overlay.dart';
 import 'features/auth/profile_setup_screen.dart';
 import 'features/modules/laundry_screen.dart';
 import 'features/modules/meals_screen.dart';
@@ -87,11 +88,22 @@ class CepteYurtApp extends ConsumerWidget {
 /// - `UserRole.student` → Profil eksikse Kurulum, tamsa Öğrenci Paneli (`StudentShell`)
 /// - `UserRole.staff` → 3 sekmeli Yurt Memuru Paneli (`StaffShell`)
 /// - `UserRole.admin` → 4 sekmeli Sistem Yöneticisi Paneli (`AdminShell`)
-class AuthGate extends ConsumerWidget {
+class AuthGate extends ConsumerStatefulWidget {
   const AuthGate({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends ConsumerState<AuthGate> {
+  bool _sawLoggedOut = false;
+  bool _openingOverlayDone = false;
+
+  bool get _isLiveBinding =>
+      !WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
+
+  @override
+  Widget build(BuildContext context) {
     final screenParam = Uri.base.queryParameters['screen'];
     if (screenParam != null && screenParam.isNotEmpty) {
       final isStaffScreen = screenParam == 'staff';
@@ -122,6 +134,7 @@ class AuthGate extends ConsumerWidget {
     if (uid.isLoading) {
       target = const _Splash(key: ValueKey('auth-splash'));
     } else if (uid.value == null || pendingLoginOtp) {
+      _sawLoggedOut = true;
       target = const LoginScreen(key: ValueKey('auth-login'));
     } else {
       final profile = ref.watch(profileProvider);
@@ -150,7 +163,14 @@ class AuthGate extends ConsumerWidget {
 
     final still = MediaQuery.disableAnimationsOf(context);
     final isSigningOut = uid.value == null || pendingLoginOtp;
-    return AnimatedSwitcher(
+    final showStartupOverlay = !still &&
+        _isLiveBinding &&
+        !_sawLoggedOut &&
+        !_openingOverlayDone &&
+        uid.value != null &&
+        !pendingLoginOtp;
+
+    final switcher = AnimatedSwitcher(
       duration: (still || isSigningOut) ? Duration.zero : const Duration(milliseconds: 620),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
@@ -158,7 +178,7 @@ class AuthGate extends ConsumerWidget {
         alignment: Alignment.center,
         children: [
           if (!isSigningOut) ...previousChildren,
-          ?currentChild,
+          if (currentChild != null) currentChild,
         ],
       ),
       transitionBuilder: (child, anim) => FadeTransition(
@@ -173,11 +193,28 @@ class AuthGate extends ConsumerWidget {
       ),
       child: target,
     );
+
+    if (!showStartupOverlay) return switcher;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        switcher,
+        CepteYurtOpeningOverlay(
+          onFinished: () {
+            if (mounted) setState(() => _openingOverlayDone = true);
+          },
+        ),
+      ],
+    );
   }
 }
 
 class _Splash extends StatelessWidget {
   const _Splash({super.key});
   @override
-  Widget build(BuildContext context) => const Scaffold(body: Center(child: CircularProgressIndicator()));
+  Widget build(BuildContext context) => const Scaffold(
+        backgroundColor: Color(0xFF0E3B39),
+        body: Center(child: CircularProgressIndicator(color: Colors.white70)),
+      );
 }
