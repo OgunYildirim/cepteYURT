@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/models.dart';
 import 'modules/canteen_screen.dart';
@@ -36,8 +37,10 @@ class ModuleDef {
   final ModuleGroup group;
   final Widget Function() builder;
 
-  void open(BuildContext context) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => builder()));
+  void open(BuildContext context) {
+    RecentModulesTracker.record(id);
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => builder()));
+  }
 }
 
 const _teal = Color(0xFF1F5E63); // Resmi ana ton (sakin teal-slate)
@@ -83,4 +86,67 @@ ModuleDef? moduleById(String id) {
     if (m.id == id) return m;
   }
   return null;
+}
+
+/// Kullanıcının son girdiği 5 modülü kalıcı olarak takip eder.
+/// Ana sayfada üstte zaten sabit gösterilen modüller (`laundry`, `transport`, `meals`, `competitions`) hariç tutulur.
+class RecentModulesTracker {
+  RecentModulesTracker._();
+
+  static const String _prefsKey = 'recent_modules_v1';
+  static const Set<String> excludedIds = {
+    'laundry',
+    'transport',
+    'meals',
+    'competitions',
+  };
+  static const List<String> defaultIds = [
+    'forum',
+    'mezat',
+    'duty_pharmacy',
+    'gsb_wifi_connect',
+    'canteen',
+  ];
+
+  static final ValueNotifier<List<String>> notifier =
+      ValueNotifier<List<String>>(List<String>.from(defaultIds));
+
+  static bool _loaded = false;
+
+  static bool _allowed(String id) =>
+      !excludedIds.contains(id) && moduleById(id) != null;
+
+  static Future<void> load() async {
+    if (_loaded) return;
+    _loaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getStringList(_prefsKey);
+      if (saved == null || saved.isEmpty) return;
+      final next = <String>[
+        for (final id in saved)
+          if (_allowed(id)) id,
+        for (final id in defaultIds)
+          if (!saved.contains(id) && _allowed(id)) id,
+      ].take(5).toList();
+      if (next.isNotEmpty) notifier.value = next;
+    } catch (_) {}
+  }
+
+  static Future<void> record(String id) async {
+    if (!_allowed(id)) return;
+    if (notifier.value.contains(id)) return;
+    final current = List<String>.from(notifier.value)..removeWhere((e) => !_allowed(e));
+    current.insert(0, id);
+    for (final fallback in defaultIds) {
+      if (current.length >= 5) break;
+      if (!current.contains(fallback)) current.add(fallback);
+    }
+    final next = current.take(5).toList();
+    notifier.value = next;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_prefsKey, next);
+    } catch (_) {}
+  }
 }

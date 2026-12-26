@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +7,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/core.dart';
+import 'core/push_notification_service.dart';
 import 'core/session_storage.dart';
 import 'data/demo_backend.dart';
 import 'data/providers.dart';
@@ -26,6 +29,7 @@ Future<void> main() async {
   if (AppConfig.isConfigured) {
     // ignore: deprecated_member_use
     await Supabase.initialize(url: AppConfig.url, anonKey: AppConfig.anonKey);
+    await PushNotificationService.init();
   } else {
     savedSession = await SessionStorage.load();
     if (savedSession != null) {
@@ -141,6 +145,9 @@ class _AuthGateState extends ConsumerState<AuthGate> {
       _sawLoggedOut = true;
       target = const LoginScreen(key: ValueKey('auth-login'));
     } else {
+      if (_isLiveBinding) {
+        unawaited(PushNotificationService.syncTokenForCurrentUser());
+      }
       final profile = ref.watch(profileProvider);
       target = profile.when(
         loading: () => const _Splash(key: ValueKey('auth-profile-load')),

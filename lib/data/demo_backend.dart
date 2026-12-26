@@ -49,6 +49,7 @@ class DemoBackend {
   final Map<String, List<PostResponse>> postResponses = {};
   late List<ForumTopic> forumTopics;
   final Map<String, List<ForumComment>> forumCommentsByTopic = {};
+  final Map<String, Set<String>> forumCommentLikes = {};
   late List<MezatItem> mezatItems;
   late List<Conversation> conversations;
   final Map<String, List<ChatMessage>> messagesByConv = {};
@@ -978,7 +979,7 @@ class DemoBackend {
       ForumTopic(
         id: 'ft-1',
         userId: 'user-student-2',
-        dormitoryId: 'dorm-5',
+        dormitoryId: null,
         category: 'Tavsiye',
         title: 'Final haftasında kampüste en sakin çalışma alanı neresi?',
         body: 'Kütüphane akşam 19:00’dan sonra çok doluyor. Priz ve Wi-Fi sıkıntısı olmayan, gece geç saate kadar açık sessiz yer öneriniz var mı?',

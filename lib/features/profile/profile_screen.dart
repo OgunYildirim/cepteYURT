@@ -81,6 +81,77 @@ class ProfileScreen extends ConsumerWidget {
     code.dispose();
   }
 
+  void _showTrustScoreInfo(BuildContext context, int score) {
+    final muted = mutedTextColor(context);
+    const darkRed = Color(0xFF9E1C1C);
+    showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Row(children: [
+          const Icon(Icons.verified_user_rounded, color: AppColors.primary, size: 22),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Güven Skoru ($score/100)',
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+            ),
+          ),
+        ]),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Her kullanıcının ilk girişinde Güven Skoru varsayılan olarak 100’dür ve yalnızca sana özel görünür.',
+              style: TextStyle(fontSize: 13, color: muted, height: 1.4),
+            ),
+            const SizedBox(height: 12),
+            Text.rich(
+              TextSpan(
+                style: const TextStyle(fontSize: 13.5, height: 1.45),
+                children: const [
+                  TextSpan(
+                    text: 'Küfür, hakaret, uygunsuz davranış ve uygunsuz görsel paylaşımı ',
+                    style: TextStyle(fontWeight: FontWeight.w800, color: darkRed),
+                  ),
+                  TextSpan(text: 'gibi topluluk kurallarına uyulmadığında '),
+                  TextSpan(
+                    text: 'liyakat puanınız düşürülür.',
+                    style: TextStyle(fontWeight: FontWeight.w800, color: darkRed),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text.rich(
+              TextSpan(
+                style: const TextStyle(fontSize: 13.5, height: 1.45),
+                children: const [
+                  TextSpan(text: 'Puanınız düştüğünde '),
+                  TextSpan(
+                    text: 'yarışmalar, toplu forum, mezat ve benzeri toplu alanlara erişiminiz kısıtlanır; ',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(text: 'ihlallerin devam etmesi durumunda '),
+                  TextSpan(
+                    text: 'uygulamadan kalıcı olarak banlanırsınız.',
+                    style: TextStyle(fontWeight: FontWeight.w800, color: darkRed),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Anladım'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(meProvider);
@@ -128,67 +199,98 @@ class ProfileScreen extends ConsumerWidget {
             ),
           ]),
         ),
-        // Dijital öğrenci kartı (üst dalga şeritli, alt gövde temiz yüzey)
+        // Güven Skoru (yalnızca kullanıcının kendisine görünür) + Dijital öğrenci kartı
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-          child: AuraCard(
-            tint: cardBase,
-            variant: 3,
-            borderRadius: 20,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: cardBase.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Pill(
+                      'Güven Skoru: ${me.trustScore}',
+                      color: me.trustScore >= 70 ? AppColors.primary : AppColors.danger,
+                      icon: Icons.verified_user_outlined,
                     ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      me.firstName.isEmpty ? '?' : me.firstName[0].toUpperCase(),
-                      style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 20, fontWeight: FontWeight.w800),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: 'Güven Skoru Bilgisi',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                      onPressed: () => _showTrustScoreInfo(context, me.trustScore),
+                      icon: Icon(
+                        Icons.info_outline_rounded,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(
-                        'DİJİTAL ÖĞRENCİ KARTI',
-                        style: TextStyle(color: muted, letterSpacing: 1.0, fontSize: 10.5, fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        me.fullName ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                      ),
-                    ]),
-                  ),
-                  if (me.isEduVerified)
-                    Pill('Doğrulanmış', color: Theme.of(context).colorScheme.primary, icon: Icons.verified)
-                  else if (me.registeredViaGsb)
-                    Pill('Malatya GSB', color: Theme.of(context).colorScheme.primary, icon: Icons.wifi),
-                ]),
-                const SizedBox(height: 12),
-                Text(me.email, style: TextStyle(color: muted, fontSize: 12.5)),
-                const SizedBox(height: 10),
-                if ([me.department ?? '', if (me.classYear != null) classLabels[me.classYear] ?? ''].any((s) => s.isNotEmpty)) ...[
-                  Text(
-                    [me.department ?? '', if (me.classYear != null) classLabels[me.classYear] ?? ''].where((s) => s.isNotEmpty).join(' • '),
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                  ),
-                  const SizedBox(height: 3),
-                ],
-                Text(
-                  [dorm?.name ?? '', ?blockName, if (me.roomNo != null) 'Oda ${me.roomNo}'].where((s) => s.isNotEmpty).join(' • '),
-                  style: TextStyle(color: muted, fontSize: 12.5),
+                  ],
                 ),
-              ]),
-            ),
+              ),
+              AuraCard(
+                tint: cardBase,
+                variant: 3,
+                borderRadius: 20,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: cardBase.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          me.firstName.isEmpty ? '?' : me.firstName[0].toUpperCase(),
+                          style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 20, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(
+                            'DİJİTAL ÖĞRENCİ KARTI',
+                            style: TextStyle(color: muted, letterSpacing: 1.0, fontSize: 10.5, fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            me.fullName ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                          ),
+                        ]),
+                      ),
+                      if (me.isEduVerified)
+                        Pill('Doğrulanmış', color: Theme.of(context).colorScheme.primary, icon: Icons.verified)
+                      else if (me.registeredViaGsb)
+                        Pill('Malatya GSB', color: Theme.of(context).colorScheme.primary, icon: Icons.wifi),
+                    ]),
+                    const SizedBox(height: 12),
+                    Text(me.email, style: TextStyle(color: muted, fontSize: 12.5)),
+                    const SizedBox(height: 10),
+                    if ([me.department ?? '', if (me.classYear != null) classLabels[me.classYear] ?? ''].any((s) => s.isNotEmpty)) ...[
+                      Text(
+                        [me.department ?? '', if (me.classYear != null) classLabels[me.classYear] ?? ''].where((s) => s.isNotEmpty).join(' • '),
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      ),
+                      const SizedBox(height: 3),
+                    ],
+                    Text(
+                      [dorm?.name ?? '', ?blockName, if (me.roomNo != null) 'Oda ${me.roomNo}'].where((s) => s.isNotEmpty).join(' • '),
+                      style: TextStyle(color: muted, fontSize: 12.5),
+                    ),
+                  ]),
+                ),
+              ),
+            ],
           ),
         ),
 

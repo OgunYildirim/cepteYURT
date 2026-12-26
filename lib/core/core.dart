@@ -336,8 +336,17 @@ String errorMessage(Object e) {
     if (m.contains('already registered')) {
       return 'Bu e-posta adresi zaten kayıtlı. "Giriş Yap" sekmesinden giriş yapabilirsiniz.';
     }
-    if (m.contains('rate limit') || m.contains('over_email_send_rate_limit')) {
-      return 'Çok sık deneme yapıldı, lütfen biraz bekleyip tekrar deneyin.';
+    if (m.contains('for security purposes') ||
+        m.contains('only request this after') ||
+        m.contains('rate limit') ||
+        m.contains('over_email_send_rate_limit') ||
+        m.contains('too many requests')) {
+      final secMatch = RegExp(r'after\s+(\d+)\s+second').firstMatch(m);
+      if (secMatch != null) {
+        final secs = secMatch.group(1);
+        return 'Kısa süre önce kod gönderildi. Yeni kod için $secs saniye sonra tekrar deneyebilirsiniz.';
+      }
+      return 'Kısa süre önce kod gönderildi. Lütfen biraz bekleyip tekrar deneyin.';
     }
     return e.message;
   }

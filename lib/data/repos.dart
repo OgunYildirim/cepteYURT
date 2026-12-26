@@ -2095,11 +2095,79 @@ class CommunityRepo {
     if (isDemo) {
       final topic = demo!.forumTopics.where((t) => t.id == topicId).firstOrNull;
       if (topic == null || topic.isExpired(now)) return const [];
-      return List<ForumComment>.from(demo!.forumCommentsByTopic[topicId] ?? const [])
+      final list = List<ForumComment>.from(demo!.forumCommentsByTopic[topicId] ?? const [])
         ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      return [
+        for (final item in list)
+          ForumComment(
+            id: item.id,
+            topicId: item.topicId,
+            parentCommentId: item.parentCommentId,
+            userId: item.userId,
+            body: item.body,
+            isAnonymous: item.isAnonymous,
+            createdAt: item.createdAt,
+            likeCount: demo!.forumCommentLikes[item.id]?.length ?? 0,
+            likedByMe: demo!.forumCommentLikes[item.id]?.contains(uid) ?? false,
+          ),
+      ];
     }
     final r = await c.from('forum_comments').select().eq('topic_id', topicId).order('created_at', ascending: true);
-    return _rows(r).map(ForumComment.fromJson).toList();
+    final rows = _rows(r);
+    if (rows.isEmpty) return const [];
+    final commentIds = [for (final m in rows) m['id'].toString()];
+    final counts = <String, int>{};
+    final liked = <String>{};
+    try {
+      final likeRows = await c
+          .from('forum_comment_likes')
+          .select('comment_id, user_id')
+          .inFilter('comment_id', commentIds);
+      for (final lr in _rows(likeRows)) {
+        final cid = lr['comment_id'].toString();
+        counts[cid] = (counts[cid] ?? 0) + 1;
+        if (lr['user_id'] == uid) liked.add(cid);
+      }
+    } catch (_) {}
+    return [
+      for (final m in rows)
+        ForumComment.fromJson(
+          m,
+          likeCount: counts[m['id'].toString()] ?? 0,
+          likedByMe: liked.contains(m['id'].toString()),
+        ),
+    ];
+  }
+
+  Future<bool> toggleForumCommentLike(String commentId) async {
+    if (isDemo) {
+      final set = demo!.forumCommentLikes.putIfAbsent(commentId, () => <String>{});
+      if (set.contains(uid)) {
+        set.remove(uid);
+        return false;
+      }
+      set.add(uid);
+      return true;
+    }
+    final existing = await c
+        .from('forum_comment_likes')
+        .select('comment_id')
+        .eq('comment_id', commentId)
+        .eq('user_id', uid)
+        .maybeSingle();
+    if (existing != null) {
+      await c
+          .from('forum_comment_likes')
+          .delete()
+          .eq('comment_id', commentId)
+          .eq('user_id', uid);
+      return false;
+    }
+    await c.from('forum_comment_likes').insert({
+      'comment_id': commentId,
+      'user_id': uid,
+    });
+    return true;
   }
 
   Future<void> addForumComment({

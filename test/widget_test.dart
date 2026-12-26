@@ -409,7 +409,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Final haftasında kampüste'), findsOneWidget);
-    expect(find.text('Kategori'), findsOneWidget);
+    expect(find.text('Filtre'), findsOneWidget);
     _expectNoDemoLabels();
 
     await tester.tap(find.text('Yeni Form Aç'));
@@ -418,12 +418,12 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'Deneme Tavsiye Başlığı');
     await tester.enterText(find.byType(TextField).at(1), 'Kampüste uygun fotokopici öneriniz var mı?');
     final anonSwitch = find.text('Anonim Olarak Yayınla');
-    await tester.ensureVisible(anonSwitch);
+    await tester.scrollUntilVisible(anonSwitch, 200, scrollable: find.byType(Scrollable).last);
     await tester.pumpAndSettle();
     await tester.tap(anonSwitch);
     await tester.pumpAndSettle();
     final publishBtn = find.text('Formu Yayınla');
-    await tester.ensureVisible(publishBtn);
+    await tester.scrollUntilVisible(publishBtn, 200, scrollable: find.byType(Scrollable).last);
     await tester.pumpAndSettle();
     await tester.tap(publishBtn);
     await tester.pumpAndSettle();
@@ -462,6 +462,53 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Sil'));
     await tester.pumpAndSettle();
     expect(find.text('Deneme Tavsiye Başlığı'), findsNothing);
+  });
+
+  testWidgets('Toplu Forumda Tüm Yurtlar ile Sadece Benim Yurdum kesin olarak ayrılır', (WidgetTester tester) async {
+    DemoBackend.instance.currentRole = UserRole.student;
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          demoModeProvider.overrideWith(() => _FixedBoolNotifier(true)),
+          meProvider.overrideWithValue(DemoBackend.instance.studentProfile),
+        ],
+        child: const MaterialApp(home: ForumScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Yeni Form Aç'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'Sadece Yurt İçi Duyuru');
+    await tester.enterText(find.byType(TextField).at(1), 'Etüt odası bugün açık mı?');
+    final formScroll = find.descendant(of: find.byType(ForumFormScreen), matching: find.byType(Scrollable)).first;
+    final myDormOption = find.descendant(
+      of: find.byType(SegmentedButton<bool>),
+      matching: find.textContaining('Sadece '),
+    );
+    await tester.scrollUntilVisible(myDormOption, 200, scrollable: formScroll);
+    await tester.ensureVisible(myDormOption);
+    await tester.pumpAndSettle();
+    await tester.tap(myDormOption);
+    await tester.pumpAndSettle();
+
+    final publishBtn = find.text('Formu Yayınla');
+    await tester.scrollUntilVisible(publishBtn, 200, scrollable: formScroll);
+    await tester.ensureVisible(publishBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(publishBtn);
+    await tester.pumpAndSettle();
+
+    // Sadece kendi yurdu sekmesinde görünür, Tüm Yurtlar içinde görünmez
+    expect(find.text('Sadece Yurt İçi Duyuru'), findsOneWidget);
+    await tester.tap(find.text('Filtre'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tüm Yurtlar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Uygula'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sadece Yurt İçi Duyuru'), findsNothing);
   });
 
   test('isValidTrPhone geçerli Türkiye cep numaralarını kabul eder, geçersizleri reddeder', () {

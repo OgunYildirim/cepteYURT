@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "211791922439",
+    "project_id": "cepteyurt",
+    "storage_bucket": "cepteyurt.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:211791922439:android:139b78e7c7cf45a1ce31a2",
+        "android_client_info": {
+          "package_name": "tr.gov.malatyayurt.malatya_yurt"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBjSF9cUX5-rSeBynRrWchk9n1Nd9jMmnE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

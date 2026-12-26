@@ -115,6 +115,13 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
   List<MotasArrival> _liveArrivals = const [];
   Map<String, List<MotasVehicle>> _liveVehiclesByVariant = const {};
 
+  MotasRouteSummary _preferTrambusRoute(List<MotasRouteSummary> routes) {
+    return routes.firstWhere(
+      (r) => r.code.trim().toUpperCase() == '80' || r.slug.contains('trambus'),
+      orElse: () => routes.first,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -122,7 +129,9 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     _myLocation = preload.userLocation;
     if (preload.routes.isNotEmpty) {
       _allRoutes = preload.routes;
-      _selectedRoute = preload.routes.first;
+      _selectedRoute = _preferTrambusRoute(preload.routes);
+    } else {
+      _selectedRoute = _preferTrambusRoute(_allRoutes);
     }
     _isOnline = preload.isOnline;
     if (!_isOnline) _startConnectivityRecovery();
@@ -188,7 +197,13 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
       if (!_isOnline) setState(() => _isOnline = true);
       final routes = await MotasLiveService.fetchAllRoutes();
       if (mounted && routes.isNotEmpty) {
-        setState(() => _allRoutes = routes);
+        final shouldSwitchTo80 = _selectedRoute.code.trim().toUpperCase() != '80';
+        setState(() {
+          _allRoutes = routes;
+          if (shouldSwitchTo80) {
+            _selectedRoute = _preferTrambusRoute(routes);
+          }
+        });
       }
     }
     await _selectRoute(_selectedRoute);

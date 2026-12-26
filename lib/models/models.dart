@@ -78,6 +78,7 @@ class Profile {
     this.roomNo,
     this.pinned = const [],
     this.leaveQuota = 30,
+    this.trustScore = 100,
     this.curfewReminder,
     this.prefs = const {},
     this.isVerified = false,
@@ -96,6 +97,7 @@ class Profile {
   final double? registeredLat, registeredLng;
   final List<String> pinned;
   final int leaveQuota;
+  final int trustScore;
   final Map<String, dynamic> prefs;
   final bool isVerified, isEduVerified, isBlocked, registeredViaGsb, registeredInMalatya;
 
@@ -125,6 +127,7 @@ class Profile {
         roomNo: j['room_no'],
         pinned: _strs(j['pinned_modules']),
         leaveQuota: _int(j['leave_quota_days']),
+        trustScore: ((j['trust_score'] as num?)?.toInt() ?? 100).clamp(0, 100),
         curfewReminder: j['curfew_reminder']?.toString(),
         prefs: Map<String, dynamic>.from(j['notification_prefs'] ?? {}),
         isVerified: j['is_verified'] == true,
@@ -753,14 +756,23 @@ class ForumComment {
     required this.createdAt,
     this.parentCommentId,
     this.isAnonymous = false,
+    this.likeCount = 0,
+    this.likedByMe = false,
   });
 
   final String id, topicId, userId, body;
   final String? parentCommentId;
   final DateTime createdAt;
   final bool isAnonymous;
+  final int likeCount;
+  final bool likedByMe;
 
-  factory ForumComment.fromJson(Map<String, dynamic> j) => ForumComment(
+  factory ForumComment.fromJson(
+    Map<String, dynamic> j, {
+    int likeCount = 0,
+    bool likedByMe = false,
+  }) =>
+      ForumComment(
         id: j['id'],
         topicId: j['topic_id'],
         parentCommentId: j['parent_comment_id'],
@@ -768,6 +780,8 @@ class ForumComment {
         body: j['body'],
         createdAt: _dt(j['created_at']),
         isAnonymous: j['is_anonymous'] == true,
+        likeCount: likeCount,
+        likedByMe: likedByMe,
       );
 }
 

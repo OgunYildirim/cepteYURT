@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_i18n.dart';
 import '../../core/aura_header.dart';
@@ -11,13 +9,8 @@ import '../../models/models.dart';
 import '../modules.dart';
 import '../modules/announcements_screen.dart';
 import '../modules/competitions_hub.dart';
-import '../modules/competitions_store.dart';
-import '../modules/duty_pharmacies_screen.dart';
-import '../modules/forum_screens.dart';
-import '../modules/gsb_wifi_connect_screen.dart';
 import '../modules/laundry_screen.dart';
 import '../modules/meals_screen.dart';
-import '../modules/mezat_screens.dart';
 import '../modules/notifications_screen.dart';
 import '../modules/transport_screen.dart';
 
@@ -138,6 +131,10 @@ class HomeScreen extends ConsumerWidget {
                     _FeaturedSlider(items: slides),
                   ],
 
+                  // Öne Çıkan Yatay Yarışmalar Şeridi
+                  const SizedBox(height: 12),
+                  const _CompetitionsStrip(),
+
                   // Bugün Yurtta (Çamaşırhane, Ring, Günün Menüsü)
                   SectionTitle(
                     AppI18n.t(context, 'Bugün Yurtta', 'Today in Dorm'),
@@ -148,10 +145,10 @@ class HomeScreen extends ConsumerWidget {
                   const SizedBox(height: 10),
                   _TodayMealStrip(dormId: dormId),
 
-                  // Hızlı Araçlar (basılı tutup sıralanabilir kartlar + Yarışmalar)
+                  // Hızlı Araçlar (son girilen 5 modül)
                   SectionTitle(
                     AppI18n.t(context, 'Hızlı Araçlar', 'Quick Tools'),
-                    icon: Icons.dashboard_customize_outlined,
+                    icon: Icons.history_rounded,
                     padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
                   ),
                   const _QuickToolsGrid(),
@@ -175,10 +172,7 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-const _kQuickToolsOrderKey = 'home_quick_tools_order_v1';
-const _kDefaultQuickToolIds = ['forum', 'mezat', 'pharmacy', 'gsbwifi', 'competitions'];
-
-/// Basılı tutup sürüklenebilen Hızlı Araçlar + Yarışmalar kart ızgarası.
+/// Kullanıcının son girdiği 5 modülü gösteren Hızlı Araçlar ızgarası.
 class _QuickToolsGrid extends ConsumerStatefulWidget {
   const _QuickToolsGrid();
 
@@ -187,43 +181,10 @@ class _QuickToolsGrid extends ConsumerStatefulWidget {
 }
 
 class _QuickToolsGridState extends ConsumerState<_QuickToolsGrid> {
-  List<String> _order = List<String>.from(_kDefaultQuickToolIds);
-  String? _draggingId;
-
   @override
   void initState() {
     super.initState();
-    _loadOrder();
-  }
-
-  Future<void> _loadOrder() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getStringList(_kQuickToolsOrderKey);
-      if (saved == null || saved.isEmpty) return;
-      final normalized = [
-        for (final id in saved)
-          if (_kDefaultQuickToolIds.contains(id)) id,
-        for (final id in _kDefaultQuickToolIds)
-          if (!saved.contains(id)) id,
-      ];
-      if (mounted) setState(() => _order = normalized);
-    } catch (_) {}
-  }
-
-  Future<void> _swapIds(String draggedId, String targetId) async {
-    if (draggedId == targetId) return;
-    final fromIdx = _order.indexOf(draggedId);
-    final toIdx = _order.indexOf(targetId);
-    if (fromIdx < 0 || toIdx < 0) return;
-    final next = List<String>.from(_order);
-    final item = next.removeAt(fromIdx);
-    next.insert(toIdx, item);
-    setState(() => _order = next);
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(_kQuickToolsOrderKey, next);
-    } catch (_) {}
+    RecentModulesTracker.load();
   }
 
   @override
@@ -231,109 +192,55 @@ class _QuickToolsGridState extends ConsumerState<_QuickToolsGrid> {
     final topicsCount = (ref.watch(forumTopicsProvider).value ?? []).length;
     final mezatItems = ref.watch(mezatItemsProvider).value ?? [];
     final pharmacyAsync = ref.watch(dutyPharmaciesProvider);
-    final activeComp = ref.watch(competitionsProvider).activeEvent;
     final pharmacySub = pharmacyAsync.when(
       loading: () => 'Yükleniyor…',
       error: (_, _) => 'Canlı liste',
       data: (res) => res.items.isEmpty ? 'Liste boş' : '${res.items.length} nöbetçi eczane',
     );
 
-    final defs = <String, _QuickTile>{
-      'forum': _QuickTile(
-        icon: Icons.forum_outlined,
-        tint: AppColors.community,
-        title: 'Toplu Forum',
-        subtitle: topicsCount == 0 ? '3 günlük alan' : '$topicsCount aktif başlık',
-        badge: 'Öğrenci',
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ForumScreen())),
-      ),
-      'mezat': _QuickTile(
-        icon: Icons.storefront_outlined,
-        tint: AppColors.apricot,
-        title: 'Mezat',
-        subtitle: mezatItems.isEmpty ? 'Sat & kirala' : '${mezatItems.length} güncel ilan',
-        badge: 'Pazar',
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MezatScreen())),
-      ),
-      'pharmacy': _QuickTile(
-        icon: Icons.local_pharmacy_outlined,
-        tint: AppColors.danger,
-        title: 'Nöbetçi Eczane',
-        subtitle: pharmacySub,
-        badge: 'Canlı',
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DutyPharmaciesScreen())),
-      ),
-      'gsbwifi': _QuickTile(
-        icon: Icons.wifi_tethering_rounded,
-        tint: AppColors.info,
-        title: 'GSB Wi-Fi',
-        subtitle: 'Tek tıkla bağlan',
-        badge: 'Hızlı',
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GsbWifiConnectScreen())),
-      ),
-      'competitions': _QuickTile(
-        icon: Icons.emoji_events_rounded,
-        tint: AppColors.apricot,
-        title: 'Yarışmalar',
-        subtitle: '${activeComp.dateLabel} • ${activeComp.title}',
-        badge: activeComp.categoryBadge,
-        featured: true,
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CompetitionsScreen())),
-      ),
-    };
+    String subtitleFor(ModuleDef m) => switch (m.id) {
+          'forum' => topicsCount == 0 ? '3 günlük alan' : '$topicsCount aktif başlık',
+          'mezat' => mezatItems.isEmpty ? 'Sat & kirala' : '${mezatItems.length} güncel ilan',
+          'duty_pharmacy' => pharmacySub,
+          'gsb_wifi_connect' => 'Tek tıkla bağlan',
+          _ => m.subtitle,
+        };
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final halfWidth = (constraints.maxWidth - 10) / 2;
-          return Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (final id in _order)
-                if (defs[id] != null)
-                  SizedBox(
-                    width: halfWidth,
-                    child: DragTarget<String>(
-                      onWillAcceptWithDetails: (d) => d.data != id,
-                      onAcceptWithDetails: (d) => _swapIds(d.data, id),
-                      builder: (ctx, candidates, _) {
-                        final hovering = candidates.isNotEmpty;
-                        final tile = defs[id]!;
-                        return AnimatedContainer(
-                          duration: const Duration(milliseconds: 160),
-                          decoration: hovering
-                              ? BoxDecoration(
-                                  borderRadius: BorderRadius.circular(18),
-                                  border: Border.all(color: Theme.of(ctx).colorScheme.primary, width: 2),
-                                )
-                              : null,
-                          child: LongPressDraggable<String>(
-                            data: id,
-                            delay: const Duration(milliseconds: 220),
-                            onDragStarted: () {
-                              HapticFeedback.selectionClick();
-                              setState(() => _draggingId = id);
-                            },
-                            onDragEnd: (_) => setState(() => _draggingId = null),
-                            feedback: Material(
-                              color: Colors.transparent,
-                              elevation: 8,
-                              borderRadius: BorderRadius.circular(18),
-                              child: SizedBox(width: halfWidth, child: tile),
-                            ),
-                            childWhenDragging: Opacity(opacity: 0.35, child: tile),
-                            child: Opacity(opacity: _draggingId == id ? 0.55 : 1, child: tile),
-                          ),
-                        );
-                      },
+    return ValueListenableBuilder<List<String>>(
+      valueListenable: RecentModulesTracker.notifier,
+      builder: (context, recentIds, _) {
+        final items = [
+          for (final id in recentIds)
+            if (moduleById(id) != null) moduleById(id)!,
+        ].take(5).toList();
+
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final halfWidth = (constraints.maxWidth - 10) / 2;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (var i = 0; i < items.length; i++)
+                    SizedBox(
+                      width: (i == 4 && items.length == 5) ? constraints.maxWidth : halfWidth,
+                      child: _QuickTile(
+                        icon: items[i].icon,
+                        tint: items[i].color,
+                        title: items[i].title,
+                        subtitle: subtitleFor(items[i]),
+                        badge: i == 0 ? 'Son' : 'Hızlı',
+                        onTap: () => items[i].open(context),
+                      ),
                     ),
-                  ),
-            ],
-          );
-        },
-      ),
+                ],
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }
@@ -346,7 +253,6 @@ class _QuickTile extends StatelessWidget {
     required this.subtitle,
     required this.badge,
     required this.onTap,
-    this.featured = false,
   });
 
   final IconData icon;
@@ -355,34 +261,15 @@ class _QuickTile extends StatelessWidget {
   final String subtitle;
   final String badge;
   final VoidCallback onTap;
-  final bool featured;
 
   @override
   Widget build(BuildContext context) {
     final muted = mutedTextColor(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return AuraCard(
       tint: tint,
       variant: icon.codePoint,
       onTap: onTap,
-      child: Container(
-        decoration: featured
-            ? BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    AppColors.apricot.withValues(alpha: isDark ? 0.18 : 0.13),
-                    AppColors.primary.withValues(alpha: isDark ? 0.12 : 0.05),
-                  ],
-                ),
-                border: Border.all(
-                  color: AppColors.apricot.withValues(alpha: 0.45),
-                  width: 1.2,
-                ),
-              )
-            : null,
+      child: Padding(
         padding: const EdgeInsets.all(13),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
@@ -390,26 +277,10 @@ class _QuickTile extends StatelessWidget {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                gradient: featured
-                    ? const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [AppColors.apricot, Color(0xFFF59E0B)],
-                      )
-                    : null,
-                color: featured ? null : tint.withValues(alpha: 0.14),
+                color: tint.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(10),
-                boxShadow: featured
-                    ? [
-                        BoxShadow(
-                          color: AppColors.apricot.withValues(alpha: 0.35),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ]
-                    : null,
               ),
-              child: Icon(icon, color: featured ? Colors.white : tint, size: 19),
+              child: Icon(icon, color: tint, size: 19),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -434,11 +305,7 @@ class _QuickTile extends StatelessWidget {
             subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11.5,
-              color: featured ? AppColors.apricot : muted,
-              fontWeight: featured ? FontWeight.w600 : FontWeight.w400,
-            ),
+            style: TextStyle(fontSize: 11.5, color: muted),
           ),
         ]),
       ),
@@ -657,6 +524,78 @@ class _FeaturedSliderState extends State<_FeaturedSlider> {
           ]),
         ),
     ]);
+  }
+}
+
+class _CompetitionsStrip extends ConsumerWidget {
+  const _CompetitionsStrip();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final seedColor = ref.watch(appearanceProvider).seedColor;
+    final muted = mutedTextColor(context);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: AuraCard(
+        tint: AppColors.apricot,
+        variant: 5,
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const CompetitionsScreen()),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(13, 13, 11, 13),
+          child: Row(children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [AppColors.apricot, seedColor],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.emoji_events_rounded,
+                color: Colors.white,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Row(children: [
+                  Text(
+                    'Yarışmalar',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                  SizedBox(width: 6),
+                  Pill('Ödüllü', color: AppColors.apricot),
+                ]),
+                const SizedBox(height: 2),
+                Text(
+                  'Turnuvalar • Düellolar • Kazananlar',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: muted,
+                    fontSize: 12.2,
+                  ),
+                ),
+              ]),
+            ),
+            const SizedBox(width: 6),
+            Icon(Icons.chevron_right_rounded, color: muted, size: 22),
+          ]),
+        ),
+      ),
+    );
   }
 }
 

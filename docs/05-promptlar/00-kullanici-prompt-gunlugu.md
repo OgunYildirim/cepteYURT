@@ -409,7 +409,23 @@
   - `modules.dart` & `SquareScreen`: `Ulaşım & Ring Saatleri` → `Ulaşım Saatleri`; `İkinci El & Eşya Devri` kaldırılarak `Mezat` altında birleştirildi.
   - `MezatScreen` & `MezatFormScreen` & `ChatScreen`: Karmaşık üst kategori şeridi yerine sade arama + `Filtre` alt penceresi, 4 kartlı profesyonel **Mezat İlanı Ver** ekranı, sohbet AppBar’ından sade `"İlan"` butonunun kaldırılıp şık **`İlana Git →`** kartının korunması ve belirgin **`Şikayet Et` / `İlanı Şikayet Et` / `Engelle`** aksiyonları eklendi (`44/44` test geçti).
 
+### Prompt 59–64 — `2026-12-25`
+> mezatta aldığımız gizli iletişim doğrulaması nedir ... numarayı kaldır bence ... yukarıda bayrak ikonu da şikayet ediyor sağdaki 3 nokta da şikayet ediyor burada bir ikili işlem var ... yemek menüsünde değiştirmek için yıldıza dokun yazısını kaldır ... gsb wifi ekranında yukarıda sürekli dönen mesajlar olmasın kullanıcı şifrele ve gsb wifiye bas dedikten sonra ekranda bizim ikonumuz dönebilir ... toplu formda karmaşayı düzelt hesap doğrulaması kuralını kaldır anonim form ve anonim yorum olsun ... apk çıkar v6 + commit pushla `anonim bilgisi eklendi`.
 
+- **Etkisi:** Mezat telefon zorunluluğu/alanı kaldırıldı ve şikayet giriş noktası tekilleştirildi; yemek menüsündeki gereksiz ipucu kaldırıldı; GSB Wi-Fi bekleme akışına dönen kurumsal logo eklendi; Toplu Forum doğrulama kısıtı kaldırılarak hem konu hem kalıcı yorum için **Anonim** seçeneği getirildi (`v6.apk`, commit `anonim bilgisi eklendi`).
 
+### Prompt 65–74 — `2026-12-25 / 2026-12-26`
+> yarışmalar widgetını geliştir eFootball düzenle (ödül, ücretli/ücretsiz, kontenjan, eleme ağacı, 20:00–00:00 3 saat önerisi + 1 karşı teklif + 22:00→23:30 atama, ev sahibi 8 haneli oda kodu + 10 dk hükmen, 10–15 dk maç + mükemmel moral + uzatma/penaltı açık, bağlantı kopmasında +10 dk uzatmalı 1 tekrar maç + 2. maç saati, 10–40 dk oylama + zıt sonuç SS + şikayet) ... Clash Royale yakında, Kahoot/PES kaldır, eFootball logosu ... test olayını kaldır canlıya al ... admin tarafına eFootball yönetim paneli (ilk kaç derece 1/2/3, fiyat, kontenjan, normal ad + eFootball kullanıcı adı, zıt sonuçlar ve şikayetler ayrı listeli) ... maçtan çekil butonu ... GENEL/EŞLEŞMELER/MAÇIM ayrımı ... commit `yarışmalar widget ı geliştirmesi`.
 
+- **Etkisi:** `efootball_store.dart`, `efootball_screens.dart`, `competitions_hub.dart`, `arena_ui.dart`, `admin_efootball_panel.dart`, `admin_content_tab.dart`, `efootball_test.dart` ve tema/dil `SharedPreferences` kalıcılığı tamamlandı; tüm öğrenci test kısayolları kaldırıldı ve Admin eFootball Paneli canlıya alındı (`8b8c4bc`).
+
+### Prompt 75–79 — `2026-12-26`
+> 64 kişilik eleme ağacını FİNAL YOLU koyu elektrik mavisi temada (sağ/sol simetrik, ev/uçak ikonu, tam ekrana sığdır + iki parmakla yakınlaştır, kendi ismin altın vurgulu) tasarla ... ulaşım kısmında internet yokken tarife göstermesin "İnternet bağlantınızı kontrol edin" uyarısı versin, internet olunca canlı veriden devam etsin; açılışta arka planda konum izni alıp en yakın durakları önceden hazırlasın ... commit `motas_performans_arttırma`.
+
+- **Etkisi:** `TransportPreloadService` + `StudentShell.initState` arka plan konum/hat ön yüklemesi, `MotasLiveService.checkInternet()` ve `TransportScreen` çevrimdışı koruma + otomatik bağlantı kurtarma (`1dc3681`), `InteractiveViewer` + `★ Sen` altın vurgulu **FİNAL YOLU** simetrik eleme ağacı tamamlandı (`60/60` test geçti).
+
+### Prompt 80–84 — `2026-12-26`
+> eFootball mobil turnuvası kartı ve iç ekranları (GENEL • EŞLEŞMELER • MAÇIM + başvuru/kurallar/maç odası pencereleri beyaz okunaklı metinle) oyunun neon lacivert/camgöbeği/pembe temasına geçir, EŞLEŞMELER'e basınca dokunarak atlanmayan `EŞLEŞMELER` kayan perde geçişi (1450 ms) ve dolu 64'lü fikstür önizlemesi göster ... commit `yarışmalar efootbal animasyon revize` + `26.12.2026.apk` + PDD güncellemesi.
+
+- **Etkisi:** `competitions_hub.dart`, `efootball_screens.dart` (`_efootballTheme`, `_efThemedScope`, `_EfootballCurtainOverlay`, 64 kişilik örnek önizleme), `arena_ui.dart` güncellendi (`66c0742`); `26.12.2026.apk` (`68.2 MB`) üretildi ve tüm geliştirmeler PDD'ye (`15`, `18`, `00-kullanici-prompt-gunlugu`, `00-BASLA-BURADAN`) işlendi.
 

@@ -81,25 +81,52 @@ class StudentDrawer extends ConsumerWidget {
                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 19),
                   ),
                 ),
-                const Spacer(),
-                if (me.isEduVerified)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          margin: const EdgeInsets.only(right: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+                          ),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.verified_user_outlined, size: 12.5, color: Colors.white),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Güven Skoru: ${me.trustScore}',
+                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                            ),
+                          ]),
+                        ),
+                        if (me.isEduVerified)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(Icons.verified, size: 13, color: Colors.white),
+                              SizedBox(width: 4),
+                              Text('Doğrulanmış', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                            ]),
+                          )
+                        else
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(9),
+                            child: Image.asset('assets/images/logo.png', width: 32, height: 32, fit: BoxFit.cover),
+                          ),
+                      ]),
                     ),
-                    child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(Icons.verified, size: 13, color: Colors.white),
-                      SizedBox(width: 4),
-                      Text('Doğrulanmış', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
-                    ]),
-                  )
-                else
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(9),
-                    child: Image.asset('assets/images/logo.png', width: 32, height: 32, fit: BoxFit.cover),
                   ),
+                ),
               ]),
               const SizedBox(height: 12),
               Text(

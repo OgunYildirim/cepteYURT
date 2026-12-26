@@ -46,6 +46,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
   final _gsbPassword = TextEditingController();
   final _code = TextEditingController();
   final _scroll = ScrollController();
+  final _otpScroll = ScrollController();
 
   late final AnimationController _splash = AnimationController(
     vsync: this,
@@ -151,6 +152,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
     _pull.dispose();
     _paper.clear();
     _scroll.dispose();
+    _otpScroll.dispose();
     _fullName.dispose();
     _email.dispose();
     _password.dispose();
@@ -1377,6 +1379,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
               opacity: _recovering.boxes,
               child: SafeArea(
                 child: SingleChildScrollView(
+                  controller: _otpScroll,
                   padding: EdgeInsets.fromLTRB(
                     24,
                     layout.codeLetterRect.height + 76,
@@ -1466,9 +1469,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
     return IgnorePointer(
       child: ExcludeSemantics(
         child: AnimatedBuilder(
-          animation: _recover,
+          animation: Listenable.merge([_recover, _otpScroll]),
           builder: (context, _) {
             if (_recover.value == 0) return const SizedBox.shrink();
+            final scrollOffset = _otpScroll.hasClients ? _otpScroll.offset.clamp(0.0, 120.0) : 0.0;
+            final collapse = (scrollOffset / 88.0).clamp(0.0, 1.0);
+            final envScale = 1.0 - 0.46 * collapse;
+            final envShiftY = -collapse * (layout.codeLetterRect.height * 0.52 + 18);
+            final envOpacity = (1.0 - collapse).clamp(0.0, 1.0);
+            if (envOpacity <= 0.01) return const SizedBox.shrink();
             final pose = LetterPose(
               page: layout.size,
               seam: layout.seam,
@@ -1480,29 +1489,43 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
               risen: _recovering.rise.value,
             );
             final (seal, size) = pose.seal(logoCenter, disc);
-            return RepaintBoundary(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  CustomPaint(
-                    painter: LetterPainter(
-                      pose: pose,
-                      pixelRatio: pixelRatio,
-                      print: pose.closed
-                          ? null
-                          : _paper.print(art, layout.size, layout.seam + SheetClipper.sway + 8, pixelRatio),
+            final anchor = layout.codeLetterRect.topCenter;
+            return Opacity(
+              opacity: envOpacity,
+              child: Transform.translate(
+                offset: Offset(0, envShiftY),
+                child: Transform(
+                  alignment: Alignment(
+                    (anchor.dx / layout.size.width) * 2 - 1,
+                    (anchor.dy / layout.size.height) * 2 - 1,
+                  ),
+                  transform: Matrix4.diagonal3Values(envScale, envScale, 1),
+                  child: RepaintBoundary(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        CustomPaint(
+                          painter: LetterPainter(
+                            pose: pose,
+                            pixelRatio: pixelRatio,
+                            print: pose.closed
+                                ? null
+                                : _paper.print(art, layout.size, layout.seam + SheetClipper.sway + 8, pixelRatio),
+                          ),
+                        ),
+                        Transform(
+                          transform: Matrix4.translationValues(seal.dx, seal.dy, 0)
+                            ..multiply(Matrix4.diagonal3Values(size / disc, size / disc, 1))
+                            ..multiply(Matrix4.translationValues(-disc / 2, -disc / 2, 0)),
+                          child: Align(
+                            alignment: Alignment.topLeft,
+                            child: _brandMark(word: _recovering.name),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  Transform(
-                    transform: Matrix4.translationValues(seal.dx, seal.dy, 0)
-                      ..multiply(Matrix4.diagonal3Values(size / disc, size / disc, 1))
-                      ..multiply(Matrix4.translationValues(-disc / 2, -disc / 2, 0)),
-                    child: Align(
-                      alignment: Alignment.topLeft,
-                      child: _brandMark(word: _recovering.name),
-                    ),
-                  ),
-                ],
+                ),
               ),
             );
           },

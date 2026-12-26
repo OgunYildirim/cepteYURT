@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/core.dart';
 
 /// Eleme ağacında "boş / rakipsiz" slotu temsil eder (bay geçme veya iki oyuncunun da elenmesi).
 const kEfBye = '__bye__';
@@ -786,15 +790,27 @@ class EfTournament {
   EfTournament clone() => EfTournament.fromJson(jsonDecode(jsonEncode(toJson())) as Map<String, dynamic>);
 }
 
-/// Durumu SharedPreferences'ta saklar (yerel öncelikli; Supabase senkronu ayrı bir adımdır).
+/// Durumu hem yerel SharedPreferences'ta hem de canlı Supabase (`efootball_tournaments` + Realtime)
+/// üzerinde senkronize tutar.
 class EfootballNotifier extends Notifier<EfTournament> {
+  RealtimeChannel? _channel;
+
+  bool get _useSupabase =>
+      AppConfig.isConfigured &&
+      !WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
+
   @override
   EfTournament build() {
-    _load();
-    return EfTournament.initial();
+    ref.onDispose(() {
+      _channel?.unsubscribe();
+      _channel = null;
+    });
+    final initial = EfTournament.initial();
+    _load(initial.id);
+    return initial;
   }
 
-  Future<void> _load() async {
+  Future<void> _load(String tournamentId) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_kEfKey);
@@ -804,15 +820,88 @@ class EfootballNotifier extends Notifier<EfTournament> {
         state = t;
       }
     } catch (e) {
-      debugPrint('eFootball durumu okunamadı: $e');
+      debugPrint('eFootball yerel durumu okunamadı: $e');
+    }
+
+    if (!_useSupabase) return;
+    try {
+      final client = Supabase.instance.client;
+      if (client.auth.currentUser != null) {
+        final row = await client
+            .from('efootball_tournaments')
+            .select('state')
+            .eq('id', tournamentId)
+            .maybeSingle();
+        if (row != null && row['state'] is Map) {
+          final remote = EfTournament.fromJson(
+            Map<String, dynamic>.from(row['state'] as Map),
+          );
+          remote.tick(DateTime.now());
+          state = remote;
+          await _saveLocal(remote);
+        }
+      }
+      _subscribeRealtime(tournamentId);
+    } catch (e) {
+      debugPrint('eFootball Supabase yükleme hatası: $e');
     }
   }
 
-  Future<void> _persist(EfTournament t) async {
+  void _subscribeRealtime(String tournamentId) {
+    if (_channel != null || !_useSupabase) return;
+    final client = Supabase.instance.client;
+    _channel = client
+        .channel('ef_tournament_$tournamentId')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'efootball_tournaments',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'id',
+            value: tournamentId,
+          ),
+          callback: (payload) {
+            final rawState = payload.newRecord['state'];
+            if (rawState is! Map) return;
+            try {
+              final remote = EfTournament.fromJson(
+                Map<String, dynamic>.from(rawState),
+              );
+              remote.tick(DateTime.now());
+              state = remote;
+              _saveLocal(remote);
+            } catch (e) {
+              debugPrint('eFootball Realtime ayrıştırma hatası: $e');
+            }
+          },
+        )
+        .subscribe();
+  }
+
+  Future<void> _saveLocal(EfTournament t) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_kEfKey, jsonEncode(t.toJson()));
     } catch (_) {}
+  }
+
+  Future<void> _persist(EfTournament t) async {
+    await _saveLocal(t);
+    if (!_useSupabase) return;
+    try {
+      final client = Supabase.instance.client;
+      final uid = client.auth.currentUser?.id;
+      if (uid == null) return;
+      await client.from('efootball_tournaments').upsert({
+        'id': t.id,
+        'state': t.toJson(),
+        'updated_by': uid,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    } catch (e) {
+      debugPrint('eFootball Supabase kaydetme hatası: $e');
+    }
   }
 
   String? _apply(String? Function(EfTournament t) action) {
@@ -833,29 +922,293 @@ class EfootballNotifier extends Notifier<EfTournament> {
     }
   }
 
-  String? register({required String userId, required String name, required String gamerTag}) =>
-      _apply((t) => t.register(userId: userId, name: name, gamerTag: gamerTag));
+  Future<void> _notifyCompetition(
+    List<String> userIds,
+    String title,
+    String body, {
+    Map<String, dynamic>? data,
+    bool includeSelf = false,
+  }) async {
+    if (!_useSupabase || userIds.isEmpty) return;
+    try {
+      final client = Supabase.instance.client;
+      if (client.auth.currentUser == null) return;
+      await client.rpc('notify_competition_event', params: {
+        'p_user_ids': userIds,
+        'p_title': title,
+        'p_body': body,
+        'p_data': data ?? <String, dynamic>{},
+        'p_include_self': includeSelf,
+      });
+    } catch (e) {
+      debugPrint('eFootball bildirim hatası: $e');
+    }
+  }
+
+  Future<void> _notifyAdmins(
+    String type,
+    String title,
+    String body, {
+    Map<String, dynamic>? data,
+  }) async {
+    if (!_useSupabase) return;
+    try {
+      final client = Supabase.instance.client;
+      if (client.auth.currentUser == null) return;
+      await client.rpc('notify_admins_event', params: {
+        'p_type': type,
+        'p_title': title,
+        'p_body': body,
+        'p_data': data ?? <String, dynamic>{},
+      });
+    } catch (e) {
+      debugPrint('eFootball admin bildirim hatası: $e');
+    }
+  }
+
+  Future<void> announceTournament() async {
+    if (!_useSupabase) return;
+    try {
+      final client = Supabase.instance.client;
+      if (client.auth.currentUser == null) return;
+      final t = state;
+      await client.rpc('notify_tournament_announced', params: {
+        'p_title': 'Yeni Turnuva Açıldı: ${t.title}',
+        'p_body': '${t.prizeSummary} • ${t.entryFeeLabel} • Kontenjan: ${t.capacity} kişi',
+        'p_data': {'tournament_id': t.id},
+      });
+    } catch (e) {
+      debugPrint('eFootball turnuva duyuru hatası: $e');
+    }
+  }
+
+  String? _opponentOf(EfTournament t, String matchId, String uid) {
+    final m = t.matchById(matchId);
+    if (m == null) return null;
+    if (m.homeId == uid) return m.awayId;
+    if (m.awayId == uid) return m.homeId;
+    return null;
+  }
+
+  String? register({required String userId, required String name, required String gamerTag}) {
+    final wasStarted = state.started;
+    final err = _apply((t) => t.register(userId: userId, name: name, gamerTag: gamerTag));
+    if (err == null && !wasStarted && state.started) {
+      unawaited(_notifyCompetition(
+        [for (final p in state.players) p.userId],
+        'Eşleşmeler Belli Oldu!',
+        'Turnuva kontenjanı doldu. İlk tur rakibini hemen görebilirsin.',
+        includeSelf: true,
+      ));
+      unawaited(_notifyAdmins(
+        'competition',
+        'Turnuva Kontenjanı Doldu',
+        '${state.title} (${state.capacity} kişi) doldu ve eşleşmeler başladı.',
+        data: {'tournament_id': state.id},
+      ));
+    }
+    return err;
+  }
+
   String? unregister(String userId) => _apply((t) => t.unregister(userId));
-  String? startBracket() => _apply((t) => t.startBracket());
-  String? proposeTimes(String matchId, String uid, List<DateTime> times) =>
-      _apply((t) => t.proposeTimes(matchId, uid, times));
-  String? counterPropose(String matchId, String uid, List<DateTime> times) =>
-      _apply((t) => t.counterPropose(matchId, uid, times));
-  String? acceptTime(String matchId, String uid, DateTime time) =>
-      _apply((t) => t.acceptTime(matchId, uid, time));
-  String? setRoomCode(String matchId, String uid, String code) =>
-      _apply((t) => t.setRoomCode(matchId, uid, code));
-  String? claimForfeit(String matchId, String uid) => _apply((t) => t.claimForfeit(matchId, uid));
-  String? requestRematch(String matchId, String uid) => _apply((t) => t.requestRematch(matchId, uid));
-  String? respondRematch(String matchId, String uid, bool accept) =>
-      _apply((t) => t.respondRematch(matchId, uid, accept));
-  String? vote(String matchId, String uid, String winnerId) => _apply((t) => t.vote(matchId, uid, winnerId));
+
+  String? startBracket() {
+    final wasStarted = state.started;
+    final err = _apply((t) => t.startBracket());
+    if (err == null && !wasStarted && state.started) {
+      unawaited(_notifyCompetition(
+        [for (final p in state.players) p.userId],
+        'Eşleşmeler Başladı!',
+        'Fikstür oluşturuldu. Rakibini ve maç saatini hemen gör.',
+        includeSelf: true,
+      ));
+    }
+    return err;
+  }
+
+  String? proposeTimes(String matchId, String uid, List<DateTime> times) {
+    final err = _apply((t) => t.proposeTimes(matchId, uid, times));
+    if (err == null) {
+      final opp = _opponentOf(state, matchId, uid);
+      if (opp != null) {
+        unawaited(_notifyCompetition(
+          [opp],
+          'Maç Saati Önerisi',
+          'Rakibin maç için 3 farklı saat önerdi. Birini seç veya karşı teklif ver.',
+          data: {'match_id': matchId},
+        ));
+      }
+    }
+    return err;
+  }
+
+  String? counterPropose(String matchId, String uid, List<DateTime> times) {
+    final err = _apply((t) => t.counterPropose(matchId, uid, times));
+    if (err == null) {
+      final opp = _opponentOf(state, matchId, uid);
+      if (opp != null) {
+        unawaited(_notifyCompetition(
+          [opp],
+          'Karşı Saat Teklifi',
+          'Rakibin farklı saatler önerdi. Maç saatini seçmeyi unutma.',
+          data: {'match_id': matchId},
+        ));
+      }
+    }
+    return err;
+  }
+
+  String? acceptTime(String matchId, String uid, DateTime time) {
+    final err = _apply((t) => t.acceptTime(matchId, uid, time));
+    if (err == null) {
+      final opp = _opponentOf(state, matchId, uid);
+      if (opp != null) {
+        unawaited(_notifyCompetition(
+          [opp],
+          'Maç Saati Kesinleşti!',
+          'Ortak maç saati onaylandı: ${efTimeLabel(time)}',
+          data: {'match_id': matchId},
+        ));
+      }
+    }
+    return err;
+  }
+
+  String? setRoomCode(String matchId, String uid, String code) {
+    final err = _apply((t) => t.setRoomCode(matchId, uid, code));
+    if (err == null) {
+      final opp = _opponentOf(state, matchId, uid);
+      if (opp != null) {
+        unawaited(_notifyCompetition(
+          [opp],
+          'Oda Kodu Hazır: ${code.trim()}',
+          'Ev sahibi oda kodunu girdi. Hemen maça katılabilirsin!',
+          data: {'match_id': matchId},
+        ));
+      }
+    }
+    return err;
+  }
+
+  String? claimForfeit(String matchId, String uid) {
+    final err = _apply((t) => t.claimForfeit(matchId, uid));
+    if (err == null) {
+      final opp = _opponentOf(state, matchId, uid);
+      if (opp != null) {
+        unawaited(_notifyCompetition(
+          [opp],
+          'Hükmen Maç Kararı',
+          'Oda süresinde kurulmadığı için maç hükmen sonuçlandı.',
+          data: {'match_id': matchId},
+        ));
+      }
+    }
+    return err;
+  }
+
+  String? requestRematch(String matchId, String uid) {
+    final err = _apply((t) => t.requestRematch(matchId, uid));
+    if (err == null) {
+      final opp = _opponentOf(state, matchId, uid);
+      if (opp != null) {
+        unawaited(_notifyCompetition(
+          [opp],
+          'Tekrar Maç İsteği',
+          'Rakibin bağlantı kopması nedeniyle tekrar maç oynamak istiyor.',
+          data: {'match_id': matchId},
+        ));
+      }
+    }
+    return err;
+  }
+
+  String? respondRematch(String matchId, String uid, bool accept) {
+    final err = _apply((t) => t.respondRematch(matchId, uid, accept));
+    if (err == null) {
+      final opp = _opponentOf(state, matchId, uid);
+      if (opp != null) {
+        unawaited(_notifyCompetition(
+          [opp],
+          accept ? 'Tekrar Maç Onaylandı' : 'Tekrar Maç Reddedildi',
+          accept
+              ? 'Yeni oda kodu girilip maç tekrar oynanacak.'
+              : 'Rakibin tekrar maç isteğini reddetti.',
+          data: {'match_id': matchId},
+        ));
+      }
+    }
+    return err;
+  }
+
+  String? vote(String matchId, String uid, String winnerId) {
+    final before = state.matchById(matchId);
+    final wasDisputed = before?.dispute ?? false;
+    final err = _apply((t) => t.vote(matchId, uid, winnerId));
+    if (err == null) {
+      final after = state.matchById(matchId);
+      if (after != null && !wasDisputed && after.dispute) {
+        unawaited(_notifyAdmins(
+          'admin_report',
+          'eFootball Zıt Sonuç İtirazı',
+          'Maç #${after.index + 1} için iki oyuncu farklı sonuç işaretledi. İnceleme gerekiyor.',
+          data: {'match_id': matchId},
+        ));
+      }
+    }
+    return err;
+  }
+
   String? uploadEvidence(String matchId, String uid) => _apply((t) => t.uploadEvidence(matchId, uid));
-  String? report(String matchId, String uid, {String reason = '', String note = ''}) =>
-      _apply((t) => t.report(matchId, uid, reason: reason, note: note));
-  String? staffResolve(String matchId, String winnerId) => _apply((t) => t.staffResolve(matchId, winnerId));
-  String? withdrawFromMatch(String matchId, String uid) =>
-      _apply((t) => t.withdrawFromMatch(matchId, uid));
+
+  String? report(String matchId, String uid, {String reason = '', String note = ''}) {
+    final err = _apply((t) => t.report(matchId, uid, reason: reason, note: note));
+    if (err == null) {
+      final m = state.matchById(matchId);
+      final summary = reason.trim().isNotEmpty ? reason.trim() : 'Maç içi kural ihlali bildirimi';
+      unawaited(_notifyAdmins(
+        'admin_report',
+        'eFootball Maç Şikayeti',
+        'Maç #${(m?.index ?? 0) + 1}: $summary',
+        data: {'match_id': matchId},
+      ));
+    }
+    return err;
+  }
+
+  String? staffResolve(String matchId, String winnerId) {
+    final m = state.matchById(matchId);
+    final err = _apply((t) => t.staffResolve(matchId, winnerId));
+    if (err == null && m != null) {
+      final targets = [
+        if (m.homeId != null && m.homeId != kEfBye) m.homeId!,
+        if (m.awayId != null && m.awayId != kEfBye) m.awayId!,
+      ];
+      unawaited(_notifyCompetition(
+        targets,
+        'Yönetici Maç Kararı',
+        'Maç sonucu yönetici tarafından onaylandı.',
+        data: {'match_id': matchId},
+        includeSelf: true,
+      ));
+    }
+    return err;
+  }
+
+  String? withdrawFromMatch(String matchId, String uid) {
+    final err = _apply((t) => t.withdrawFromMatch(matchId, uid));
+    if (err == null) {
+      final opp = _opponentOf(state, matchId, uid);
+      if (opp != null) {
+        unawaited(_notifyCompetition(
+          [opp],
+          'Rakip Maçtan Çekildi!',
+          'Rakibin maçtan çekildiği için hükmen üst tura çıktın.',
+          data: {'match_id': matchId},
+        ));
+      }
+    }
+    return err;
+  }
   String? dismissReport(String matchId, String reporterId) =>
       _apply((t) => t.dismissReport(matchId, reporterId));
   String? removePlayer(String userId) => _apply((t) => t.removePlayer(userId));

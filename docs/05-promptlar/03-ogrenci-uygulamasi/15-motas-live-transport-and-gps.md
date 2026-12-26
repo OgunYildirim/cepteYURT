@@ -33,4 +33,13 @@
   - `0 dk` yerine **`Şimdi`** yaz.
   - Plaka alanı `PLAN` (case-insensitive) gelen ve henüz atanmış canlı GPS aracı olmayan (`matchingVehicles.isEmpty`) seferlerde yeşil `Canlı` etiketi ve ham `PLAN` metni yerine **kehribar (`AppColors.apricot`) renkli `Planlı Sefer`** rozeti ve etiketi göster.
   - Canlı veri varsa plaka + aktif araç sayısı + kalan dakika bilgisini birleştir; alt satırda veya açılan alt pencerede o hattın tam kalkış saat tablosunu sun.
+
+### 4. Çevrimdışı (İnternet Yok) Koruması ve Açılışta Arka Plan Ön Yükleme (`transport_preload_service.dart`, `student_shell.dart`)
+- **İnternet Yokken Tarife Göstermeme (`MotasLiveService.checkInternet`):**
+  - Mobilde `motas.com.tr:443` soket bağlantısıyla internet erişimini hızlıca kontrol et (`lastNetworkReachable`).
+  - İnternet bağlantısı yokken `_SelectedStopApproachingCard` içinde `Tarife` / `Planlı Sefer` listesini gizle; bunun yerine **`İnternet bağlantınızı kontrol edin`** uyarısı (`Icons.wifi_off_rounded`) ve **`Tekrar Dene`** butonu göster.
+  - Çevrimdışı iken 5 saniyelik arka plan zamanlayıcısı (`_connectivityTimer`) ile bağlantıyı kontrol et; internet geldiği anda otomatik olarak `_refreshCurrentView()` çağırıp canlı veriden devam et.
+- **Anlık Performans İçin Arka Plan Ön Yüklemesi (`TransportPreloadService`):**
+  - Kullanıcı `Ulaşım`'a tıklamayı beklemeden `StudentShell.initState` açılışında `TransportPreloadService.instance.warmUp(...)` çalıştır: Android'de konum iznini proaktif olarak iste, GPS konumunu, internet durumunu, MOTAŞ hatlarını (`fetchAllRoutes`) ve en yakın durağı arka planda hazırla.
+  - `TransportScreen.initState` açılışında ön yüklenmiş `_myLocation`, `_allRoutes`, `_isOnline` değerlerini ilk karede yükle; **`En Yakın`** butonuna basıldığında konum hazırsa beklemeden `TransportPreloadService.findNearestStop` ile anında durağa odaklan ve GPS'i arka planda sessizce tazele.
 ````

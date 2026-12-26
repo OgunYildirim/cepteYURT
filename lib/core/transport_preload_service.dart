@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'gsb_wifi_service.dart';
@@ -51,6 +52,9 @@ class TransportPreloadService {
     double? fallbackLng,
     bool requestPermission = true,
   }) {
+    if (WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding')) {
+      return Future.value();
+    }
     if (_inFlight != null) return _inFlight!;
     final future = _runWarmUp(
       fallbackLat: fallbackLat,
@@ -83,11 +87,14 @@ class TransportPreloadService {
         if (fetchedRoutes.isNotEmpty) {
           routes = fetchedRoutes;
         }
-        final firstSlug = routes.isNotEmpty
-            ? routes.first.slug
-            : MotasRouteParser.builtInKeyRoutes.first.slug;
-        if (firstSlug != 'kampus-ring') {
-          defaultSchedule = await MotasLiveService.fetchSchedule(firstSlug);
+        final preferred = routes.isNotEmpty
+            ? routes.firstWhere(
+                (r) => r.code.trim().toUpperCase() == '80' || r.slug.contains('trambus'),
+                orElse: () => routes.first,
+              )
+            : MotasRouteParser.builtInKeyRoutes.first;
+        if (preferred.slug != 'kampus-ring') {
+          defaultSchedule = await MotasLiveService.fetchSchedule(preferred.slug);
         }
       }
 

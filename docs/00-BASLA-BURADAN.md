@@ -50,7 +50,8 @@ docs/
     │   ├── 11-personal-tools-and-places.md     # İzin sayacı, notlar & Malatya mekan önerileri
     │   ├── 14-auto-gsb-wifi-widget.md          # Otomatik GSB Wi-Fi bağlanma & yurt analizi
     │   ├── 15-motas-live-transport-and-gps.md  # MOTAŞ canlı hat, çift yön durak & gizli GPS
-    │   └── 16-mezat-competitions-and-ux-refinements.md # Aura, Splash, Mezat/Sohbet, Yemek & Yurt konumları
+    │   ├── 16-mezat-competitions-and-ux-refinements.md # Aura, Splash, Mezat/Sohbet, Yemek & Yurt konumları
+│   │   └── 18-efootball-tournament-and-admin.md # eFootball Turnuva, FİNAL YOLU, Admin Paneli & UX revizeleri
     ├── 04-memur-ve-yonetici-panelleri/
     │   ├── 09-staff-panel.md                   # İzole 3 sekmeli Yurt Memuru Paneli
     │   ├── 10-admin-panel.md                   # İzole 4 sekmeli Sistem Yöneticisi Paneli
@@ -104,3 +105,4 @@ docs/
 | **5 — Yurt Adları & Ayrım** | 7 Malatya yurdu (`Battalgazi Erkek Öğrenci Yurdu` dahil) ve `cepteYURT` markası eklendi; 3 panel ve 2 giriş ekranı kesin olarak ayrıldı. | `05-promptlar/05-iyilestirme-ve-test/` |
 | **6 — GSB Wi-Fi, Temiz Arayüz & Forum** | GSB Wi-Fi ilk kayıt + personel kullanıcı adı girişi eklendi; tüm `Demo` etiketleri kaldırıldı; saat pencereli yemekhane yorumları (`06–16` / `16–23`) ve 3 günlük öğrenci toplu forumu geliştirildi; tüm gerçek prompt’lar günlüğe işlendi. | `05-promptlar/00-kullanici-prompt-gunlugu.md`, `02-kimlik-ve-roller/`, `03-ogrenci-uygulamasi/` |
 | **7 — Canlıya Geçiş & MOTAŞ/Admin Geliştirmeleri** | Canlı Supabase bağlantısı, `NotchDock` + `AuraHeader` + Splash, MOTAŞ canlı SSR & gizli WebView GPS, Admin Bildirim Merkezi + Gönderilenler Widget’ı, Android bildirim ikonu, gerçek 7 yurt koordinatı, düzenlenebilir yemek puanı, Mezat & Sohbet sadeleştirmesi tamamlandı; **44/44 test geçti**. | `05-promptlar/00-kullanici-prompt-gunlugu.md`, `15..17*.md`, `13-testing-and-verification.md` |
+| **8 — eFootball Turnuvası, FİNAL YOLU & MOTAŞ Ön Yükleme** | 64 kişilik simetrik `FİNAL YOLU` (`InteractiveViewer`, `★ Sen` altın vurgu, `EŞLEŞMELER` perde geçişi, neon tema), 4 sekmeli Admin eFootball Paneli, `Maçtan çekil`, Forum anonim + Mezat/Yemek/GSB Wi-Fi UX, tema kalıcılığı, MOTAŞ çevrimdışı koruması ve `TransportPreloadService` açılış ön yüklemesi tamamlandı; **60/60 test geçti**. | `05-promptlar/00-kullanici-prompt-gunlugu.md`, `15*.md`, `18*.md` |

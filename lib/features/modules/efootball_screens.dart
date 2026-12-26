@@ -672,6 +672,15 @@ class _GeneralTab extends ConsumerWidget {
                   icon: const Icon(Icons.play_arrow_rounded, size: 18),
                   label: Text('Eşleşmeleri Şimdi Başlat (${t.players.length} oyuncu)'),
                 ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    await notifier.announceTournament();
+                    onMsg(null, 'Turnuva bildirimi tüm öğrencilere gönderildi.');
+                  },
+                  icon: const Icon(Icons.campaign_rounded, size: 18),
+                  label: const Text('Yeni Turnuvayı Öğrencilere Bildir'),
+                ),
               ],
               if (disputes.isNotEmpty) ...[
                 const SizedBox(height: 12),
@@ -719,6 +728,7 @@ class _BracketTabState extends ConsumerState<_BracketTab> {
   double _lastVw = 0;
   double _lastVh = 0;
   int _lastRoundCount = 0;
+  bool _userTransformed = false;
 
   @override
   void dispose() {
@@ -728,9 +738,10 @@ class _BracketTabState extends ConsumerState<_BracketTab> {
 
   void _fitToViewport(double vw, double vh, double totalW, double totalH) {
     if (vw <= 0 || vh <= 0) return;
-    final fitScale = math.min((vw - 16) / totalW, (vh - 16) / totalH).clamp(0.14, 1.0);
+    final fitScale = math.min((vw - 16) / totalW, (vh - 16) / totalH).clamp(0.12, 1.0);
     final dx = math.max(8.0, (vw - totalW * fitScale) / 2);
     final dy = math.max(8.0, (vh - totalH * fitScale) / 2);
+    _userTransformed = false;
     _txCtrl.value = Matrix4.identity()
       ..translateByDouble(dx, dy, 0, 1)
       ..scaleByDouble(fitScale, fitScale, 1, 1);
@@ -836,28 +847,12 @@ class _BracketTabState extends ConsumerState<_BracketTab> {
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
                 ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.emoji_events_rounded, color: Colors.amberAccent, size: 15),
-                  const SizedBox(width: 6),
-                  Text(
-                    isPreview ? 'FİNAL YOLU (ÖRNEK 64)' : 'FİNAL YOLU',
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 11.5, letterSpacing: 1.1),
-                  ),
-                ]),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.amberAccent,
-                  borderRadius: BorderRadius.circular(8),
-                ),
                 child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.star_rounded, color: Color(0xFF021094), size: 13),
-                  SizedBox(width: 3),
+                  Icon(Icons.emoji_events_rounded, color: Colors.amberAccent, size: 15),
+                  SizedBox(width: 6),
                   Text(
-                    'Sen',
-                    style: TextStyle(color: Color(0xFF021094), fontWeight: FontWeight.w900, fontSize: 11),
+                    'FİKSTÜR',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 11.5, letterSpacing: 1.1),
                   ),
                 ]),
               ),
@@ -890,27 +885,36 @@ class _BracketTabState extends ConsumerState<_BracketTab> {
                 final vw = constraints.maxWidth;
                 final vh = constraints.maxHeight;
                 final totalH = h + 44;
-                final fitScale = math.min((vw - 16) / totalW, (vh - 16) / totalH).clamp(0.14, 1.0);
-                if ((_lastVw - vw).abs() > 2 ||
-                    (_lastVh - vh).abs() > 2 ||
-                    _lastRoundCount != rounds.length) {
-                  _lastVw = vw;
-                  _lastVh = vh;
-                  _lastRoundCount = rounds.length;
+                final fitScale = math.min((vw - 16) / totalW, (vh - 16) / totalH).clamp(0.12, 1.0);
+                final sizeChanged = (vw - _lastVw).abs() > 1 || (vh - _lastVh).abs() > 1;
+                final roundsChanged = rounds.length != _lastRoundCount;
+                _lastVw = vw;
+                _lastVh = vh;
+                _lastRoundCount = rounds.length;
+                if (vw > 0 && vh > 0 && (roundsChanged || (sizeChanged && !_userTransformed))) {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (mounted) _fitToViewport(vw, vh, totalW, totalH);
                   });
                 }
-                return InteractiveViewer(
-                  transformationController: _txCtrl,
-                  constrained: false,
-                  boundaryMargin: const EdgeInsets.all(140),
-                  minScale: math.min(0.12, fitScale * 0.85),
-                  maxScale: 2.5,
-                  child: SizedBox(
-                    width: totalW,
-                    height: totalH,
-                    child: Column(children: [
+                return SizedBox.expand(
+                  child: InteractiveViewer(
+                    transformationController: _txCtrl,
+                    constrained: false,
+                    panEnabled: true,
+                    scaleEnabled: true,
+                    panAxis: PanAxis.free,
+                    trackpadScrollCausesScale: true,
+                    clipBehavior: Clip.hardEdge,
+                    boundaryMargin: const EdgeInsets.symmetric(horizontal: 48, vertical: 32),
+                    minScale: math.min(0.10, fitScale * 0.85),
+                    maxScale: 2.5,
+                    onInteractionStart: (_) => _userTransformed = true,
+                    child: ColoredBox(
+                      color: Colors.transparent,
+                      child: SizedBox(
+                        width: totalW,
+                        height: totalH,
+                        child: Column(children: [
                         SizedBox(
                           height: 30,
                           child: Row(children: [
@@ -1019,6 +1023,8 @@ class _BracketTabState extends ConsumerState<_BracketTab> {
                         ),
                       ]),
                     ),
+                  ),
+                  ),
                 );
               },
             ),
