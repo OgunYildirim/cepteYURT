@@ -133,6 +133,18 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     } else {
       _selectedRoute = _preferTrambusRoute(_allRoutes);
     }
+    if (preload.defaultSchedule != null) {
+      _activeSchedule = preload.defaultSchedule;
+      if (_myLocation != null) {
+        final depStops = preload.defaultSchedule!.stops;
+        final nearest = TransportPreloadService.findNearestStop(_myLocation!, depStops);
+        if (nearest != null) {
+          _selectedStop = nearest.stop;
+          _selectedStopIndex = nearest.index;
+          _armLiveRefresh();
+        }
+      }
+    }
     _isOnline = preload.isOnline;
     if (!_isOnline) _startConnectivityRecovery();
     _timer = Timer.periodic(const Duration(seconds: 10), (_) => mounted ? setState(() {}) : null);
@@ -335,6 +347,19 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
           break;
         }
       }
+      if (pickedStop == null && _myLocation != null) {
+        final depNearest = TransportPreloadService.findNearestStop(_myLocation!, depStops);
+        final retNearest = TransportPreloadService.findNearestStop(_myLocation!, retStops);
+        if (depNearest != null && (retNearest == null || depNearest.meters <= retNearest.meters)) {
+          isReturn = false;
+          stopIdx = depNearest.index;
+          pickedStop = depNearest.stop;
+        } else if (retNearest != null) {
+          isReturn = true;
+          stopIdx = retNearest.index;
+          pickedStop = retNearest.stop;
+        }
+      }
     }
 
     setState(() {
@@ -486,19 +511,21 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
       _locating = false;
     });
 
-    if (focusNearest && _myLocation != null) {
+    if ((focusNearest || _selectedStop == null) && _myLocation != null) {
       final stops = _activeSchedule?.stopsForDirection(_isReturnDirection) ?? const <MotasStop>[];
       final nearest = TransportPreloadService.findNearestStop(_myLocation!, stops);
       if (nearest != null) {
         _pickStop(stops, nearest.index);
-        toast(
-          context,
-          AppI18n.t(
+        if (focusNearest) {
+          toast(
             context,
-            'En yakın durak: ${nearest.stop.cleanName} (~${nearest.meters.round()} m)',
-            'Nearest stop: ${nearest.stop.cleanName} (~${nearest.meters.round()} m)',
-          ),
-        );
+            AppI18n.t(
+              context,
+              'En yakın durak: ${nearest.stop.cleanName} (~${nearest.meters.round()} m)',
+              'Nearest stop: ${nearest.stop.cleanName} (~${nearest.meters.round()} m)',
+            ),
+          );
+        }
       }
     }
   }

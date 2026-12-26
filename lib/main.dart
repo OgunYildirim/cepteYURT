@@ -174,22 +174,19 @@ class _AuthGateState extends ConsumerState<AuthGate> {
 
     final still = MediaQuery.disableAnimationsOf(context);
     final isSigningOut = uid.value == null || pendingLoginOtp;
-    final showStartupOverlay = !still &&
-        _isLiveBinding &&
-        !_sawLoggedOut &&
-        !_openingOverlayDone &&
-        uid.value != null &&
-        !pendingLoginOtp;
+    if (still || isSigningOut) return target;
+
+    final showStartupOverlay = _isLiveBinding && !_sawLoggedOut && !_openingOverlayDone;
 
     final switcher = AnimatedSwitcher(
-      duration: (still || isSigningOut) ? Duration.zero : const Duration(milliseconds: 620),
+      duration: const Duration(milliseconds: 620),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
       layoutBuilder: (currentChild, previousChildren) => Stack(
         alignment: Alignment.center,
         children: [
-          if (!isSigningOut) ...previousChildren,
-          if (currentChild != null) currentChild,
+          ...previousChildren,
+          ?currentChild,
         ],
       ),
       transitionBuilder: (child, anim) => FadeTransition(

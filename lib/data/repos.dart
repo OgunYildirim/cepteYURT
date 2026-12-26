@@ -1359,11 +1359,65 @@ class CoreRepo {
     if (isDemo) {
       for (var i = 0; i < demo!.notifications.length; i++) {
         final n = demo!.notifications[i];
-        demo!.notifications[i] = AppNotification(id: n.id, type: n.type, title: n.title, body: n.body, isRead: true, createdAt: n.createdAt);
+        demo!.notifications[i] = AppNotification(
+          id: n.id,
+          userId: n.userId,
+          type: n.type,
+          title: n.title,
+          body: n.body,
+          data: n.data,
+          isRead: true,
+          createdAt: n.createdAt,
+        );
       }
       return;
     }
     await c.from('notifications').update({'is_read': true}).eq('user_id', uid).eq('is_read', false);
+  }
+
+  Future<void> markNotificationRead(String id) async {
+    if (isDemo) {
+      final idx = demo!.notifications.indexWhere((n) => n.id == id);
+      if (idx != -1) {
+        final n = demo!.notifications[idx];
+        demo!.notifications[idx] = AppNotification(
+          id: n.id,
+          userId: n.userId,
+          type: n.type,
+          title: n.title,
+          body: n.body,
+          data: n.data,
+          isRead: true,
+          createdAt: n.createdAt,
+        );
+      }
+      return;
+    }
+    await c.from('notifications').update({'is_read': true}).eq('id', id).eq('user_id', uid);
+  }
+
+  Future<void> deleteNotification(String id) async {
+    if (isDemo) {
+      demo!.notifications.removeWhere((n) => n.id == id);
+      return;
+    }
+    await c.from('notifications').delete().eq('id', id).eq('user_id', uid);
+  }
+
+  Future<void> deleteReadNotifications() async {
+    if (isDemo) {
+      demo!.notifications.removeWhere((n) => n.isRead);
+      return;
+    }
+    await c.from('notifications').delete().eq('user_id', uid).eq('is_read', true);
+  }
+
+  Future<void> deleteAllNotifications() async {
+    if (isDemo) {
+      demo!.notifications.clear();
+      return;
+    }
+    await c.from('notifications').delete().eq('user_id', uid);
   }
 
   String _d(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

@@ -71,11 +71,17 @@ class PushNotificationService {
       });
 
       _tokenSub?.cancel();
-      _tokenSub = messaging.onRegistered.listen((newToken) {
+      // ignore: deprecated_member_use
+      _tokenSub = messaging.onTokenRefresh.listen((newToken) {
         _lastSyncedToken = newToken;
         _upsertToken(newToken);
       });
-      await messaging.register();
+      // ignore: deprecated_member_use
+      final initialToken = await messaging.getToken();
+      if (initialToken != null && initialToken.trim().isNotEmpty) {
+        _lastSyncedToken = initialToken;
+        await _upsertToken(initialToken);
+      }
     } catch (e) {
       debugPrint('PushNotificationService setup error: $e');
     }
@@ -88,12 +94,11 @@ class PushNotificationService {
     try {
       final uid = Supabase.instance.client.auth.currentUser?.id;
       if (uid == null) return;
-      final token = _lastSyncedToken;
-      if (token == null || token.trim().isEmpty) {
-        await FirebaseMessaging.instance.register();
-        return;
-      }
-      if (_lastSyncedUid == uid) return;
+      // ignore: deprecated_member_use
+      final token = _lastSyncedToken ?? await FirebaseMessaging.instance.getToken();
+      if (token == null || token.trim().isEmpty) return;
+      if (_lastSyncedToken == token && _lastSyncedUid == uid) return;
+      _lastSyncedToken = token;
       await _upsertToken(token);
       _lastSyncedUid = uid;
     } catch (e) {

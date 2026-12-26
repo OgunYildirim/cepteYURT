@@ -64,4 +64,29 @@ void main() {
     expect(afterUnlike.likedByMe, false);
     expect(afterUnlike.likeCount, initialCount);
   });
+
+  test('Bildirim tekil okundu, tümünü okundu ve tekil/toplu silme çalışır', () async {
+    final db = DemoBackend.instance;
+    db.currentRole = UserRole.student;
+    final core = CoreRepo(null, db);
+
+    final initial = await core.notifications();
+    expect(initial.length, greaterThanOrEqualTo(2));
+    final firstId = initial.first.id;
+
+    await core.markNotificationRead(firstId);
+    final afterSingleRead = await core.notifications();
+    expect(afterSingleRead.firstWhere((n) => n.id == firstId).isRead, true);
+
+    await core.markAllRead();
+    final afterAllRead = await core.notifications();
+    expect(afterAllRead.every((n) => n.isRead), true);
+
+    await core.deleteNotification(firstId);
+    final afterSingleDelete = await core.notifications();
+    expect(afterSingleDelete.any((n) => n.id == firstId), false);
+
+    await core.deleteAllNotifications();
+    expect(await core.notifications(), isEmpty);
+  });
 }

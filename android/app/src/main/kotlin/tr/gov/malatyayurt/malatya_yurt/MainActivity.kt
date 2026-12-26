@@ -156,14 +156,11 @@ class MainActivity : FlutterActivity() {
         }
         pendingPermResult?.success(false)
         pendingPermResult = result
-        val perms = mutableListOf(
+        val perms = arrayOf(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION,
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            perms.add(Manifest.permission.NEARBY_WIFI_DEVICES)
-        }
-        ActivityCompat.requestPermissions(this, perms.toTypedArray(), locationReqCode)
+        ActivityCompat.requestPermissions(this, perms, locationReqCode)
     }
 
     override fun onRequestPermissionsResult(
