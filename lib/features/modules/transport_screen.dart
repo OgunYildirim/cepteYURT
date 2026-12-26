@@ -15,6 +15,7 @@ import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../core/gsb_wifi_service.dart';
 import '../../core/motas_live_service.dart';
+import '../../core/transport_preload_service.dart';
 import '../../data/providers.dart';
 import 'motas_live_gps_panel.dart';
 
@@ -105,6 +106,8 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
   List<_SavedFavStop> _favStops = const [];
   LatLng? _myLocation;
   bool _locating = false;
+  bool _isOnline = true;
+  Timer? _connectivityTimer;
   int _liveReload = 0; // artınca alt canlı kart yeniden yüklenir
   bool _refreshingLive = false;
   Timer? _liveTimeoutTimer;
@@ -115,6 +118,14 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
   @override
   void initState() {
     super.initState();
+    final preload = TransportPreloadService.instance;
+    _myLocation = preload.userLocation;
+    if (preload.routes.isNotEmpty) {
+      _allRoutes = preload.routes;
+      _selectedRoute = preload.routes.first;
+    }
+    _isOnline = preload.isOnline;
+    if (!_isOnline) _startConnectivityRecovery();
     _timer = Timer.periodic(const Duration(seconds: 10), (_) => mounted ? setState(() {}) : null);
     _loadFavorites();
     _resolveUserLocation();
@@ -124,9 +135,24 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _connectivityTimer?.cancel();
     _liveTimeoutTimer?.cancel();
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  void _startConnectivityRecovery() {
+    if (_connectivityTimer?.isActive ?? false) return;
+    _connectivityTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
+      final online = await MotasLiveService.checkInternet();
+      if (!mounted) return;
+      if (online && !_isOnline) {
+        _connectivityTimer?.cancel();
+        _connectivityTimer = null;
+        setState(() => _isOnline = true);
+        _refreshCurrentView();
+      }
+    });
   }
 
   Future<void> _loadFavorites() async {
@@ -152,9 +178,18 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
   }
 
   Future<void> _bootstrapMotas() async {
-    final routes = await MotasLiveService.fetchAllRoutes();
-    if (mounted && routes.isNotEmpty) {
-      setState(() => _allRoutes = routes);
+    final online = await MotasLiveService.checkInternet();
+    if (!mounted) return;
+    if (!online) {
+      setState(() => _isOnline = false);
+      _startConnectivityRecovery();
+    } else {
+      _connectivityTimer?.cancel();
+      if (!_isOnline) setState(() => _isOnline = true);
+      final routes = await MotasLiveService.fetchAllRoutes();
+      if (mounted && routes.isNotEmpty) {
+        setState(() => _allRoutes = routes);
+      }
     }
     await _selectRoute(_selectedRoute);
   }
@@ -163,15 +198,35 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     _liveTimeoutTimer?.cancel();
     _refreshingLive = supportsInlineMotasWebView;
     if (!_refreshingLive) return;
-    _liveTimeoutTimer = Timer(const Duration(seconds: 10), () {
-      if (mounted && _refreshingLive) {
-        setState(() => _refreshingLive = false);
-      }
+    _liveTimeoutTimer = Timer(const Duration(seconds: 10), () async {
+      if (!mounted || !_refreshingLive) return;
+      final online = await MotasLiveService.checkInternet();
+      if (!mounted) return;
+      setState(() {
+        _refreshingLive = false;
+        _isOnline = online;
+      });
+      if (!online) _startConnectivityRecovery();
     });
   }
 
   Future<void> _refreshCurrentView() async {
+    final online = await MotasLiveService.checkInternet();
+    if (!mounted) return;
+    if (!online) {
+      setState(() {
+        _isOnline = false;
+        _refreshingLive = false;
+        _loadingRoute = false;
+        _liveArrivals = const [];
+        _liveVehiclesByVariant = const {};
+      });
+      _startConnectivityRecovery();
+      return;
+    }
+    _connectivityTimer?.cancel();
     setState(() {
+      _isOnline = true;
       _liveReload++;
       _armLiveRefresh();
     });
@@ -201,9 +256,16 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
       _loadingRoute = true;
     });
 
+    final online = await MotasLiveService.checkInternet();
+    if (!mounted) return;
     MotasLiveSchedule? live;
-    if (!kIsWeb && route.slug != 'kampus-ring') {
+    if (online && !kIsWeb && route.slug != 'kampus-ring') {
       live = await MotasLiveService.fetchSchedule(route.slug, forceRefresh: forceRefresh);
+    }
+    if (!online) {
+      _startConnectivityRecovery();
+    } else {
+      _connectivityTimer?.cancel();
     }
     live ??= MotasRouteParser.fallbackScheduleForRouteName('${route.code} ${route.name}');
 
@@ -350,8 +412,25 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
   }
 
   Future<void> _resolveUserLocation({bool askPermission = false, bool focusNearest = false}) async {
+    if (focusNearest && _myLocation != null) {
+      final stops = _activeSchedule?.stopsForDirection(_isReturnDirection) ?? const <MotasStop>[];
+      final nearest = TransportPreloadService.findNearestStop(_myLocation!, stops);
+      if (nearest != null) {
+        _pickStop(stops, nearest.index);
+        toast(
+          context,
+          AppI18n.t(
+            context,
+            'En yakın durak: ${nearest.stop.cleanName} (~${nearest.meters.round()} m)',
+            'Nearest stop: ${nearest.stop.cleanName} (~${nearest.meters.round()} m)',
+          ),
+        );
+      }
+      // Arka planda taze GPS konumunu sessizce güncelle
+      focusNearest = false;
+    }
     if (_locating) return;
-    if (mounted) setState(() => _locating = true);
+    if (mounted && _myLocation == null) setState(() => _locating = true);
     LatLng? found;
     try {
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
@@ -384,6 +463,9 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     } catch (_) {}
 
     if (!mounted) return;
+    if (found != null) {
+      TransportPreloadService.instance.userLocation = found;
+    }
     setState(() {
       if (found != null) _myLocation = found;
       _locating = false;
@@ -391,24 +473,15 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
 
     if (focusNearest && _myLocation != null) {
       final stops = _activeSchedule?.stopsForDirection(_isReturnDirection) ?? const <MotasStop>[];
-      if (stops.isNotEmpty) {
-        var bestIdx = 0;
-        var bestMeters = double.infinity;
-        const distCalc = Distance();
-        for (var i = 0; i < stops.length; i++) {
-          final m = distCalc.as(LengthUnit.Meter, _myLocation!, LatLng(stops[i].lat, stops[i].lng));
-          if (m < bestMeters) {
-            bestMeters = m;
-            bestIdx = i;
-          }
-        }
-        _pickStop(stops, bestIdx);
+      final nearest = TransportPreloadService.findNearestStop(_myLocation!, stops);
+      if (nearest != null) {
+        _pickStop(stops, nearest.index);
         toast(
           context,
           AppI18n.t(
             context,
-            'En yakın durak: ${stops[bestIdx].cleanName} (~${bestMeters.round()} m)',
-            'Nearest stop: ${stops[bestIdx].cleanName} (~${bestMeters.round()} m)',
+            'En yakın durak: ${nearest.stop.cleanName} (~${nearest.meters.round()} m)',
+            'Nearest stop: ${nearest.stop.cleanName} (~${nearest.meters.round()} m)',
           ),
         );
       }
@@ -786,6 +859,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                     onTapLine: _openLineTimesSheet,
                     onRefresh: _refreshCurrentView,
                     refreshing: _loadingRoute || _refreshingLive,
+                    isOnline: _isOnline,
                     allRoutes: _allRoutes,
                     liveArrivals: _liveArrivals,
                     liveVehiclesByVariant: _liveVehiclesByVariant,
@@ -804,7 +878,9 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                   onLiveData: (arrivals, vehiclesByVariant) {
                     if (!mounted) return;
                     _liveTimeoutTimer?.cancel();
+                    _connectivityTimer?.cancel();
                     setState(() {
+                      _isOnline = true;
                       _refreshingLive = false;
                       _liveUpdatedAt = DateTime.now();
                       _liveArrivals = arrivals;
@@ -1372,6 +1448,7 @@ class _SelectedStopApproachingCard extends StatelessWidget {
     required this.liveVehiclesByVariant,
     this.onRefresh,
     this.refreshing = false,
+    this.isOnline = true,
     this.liveUpdatedAt,
   });
 
@@ -1389,6 +1466,7 @@ class _SelectedStopApproachingCard extends StatelessWidget {
   final Map<String, List<MotasVehicle>> liveVehiclesByVariant;
   final VoidCallback? onRefresh;
   final bool refreshing;
+  final bool isOnline;
   final DateTime? liveUpdatedAt;
 
   @override
@@ -1493,7 +1571,55 @@ class _SelectedStopApproachingCard extends StatelessWidget {
               ),
           ]),
           const SizedBox(height: 8),
-          if (supportsInlineMotasWebView &&
+          if (!isOnline)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+              decoration: BoxDecoration(
+                color: AppColors.danger.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.wifi_off_rounded, color: AppColors.danger, size: 30),
+                  const SizedBox(height: 8),
+                  Text(
+                    AppI18n.t(
+                      context,
+                      'İnternet bağlantınızı kontrol edin',
+                      'Please check your internet connection',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
+                      color: AppColors.danger,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    AppI18n.t(
+                      context,
+                      'İnternet bağlantısı olmadan sefer ve canlı araç verileri gösterilemez. Bağlantı sağlandığında canlı veriden devam edilir.',
+                      'Live bus and schedule data cannot be shown offline. Live updates will resume automatically when connected.',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12, color: muted),
+                  ),
+                  if (onRefresh != null) ...[
+                    const SizedBox(height: 12),
+                    FilledButton.tonalIcon(
+                      onPressed: onRefresh,
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text(AppI18n.t(context, 'Tekrar Dene', 'Try Again')),
+                    ),
+                  ],
+                ],
+              ),
+            )
+          else if (supportsInlineMotasWebView &&
               refreshing &&
               liveArrivals.isEmpty &&
               liveVehiclesByVariant.isEmpty)

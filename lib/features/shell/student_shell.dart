@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/app_i18n.dart';
 import '../../core/core.dart';
 import '../../core/notification_service.dart';
+import '../../core/transport_preload_service.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
 import '../home/home_screen.dart';
@@ -45,6 +46,16 @@ class _StudentShellState extends ConsumerState<StudentShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final me = ref.read(meProvider);
+      final dorm = me.dormitoryId != null ? ref.read(dormMapProvider)[me.dormitoryId!] : null;
+      TransportPreloadService.instance.warmUp(
+        fallbackLat: me.registeredLat ?? dorm?.lat,
+        fallbackLng: me.registeredLng ?? dorm?.lng,
+        requestPermission: true,
+      );
+    });
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       LocalNotificationService.requestPermission();
       _mealReminderTimer = Timer.periodic(const Duration(seconds: 60), (_) => _checkMealReminder());

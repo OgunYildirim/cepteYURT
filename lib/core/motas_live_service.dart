@@ -333,7 +333,29 @@ class MotasLiveService {
   static final Map<String, MotasLiveSchedule> _cache = {};
   static List<MotasRouteSummary>? _routesCache;
   static DateTime? _routesFetchedAt;
+  static bool? lastNetworkReachable;
   static const _cacheTtl = Duration(minutes: 2);
+
+  /// İnternet ve MOTAŞ erişilebilirliğini hızlıca kontrol eder.
+  static Future<bool> checkInternet({Duration timeout = const Duration(seconds: 3)}) async {
+    if (kIsWeb) {
+      lastNetworkReachable = true;
+      return true;
+    }
+    Socket? socket;
+    try {
+      socket = await Socket.connect('motas.com.tr', 443, timeout: timeout);
+      lastNetworkReachable = true;
+      return true;
+    } catch (_) {
+      lastNetworkReachable = false;
+      return false;
+    } finally {
+      try {
+        await socket?.close();
+      } catch (_) {}
+    }
+  }
 
   /// Önbellekteki canlı hat tarifesini döner (varsa).
   static MotasLiveSchedule? getCachedSchedule(String slug) => _cache[slug];
@@ -357,12 +379,14 @@ class MotasLiveService {
       final body = await res.transform(utf8.decoder).join();
       final parsed = MotasRouteParser.parseAllRoutesFromHtml(body);
       if (parsed.isNotEmpty) {
+        lastNetworkReachable = true;
         _routesCache = parsed;
         _routesFetchedAt = DateTime.now();
         return parsed;
       }
       return _routesCache ?? MotasRouteParser.builtInKeyRoutes;
     } catch (_) {
+      lastNetworkReachable = false;
       return _routesCache ?? MotasRouteParser.builtInKeyRoutes;
     } finally {
       client.close(force: true);
@@ -391,11 +415,13 @@ class MotasLiveService {
       final body = await res.transform(utf8.decoder).join();
       final parsed = MotasRouteParser.parseSchedulesFromHtml(slug, body);
       if (parsed != null) {
+        lastNetworkReachable = true;
         _cache[slug] = parsed;
         return parsed;
       }
       return cached;
     } catch (_) {
+      lastNetworkReachable = false;
       return cached;
     } finally {
       client.close(force: true);

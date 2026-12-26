@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
+import '../auth/auth_motion.dart';
 import 'arena_ui.dart';
 import 'efootball_store.dart';
 
@@ -55,12 +57,22 @@ class EfootballTournamentScreen extends ConsumerStatefulWidget {
 }
 
 class _EfootballTournamentScreenState extends ConsumerState<EfootballTournamentScreen> with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 3, vsync: this);
+  late final TabController _tabs = TabController(
+    length: 3,
+    vsync: this,
+    animationDuration: const Duration(milliseconds: 420),
+  );
+  int _tabIndex = 0;
   Timer20? _timer;
 
   @override
   void initState() {
     super.initState();
+    _tabs.addListener(() {
+      if (mounted && _tabIndex != _tabs.index) {
+        setState(() => _tabIndex = _tabs.index);
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ref.read(efootballProvider.notifier).tick();
     });
@@ -110,123 +122,205 @@ class _EfootballTournamentScreenState extends ConsumerState<EfootballTournamentS
     final seedColor = ref.watch(appearanceProvider).seedColor;
     final registered = t.isRegistered(me.id);
 
+    final hasActiveMatch = t.currentMatchOf(me.id)?.isPlayable == true;
+
     return Scaffold(
       body: Column(children: [
-        AuraHeader(
-          style: AuraStyle.diagonalGlow,
-          seedColor: seedColor,
-          child: Row(children: [
-            IconButton(
-              tooltip: 'Geri',
-              icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
-              onPressed: () => Navigator.maybePop(context),
-            ),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Image.asset(
-                'assets/images/efootball_logo.png',
-                width: 42,
-                height: 42,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(12),
+        AnimatedBuilder(
+          animation: _tabs.animation ?? _tabs,
+          builder: (context, _) {
+            final animVal = _tabs.animation?.value ?? _tabs.index.toDouble();
+            final bracketBlend = (1.0 - (animVal - 1.0).abs()).clamp(0.0, 1.0);
+            final activeSeed = Color.lerp(seedColor, const Color(0xFF041ED6), bracketBlend)!;
+            final outerBg = Color.lerp(
+              Theme.of(context).scaffoldBackgroundColor,
+              const Color(0xFF021094),
+              bracketBlend,
+            )!;
+            final barBg = Color.lerp(
+              Theme.of(context).cardColor,
+              const Color(0xFF051BBF),
+              bracketBlend,
+            )!;
+            final barBorder = Color.lerp(
+              subtleBorderColor(context),
+              Colors.white.withValues(alpha: 0.24),
+              bracketBlend,
+            )!;
+            final unselectedFg = Color.lerp(
+              mutedTextColor(context),
+              Colors.white.withValues(alpha: 0.72),
+              bracketBlend,
+            )!;
+            final pillStart = Color.lerp(seedColor, const Color(0xFF1447FF), bracketBlend)!;
+            final pillEnd = Color.lerp(
+              Color.lerp(seedColor, Colors.black, 0.16)!,
+              const Color(0xFF00A8FF),
+              bracketBlend,
+            )!;
+
+            return ColoredBox(
+              color: outerBg,
+              child: Column(children: [
+                AuraHeader(
+                  style: AuraStyle.diagonalGlow,
+                  seedColor: activeSeed,
+                  child: Row(children: [
+                    IconButton(
+                      tooltip: 'Geri',
+                      icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                      onPressed: () => Navigator.maybePop(context),
+                    ),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.asset(
+                        'assets/images/efootball_logo.png',
+                        width: 42,
+                        height: 42,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(Icons.sports_soccer_rounded, color: Colors.white, size: 24),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(
+                          t.title.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, letterSpacing: 0.6, color: Colors.white),
+                        ),
+                        Text(
+                          t.subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11.5, color: Colors.white.withValues(alpha: 0.82)),
+                        ),
+                      ]),
+                    ),
+                    IconButton(
+                      tooltip: 'Kurallar',
+                      icon: const Icon(Icons.gavel_rounded, color: Colors.amberAccent),
+                      onPressed: () => showEfRules(context),
+                    ),
+                  ]),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: barBg,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: barBorder, width: 1.1),
+                      boxShadow: [
+                        BoxShadow(
+                          color: activeSeed.withValues(alpha: 0.14 + 0.16 * bracketBlend),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: TabBar(
+                      controller: _tabs,
+                      dividerColor: Colors.transparent,
+                      indicatorSize: TabBarIndicatorSize.tab,
+                      indicator: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [pillStart, pillEnd],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: [
+                          BoxShadow(
+                            color: pillEnd.withValues(alpha: 0.38),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      labelColor: Colors.white,
+                      unselectedLabelColor: unselectedFg,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      labelStyle: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.45, fontSize: 12),
+                      unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.3, fontSize: 11.5),
+                      tabs: [
+                        const Tab(
+                          height: 40,
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.emoji_events_outlined, size: 15),
+                            SizedBox(width: 5),
+                            Flexible(child: Text('GENEL', overflow: TextOverflow.ellipsis)),
+                          ]),
+                        ),
+                        const Tab(
+                          height: 40,
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.account_tree_rounded, size: 15),
+                            SizedBox(width: 5),
+                            Flexible(child: Text('EŞLEŞMELER', overflow: TextOverflow.ellipsis)),
+                          ]),
+                        ),
+                        Tab(
+                          height: 40,
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.sports_esports_rounded, size: 15),
+                            const SizedBox(width: 5),
+                            const Flexible(child: Text('MAÇIM', overflow: TextOverflow.ellipsis)),
+                            if (hasActiveMatch) ...[
+                              const SizedBox(width: 5),
+                              Container(
+                                width: 7,
+                                height: 7,
+                                decoration: const BoxDecoration(
+                                  color: Colors.amberAccent,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ],
+                          ]),
+                        ),
+                      ],
+                    ),
                   ),
-                  child: const Icon(Icons.sports_soccer_rounded, color: Colors.white, size: 24),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(
-                  t.title.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, letterSpacing: 0.6, color: Colors.white),
-                ),
-                Text(
-                  t.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11.5, color: Colors.white.withValues(alpha: 0.82)),
                 ),
               ]),
-            ),
-            IconButton(
-              tooltip: 'Kurallar',
-              icon: const Icon(Icons.gavel_rounded, color: Colors.amberAccent),
-              onPressed: () => showEfRules(context),
-            ),
-          ]),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-          child: Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: Theme.of(context).cardColor,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: subtleBorderColor(context)),
-            ),
-            child: TabBar(
-              controller: _tabs,
-              dividerColor: Colors.transparent,
-              indicatorSize: TabBarIndicatorSize.tab,
-              indicator: BoxDecoration(
-                color: seedColor,
-                borderRadius: BorderRadius.circular(10),
-                boxShadow: [
-                  BoxShadow(
-                    color: seedColor.withValues(alpha: 0.25),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              labelColor: Colors.white,
-              unselectedLabelColor: mutedTextColor(context),
-              labelPadding: const EdgeInsets.symmetric(horizontal: 6),
-              labelStyle: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.4, fontSize: 12),
-              unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.3, fontSize: 12),
-              tabs: const [
-                Tab(
-                  height: 38,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.info_outline_rounded, size: 15),
-                    SizedBox(width: 5),
-                    Flexible(child: Text('GENEL', overflow: TextOverflow.ellipsis)),
-                  ]),
-                ),
-                Tab(
-                  height: 38,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.account_tree_rounded, size: 15),
-                    SizedBox(width: 5),
-                    Flexible(child: Text('EŞLEŞMELER', overflow: TextOverflow.ellipsis)),
-                  ]),
-                ),
-                Tab(
-                  height: 38,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.sports_esports_rounded, size: 15),
-                    SizedBox(width: 5),
-                    Flexible(child: Text('MAÇIM', overflow: TextOverflow.ellipsis)),
-                  ]),
-                ),
-              ],
-            ),
-          ),
+            );
+          },
         ),
         Expanded(
-          child: TabBarView(controller: _tabs, children: [
-            _GeneralTab(onMsg: _msg),
-            const _BracketTab(),
-            _MyMatchTab(onApply: _openApply),
-          ]),
+          child: AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 420),
+            switchInCurve: const Interval(0.22, 1, curve: Curves.easeOutCubic),
+            switchOutCurve: const Interval(0.60, 1, curve: Curves.easeInCubic),
+            transitionBuilder: (child, anim) => MotionReveal(
+              presence: anim,
+              from: Offset(0, child.key == ValueKey(_tabIndex) ? 0.08 : -0.05),
+              child: ScaleTransition(
+                scale: anim.drive(Tween<double>(begin: 0.97, end: 1)),
+                child: child,
+              ),
+            ),
+            child: KeyedSubtree(
+              key: ValueKey(_tabIndex),
+              child: switch (_tabIndex) {
+                1 => const _BracketTab(),
+                2 => _MyMatchTab(onApply: _openApply),
+                _ => _GeneralTab(onMsg: _msg),
+              },
+            ),
+          ),
         ),
       ]),
       bottomNavigationBar: (!registered && !t.started)
@@ -541,11 +635,37 @@ class _GeneralTab extends ConsumerWidget {
 
 // ======================================================================= Eşleşmeler (eleme ağacı)
 
-class _BracketTab extends ConsumerWidget {
+class _BracketTab extends ConsumerStatefulWidget {
   const _BracketTab();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_BracketTab> createState() => _BracketTabState();
+}
+
+class _BracketTabState extends ConsumerState<_BracketTab> {
+  final TransformationController _txCtrl = TransformationController();
+  double _lastVw = 0;
+  double _lastVh = 0;
+  int _lastRoundCount = 0;
+
+  @override
+  void dispose() {
+    _txCtrl.dispose();
+    super.dispose();
+  }
+
+  void _fitToViewport(double vw, double vh, double totalW, double totalH) {
+    if (vw <= 0 || vh <= 0) return;
+    final fitScale = math.min((vw - 16) / totalW, (vh - 16) / totalH).clamp(0.14, 1.0);
+    final dx = math.max(8.0, (vw - totalW * fitScale) / 2);
+    final dy = math.max(8.0, (vh - totalH * fitScale) / 2);
+    _txCtrl.value = Matrix4.identity()
+      ..translateByDouble(dx, dy, 0, 1)
+      ..scaleByDouble(fitScale, fitScale, 1, 1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final t = ref.watch(efootballProvider);
     final me = ref.watch(meProvider);
     final muted = mutedTextColor(context);
@@ -584,101 +704,359 @@ class _BracketTab extends ConsumerWidget {
       ]);
     }
 
-    const cw = 176.0, gap = 38.0, ch = 70.0, slot = 88.0;
-    final rounds = t.rounds;
-    final h = rounds.first.length * slot;
-    final w = rounds.length * (cw + gap) - gap;
+    const cw = 166.0;
+    const gap = 30.0;
+    const ch = 66.0;
+    const slot = 80.0;
+    const centerW = 190.0;
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.all(16),
-      child: SizedBox(
-        width: w,
-        child: Column(children: [
-          Row(children: [
-            for (var r = 0; r < rounds.length; r++)
-              SizedBox(
-                width: cw + (r == rounds.length - 1 ? 0 : gap),
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(
-                    t.roundName(r),
-                    style: TextStyle(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 12,
-                      letterSpacing: 1,
-                      color: r == rounds.length - 1 ? AppColors.apricot : AppColors.primary,
-                    ),
-                  ),
-                ),
-              ),
-          ]),
-          Expanded(
-            child: SingleChildScrollView(
-              child: SizedBox(
-                height: h,
-                width: w,
-                child: Stack(children: [
-                  Positioned.fill(child: CustomPaint(painter: _BracketLines(rounds, cw, gap, h))),
-                  for (var r = 0; r < rounds.length; r++)
-                    for (var i = 0; i < rounds[r].length; i++)
-                      Positioned(
-                        left: r * (cw + gap),
-                        top: (i + 0.5) * h / rounds[r].length - ch / 2,
-                        width: cw,
-                        height: ch,
-                        child: _MatchTile(match: rounds[r][i], t: t, myId: me.id),
-                      ),
-                ]),
+    final rounds = t.rounds;
+    final sideRounds = rounds.length - 1;
+    final halfFirstCount = math.max(1, (rounds.first.length / 2).ceil());
+    final h = math.max(360.0, halfFirstCount * slot);
+    final totalW = sideRounds == 0
+        ? centerW
+        : (sideRounds * 2) * (cw + gap) + centerW;
+    final finalMatch = rounds.last.first;
+    final champion = t.championId != null ? t.player(t.championId) : null;
+
+    Widget headerLabel(String text, {bool isCenter = false}) => Text(
+          text,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontWeight: FontWeight.w900,
+            fontSize: isCenter ? 12.5 : 11,
+            letterSpacing: 1.1,
+            color: isCenter ? Colors.amberAccent : Colors.white.withValues(alpha: 0.85),
+          ),
+        );
+
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF021094), Color(0xFF0625E3), Color(0xFF0212A3)],
+        ),
+      ),
+      child: Stack(children: [
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment.center,
+                radius: 0.85,
+                colors: [
+                  const Color(0xFF2855FF).withValues(alpha: 0.35),
+                  Colors.transparent,
+                ],
               ),
             ),
           ),
+        ),
+        Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+            child: Row(children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+                ),
+                child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.emoji_events_rounded, color: Colors.amberAccent, size: 15),
+                  SizedBox(width: 6),
+                  Text(
+                    'FİNAL YOLU',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 11.5, letterSpacing: 1.1),
+                  ),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.amberAccent,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.star_rounded, color: Color(0xFF021094), size: 13),
+                  SizedBox(width: 3),
+                  Text(
+                    'Sen',
+                    style: TextStyle(color: Color(0xFF021094), fontWeight: FontWeight.w900, fontSize: 11),
+                  ),
+                ]),
+              ),
+              const Spacer(),
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => _fitToViewport(_lastVw, _lastVh, totalW, h + 44),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+                  ),
+                  child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.fit_screen_rounded, color: Colors.white, size: 14),
+                    SizedBox(width: 5),
+                    Text(
+                      'Sığdır',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white),
+                    ),
+                  ]),
+                ),
+              ),
+            ]),
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final vw = constraints.maxWidth;
+                final vh = constraints.maxHeight;
+                final totalH = h + 44;
+                final fitScale = math.min((vw - 16) / totalW, (vh - 16) / totalH).clamp(0.14, 1.0);
+                if ((_lastVw - vw).abs() > 2 ||
+                    (_lastVh - vh).abs() > 2 ||
+                    _lastRoundCount != rounds.length) {
+                  _lastVw = vw;
+                  _lastVh = vh;
+                  _lastRoundCount = rounds.length;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) _fitToViewport(vw, vh, totalW, totalH);
+                  });
+                }
+                return InteractiveViewer(
+                  transformationController: _txCtrl,
+                  constrained: false,
+                  boundaryMargin: const EdgeInsets.all(140),
+                  minScale: math.min(0.12, fitScale * 0.85),
+                  maxScale: 2.5,
+                  child: SizedBox(
+                    width: totalW,
+                    height: totalH,
+                    child: Column(children: [
+                        SizedBox(
+                          height: 30,
+                          child: Row(children: [
+                            for (var r = 0; r < sideRounds; r++) ...[
+                              SizedBox(width: cw, child: headerLabel(t.roundName(r))),
+                              const SizedBox(width: gap),
+                            ],
+                            SizedBox(width: centerW, child: headerLabel('FİNAL', isCenter: true)),
+                            for (var r = sideRounds - 1; r >= 0; r--) ...[
+                              const SizedBox(width: gap),
+                              SizedBox(width: cw, child: headerLabel(t.roundName(r))),
+                            ],
+                          ]),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          height: h,
+                          width: totalW,
+                          child: Stack(children: [
+                            Positioned.fill(
+                              child: CustomPaint(
+                                painter: _SymmetricBracketLines(
+                                  rounds: rounds,
+                                  cw: cw,
+                                  gap: gap,
+                                  centerW: centerW,
+                                  h: h,
+                                ),
+                              ),
+                            ),
+                            // Sol Kanat (soldan merkeze)
+                            for (var r = 0; r < sideRounds; r++)
+                              for (var i = 0; i < rounds[r].length ~/ 2; i++)
+                                Positioned(
+                                  left: r * (cw + gap),
+                                  top: (i + 0.5) * h / (rounds[r].length / 2) - ch / 2,
+                                  width: cw,
+                                  height: ch,
+                                  child: _MatchTile(match: rounds[r][i], t: t, myId: me.id),
+                                ),
+                            // Sağ Kanat (sağdan merkeze)
+                            for (var r = sideRounds - 1; r >= 0; r--)
+                              for (var i = rounds[r].length ~/ 2; i < rounds[r].length; i++)
+                                Positioned(
+                                  left: sideRounds * (cw + gap) +
+                                      centerW +
+                                      gap +
+                                      (sideRounds - 1 - r) * (cw + gap),
+                                  top: ((i - rounds[r].length ~/ 2) + 0.5) *
+                                          h /
+                                          (rounds[r].length / 2) -
+                                      ch / 2,
+                                  width: cw,
+                                  height: ch,
+                                  child: _MatchTile(match: rounds[r][i], t: t, myId: me.id),
+                                ),
+                            // Merkez: FİNAL YOLU + FİNAL Maçı
+                            Positioned(
+                              left: sideRounds * (cw + gap),
+                              top: h / 2 - 122,
+                              width: centerW,
+                              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                const Text(
+                                  'FİNAL\nYOLU',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 28,
+                                    height: 0.95,
+                                    letterSpacing: 1.5,
+                                    shadows: [
+                                      Shadow(color: Color(0x88000000), blurRadius: 12, offset: Offset(0, 3)),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                SizedBox(
+                                  width: centerW,
+                                  height: ch + 6,
+                                  child: _MatchTile(match: finalMatch, t: t, myId: me.id, isFinal: true),
+                                ),
+                                if (champion != null) ...[
+                                  const SizedBox(height: 10),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: Colors.amberAccent,
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      '🏆 ${champion.name}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Color(0xFF02119E),
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 11.5,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ]),
+                            ),
+                          ]),
+                        ),
+                      ]),
+                    ),
+                );
+              },
+            ),
+          ),
         ]),
-      ),
+      ]),
     );
   }
 }
 
-class _BracketLines extends CustomPainter {
-  _BracketLines(this.rounds, this.cw, this.gap, this.h);
+class _SymmetricBracketLines extends CustomPainter {
+  _SymmetricBracketLines({
+    required this.rounds,
+    required this.cw,
+    required this.gap,
+    required this.centerW,
+    required this.h,
+  });
+
   final List<List<EfMatch>> rounds;
-  final double cw, gap, h;
+  final double cw;
+  final double gap;
+  final double centerW;
+  final double h;
 
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
-      ..color = AppColors.primary.withValues(alpha: 0.35)
+      ..color = Colors.white.withValues(alpha: 0.34)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6;
-    for (var r = 0; r < rounds.length - 1; r++) {
-      final n = rounds[r].length;
-      for (var i = 0; i < n; i++) {
-        final y = (i + 0.5) * h / n;
-        final ty = ((i ~/ 2) + 0.5) * h / (n ~/ 2);
-        final x1 = r * (cw + gap) + cw;
-        final x2 = (r + 1) * (cw + gap);
-        final mid = x1 + gap / 2;
-        canvas.drawPath(
-          Path()
-            ..moveTo(x1, y)
-            ..lineTo(mid, y)
-            ..lineTo(mid, ty)
-            ..lineTo(x2, ty),
-          p,
-        );
+      ..strokeWidth = 1.7;
+
+    final sideRounds = rounds.length - 1;
+    if (sideRounds <= 0) return;
+
+    // Sol kanat bağlantıları
+    for (var r = 0; r < sideRounds; r++) {
+      final halfN = rounds[r].length ~/ 2;
+      final x1 = r * (cw + gap) + cw;
+      final x2 = (r + 1) * (cw + gap);
+      final mid = x1 + gap / 2;
+      if (r < sideRounds - 1) {
+        for (var i = 0; i < halfN; i++) {
+          final y = (i + 0.5) * h / halfN;
+          final ty = ((i ~/ 2) + 0.5) * h / (halfN ~/ 2);
+          canvas.drawPath(
+            Path()
+              ..moveTo(x1, y)
+              ..lineTo(mid, y)
+              ..lineTo(mid, ty)
+              ..lineTo(x2, ty),
+            p,
+          );
+        }
+      } else {
+        // Yarı final -> Merkez final kartı
+        final y = h / 2;
+        canvas.drawLine(Offset(x1, y), Offset(x2, y), p);
+      }
+    }
+
+    // Sağ kanat bağlantıları (sağdan sola merkeze)
+    final rightStart = sideRounds * (cw + gap) + centerW + gap;
+    for (var r = 0; r < sideRounds; r++) {
+      final halfN = rounds[r].length ~/ 2;
+      final colIndexFromLeft = sideRounds - 1 - r;
+      final cardLeft = rightStart + colIndexFromLeft * (cw + gap);
+      final x1 = cardLeft;
+      final x2 = cardLeft - gap;
+      final mid = x1 - gap / 2;
+      if (r < sideRounds - 1) {
+        for (var i = 0; i < halfN; i++) {
+          final y = (i + 0.5) * h / halfN;
+          final ty = ((i ~/ 2) + 0.5) * h / (halfN ~/ 2);
+          canvas.drawPath(
+            Path()
+              ..moveTo(x1, y)
+              ..lineTo(mid, y)
+              ..lineTo(mid, ty)
+              ..lineTo(x2, ty),
+            p,
+          );
+        }
+      } else {
+        // Sağ yarı final -> Merkez final kartı
+        final y = h / 2;
+        canvas.drawLine(Offset(x1, y), Offset(x2, y), p);
       }
     }
   }
 
   @override
-  bool shouldRepaint(covariant _BracketLines old) => true;
+  bool shouldRepaint(covariant _SymmetricBracketLines old) => true;
 }
 
 class _MatchTile extends StatelessWidget {
-  const _MatchTile({required this.match, required this.t, required this.myId});
+  const _MatchTile({
+    required this.match,
+    required this.t,
+    required this.myId,
+    this.isFinal = false,
+  });
+
   final EfMatch match;
   final EfTournament t;
   final String myId;
+  final bool isFinal;
 
   String _name(String? id) {
     if (id == null) return '—';
@@ -690,40 +1068,59 @@ class _MatchTile extends StatelessWidget {
     final win = match.decided && match.winnerId == id && id != null && id != kEfBye;
     final lose = match.decided && !win;
     final isMe = id == myId;
-    final muted = mutedTextColor(context);
-    final ink = Theme.of(context).colorScheme.onSurface;
-    final roleColor = isMe ? AppColors.primary : muted;
+    final baseText = (lose || id == null || id == kEfBye)
+        ? Colors.white.withValues(alpha: 0.45)
+        : Colors.white;
+    final roleColor = isMe
+        ? const Color(0xFF021094)
+        : (win ? const Color(0xFF69F0AE) : Colors.white.withValues(alpha: 0.72));
+
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-        decoration: win
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: isMe
             ? BoxDecoration(
-                color: AppColors.success.withValues(alpha: 0.13),
-                borderRadius: BorderRadius.circular(8),
+                color: Colors.amberAccent,
+                borderRadius: BorderRadius.circular(7),
               )
-            : null,
+            : (win
+                ? BoxDecoration(
+                    color: const Color(0xFF00E676).withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(7),
+                  )
+                : null),
         child: Row(children: [
           Icon(
             isHome ? Icons.home_rounded : Icons.flight_rounded,
             size: 12.5,
-            color: win ? AppColors.success : roleColor,
+            color: roleColor,
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 5),
           Expanded(
             child: Text(
               _name(id),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12,
-                fontWeight: win || isMe ? FontWeight.w900 : FontWeight.w600,
-                color: win
-                    ? AppColors.success
-                    : (lose || id == null || id == kEfBye ? muted : (isMe ? AppColors.primary : ink)),
+                fontSize: 11.5,
+                fontWeight: win || isMe ? FontWeight.w900 : FontWeight.w700,
+                color: isMe
+                    ? const Color(0xFF021094)
+                    : (win ? const Color(0xFF69F0AE) : baseText),
               ),
             ),
           ),
-          if (win) const Icon(Icons.check_circle_rounded, size: 13.5, color: AppColors.success),
+          if (isMe)
+            const Padding(
+              padding: EdgeInsets.only(left: 2),
+              child: Icon(Icons.star_rounded, size: 13, color: Color(0xFF021094)),
+            ),
+          if (win)
+            Icon(
+              Icons.check_circle_rounded,
+              size: 13,
+              color: isMe ? const Color(0xFF021094) : const Color(0xFF69F0AE),
+            ),
         ]),
       ),
     );
@@ -731,12 +1128,13 @@ class _MatchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mine = match.isPlayable && match.involves(myId);
+    final involvesMe = match.involves(myId);
+    final mine = match.isPlayable && involvesMe;
     final decided = match.decided;
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         onTap: () {
           if (mine) {
             Navigator.push(context, MaterialPageRoute(builder: (_) => EfootballMatchRoomScreen(matchId: match.id)));
@@ -745,22 +1143,36 @@ class _MatchTile extends StatelessWidget {
           }
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
           decoration: BoxDecoration(
-            color: mine
-                ? AppColors.primary.withValues(alpha: 0.08)
-                : (decided ? AppColors.success.withValues(alpha: 0.03) : Theme.of(context).cardColor),
-            borderRadius: BorderRadius.circular(14),
+            color: involvesMe
+                ? const Color(0xFF1A45FF)
+                : (isFinal ? const Color(0xFF0D30EB) : const Color(0xFF0A24C4)),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: mine
-                  ? AppColors.primary
-                  : (decided ? AppColors.success.withValues(alpha: 0.35) : subtleBorderColor(context)),
-              width: mine ? 1.6 : 1,
+              color: involvesMe
+                  ? Colors.amberAccent
+                  : (isFinal
+                      ? Colors.amberAccent.withValues(alpha: 0.78)
+                      : (decided
+                          ? const Color(0xFF69F0AE).withValues(alpha: 0.5)
+                          : Colors.white.withValues(alpha: 0.22))),
+              width: involvesMe ? 2.4 : (isFinal ? 1.6 : 1),
             ),
+            boxShadow: [
+              BoxShadow(
+                color: involvesMe
+                    ? Colors.amberAccent.withValues(alpha: 0.5)
+                    : Colors.black.withValues(alpha: 0.22),
+                blurRadius: involvesMe ? 14 : 8,
+                spreadRadius: involvesMe ? 1 : 0,
+                offset: involvesMe ? Offset.zero : const Offset(0, 3),
+              ),
+            ],
           ),
           child: Column(children: [
             _row(context, match.homeId, isHome: true),
-            Divider(height: 2, color: subtleBorderColor(context)),
+            Divider(height: 2, color: Colors.white.withValues(alpha: 0.14)),
             _row(context, match.awayId, isHome: false),
           ]),
         ),
