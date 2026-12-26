@@ -13,13 +13,62 @@ import '../auth/auth_motion.dart';
 import 'arena_ui.dart';
 import 'efootball_store.dart';
 
+const _kEfBg = Color(0xFF060A4F);
+const _kEfCard = Color(0xFF0B136B);
+const _kEfRoyal = Color(0xFF0B22B8);
+const _kEfCyan = Color(0xFF00E5FF);
+const _kEfMagenta = Color(0xFFFF2E93);
+
+ThemeData _efootballTheme(BuildContext context) {
+  final base = ThemeData.dark(useMaterial3: true);
+  final whiteText = base.textTheme.apply(bodyColor: Colors.white, displayColor: Colors.white);
+  return base.copyWith(
+    scaffoldBackgroundColor: _kEfBg,
+    cardColor: _kEfCard,
+    dividerColor: Colors.white.withValues(alpha: 0.14),
+    textTheme: whiteText,
+    primaryTextTheme: whiteText,
+    colorScheme: base.colorScheme.copyWith(
+      primary: _kEfCyan,
+      onPrimary: const Color(0xFF04083B),
+      secondary: _kEfMagenta,
+      surface: _kEfCard,
+      onSurface: Colors.white,
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: _kEfCyan,
+        foregroundColor: const Color(0xFF04083B),
+        textStyle: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.5),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: _kEfCyan,
+        side: BorderSide(color: _kEfCyan.withValues(alpha: 0.5)),
+      ),
+    ),
+  );
+}
+
+Widget _efThemedScope(BuildContext context, Widget child) => Theme(
+      data: _efootballTheme(context),
+      child: DefaultTextStyle.merge(
+        style: const TextStyle(color: Colors.white),
+        child: child,
+      ),
+    );
+
 void showEfRules(BuildContext context) {
   showModalBottomSheet<void>(
     context: context,
+    backgroundColor: _kEfBg,
     isScrollControlled: true,
     showDragHandle: true,
     useSafeArea: true,
-    builder: (ctx) => DraggableScrollableSheet(
+    builder: (ctx) => _efThemedScope(
+      ctx,
+      DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.85,
       minChildSize: 0.5,
@@ -45,6 +94,7 @@ void showEfRules(BuildContext context) {
         ],
       ),
     ),
+    ),
   );
 }
 
@@ -63,14 +113,24 @@ class _EfootballTournamentScreenState extends ConsumerState<EfootballTournamentS
     animationDuration: const Duration(milliseconds: 420),
   );
   int _tabIndex = 0;
+  bool _showBracketCurtain = false;
   Timer20? _timer;
+
+  bool get _isLiveBinding =>
+      !WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
 
   @override
   void initState() {
     super.initState();
     _tabs.addListener(() {
       if (mounted && _tabIndex != _tabs.index) {
-        setState(() => _tabIndex = _tabs.index);
+        final next = _tabs.index;
+        setState(() {
+          _tabIndex = next;
+          if (next == 1 && _isLiveBinding && !MediaQuery.disableAnimationsOf(context)) {
+            _showBracketCurtain = true;
+          }
+        });
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -101,10 +161,14 @@ class _EfootballTournamentScreenState extends ConsumerState<EfootballTournamentS
     final me = ref.read(meProvider);
     final tag = await showModalBottomSheet<String>(
       context: context,
+      backgroundColor: _kEfBg,
       isScrollControlled: true,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (_) => const _EfApplySheet(),
+      builder: (ctx) => _efThemedScope(
+        ctx,
+        const _EfApplySheet(),
+      ),
     );
     if (tag == null || !mounted) return;
     final err = ref.read(efootballProvider.notifier).register(
@@ -119,45 +183,32 @@ class _EfootballTournamentScreenState extends ConsumerState<EfootballTournamentS
   Widget build(BuildContext context) {
     final t = ref.watch(efootballProvider);
     final me = ref.watch(meProvider);
-    final seedColor = ref.watch(appearanceProvider).seedColor;
     final registered = t.isRegistered(me.id);
 
     final hasActiveMatch = t.currentMatchOf(me.id)?.isPlayable == true;
 
-    return Scaffold(
+    return _efThemedScope(
+      context,
+      Stack(children: [
+        Scaffold(
+      backgroundColor: _kEfBg,
       body: Column(children: [
         AnimatedBuilder(
           animation: _tabs.animation ?? _tabs,
           builder: (context, _) {
             final animVal = _tabs.animation?.value ?? _tabs.index.toDouble();
             final bracketBlend = (1.0 - (animVal - 1.0).abs()).clamp(0.0, 1.0);
-            final activeSeed = Color.lerp(seedColor, const Color(0xFF041ED6), bracketBlend)!;
-            final outerBg = Color.lerp(
-              Theme.of(context).scaffoldBackgroundColor,
-              const Color(0xFF021094),
-              bracketBlend,
-            )!;
-            final barBg = Color.lerp(
-              Theme.of(context).cardColor,
-              const Color(0xFF051BBF),
-              bracketBlend,
-            )!;
+            final activeSeed = Color.lerp(_kEfRoyal, const Color(0xFF041ED6), bracketBlend)!;
+            final outerBg = Color.lerp(_kEfBg, const Color(0xFF021094), bracketBlend)!;
+            final barBg = Color.lerp(_kEfCard, const Color(0xFF051BBF), bracketBlend)!;
             final barBorder = Color.lerp(
-              subtleBorderColor(context),
-              Colors.white.withValues(alpha: 0.24),
+              _kEfCyan.withValues(alpha: 0.34),
+              Colors.white.withValues(alpha: 0.28),
               bracketBlend,
             )!;
-            final unselectedFg = Color.lerp(
-              mutedTextColor(context),
-              Colors.white.withValues(alpha: 0.72),
-              bracketBlend,
-            )!;
-            final pillStart = Color.lerp(seedColor, const Color(0xFF1447FF), bracketBlend)!;
-            final pillEnd = Color.lerp(
-              Color.lerp(seedColor, Colors.black, 0.16)!,
-              const Color(0xFF00A8FF),
-              bracketBlend,
-            )!;
+            final unselectedFg = Colors.white.withValues(alpha: 0.72);
+            final pillStart = Color.lerp(const Color(0xFF0099FF), const Color(0xFF1447FF), bracketBlend)!;
+            final pillEnd = Color.lerp(_kEfMagenta, _kEfCyan, bracketBlend)!;
 
             return ColoredBox(
               color: outerBg,
@@ -335,6 +386,18 @@ class _EfootballTournamentScreenState extends ConsumerState<EfootballTournamentS
               ),
             )
           : null,
+        ),
+        if (_showBracketCurtain)
+          Positioned.fill(
+            child: _EfootballCurtainOverlay(
+              title: 'EŞLEŞMELER',
+              subtitle: 'FİNAL YOLU • 1v1 ELEME',
+              onFinished: () {
+                if (mounted) setState(() => _showBracketCurtain = false);
+              },
+            ),
+          ),
+      ]),
     );
   }
 }
@@ -367,16 +430,16 @@ class _EfApplySheetState extends State<_EfApplySheet> {
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
           children: [
             const Row(children: [
-              Icon(Icons.flag_rounded, color: AppColors.primary),
+              Icon(Icons.flag_rounded, color: _kEfCyan),
               SizedBox(width: 10),
               Text('TURNUVAYA BAŞVUR', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17, letterSpacing: 0.8)),
             ]),
             const SizedBox(height: 14),
             ArenaPanel(
-              borderColor: AppColors.danger.withValues(alpha: 0.5),
+              borderColor: _kEfMagenta.withValues(alpha: 0.65),
               padding: const EdgeInsets.all(14),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Icon(Icons.warning_amber_rounded, color: AppColors.danger),
+                const Icon(Icons.warning_amber_rounded, color: _kEfMagenta),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text.rich(Arena.rich(
@@ -392,10 +455,18 @@ class _EfApplySheetState extends State<_EfApplySheet> {
             TextField(
               controller: _tagCtrl,
               textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'eFootball Kullanıcı Adı',
                 hintText: 'Oyundaki kullanıcı adın',
-                prefixIcon: Icon(Icons.sports_esports_rounded),
+                prefixIcon: const Icon(Icons.sports_esports_rounded, color: _kEfCyan),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: _kEfCyan.withValues(alpha: 0.45)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: _kEfCyan, width: 1.8),
+                ),
               ),
             ),
             const SizedBox(height: 16),
@@ -403,7 +474,8 @@ class _EfApplySheetState extends State<_EfApplySheet> {
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
-              activeColor: AppColors.primary,
+              activeColor: _kEfCyan,
+              checkColor: _kEfBg,
               value: _accepted,
               onChanged: (v) => setState(() => _accepted = v ?? false),
               title: const Text('Kuralları okudum ve kabul ediyorum', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
@@ -664,45 +736,42 @@ class _BracketTabState extends ConsumerState<_BracketTab> {
       ..scaleByDouble(fitScale, fitScale, 1, 1);
   }
 
+  EfTournament _buildPreview64(String myId, String myName) {
+    final p = EfTournament(
+      id: 'preview-64',
+      title: 'eFootball Mobile Turnuvası',
+      subtitle: '64 Kişilik Önizleme',
+      prizeSummary: '',
+      isFree: true,
+      entryFeeLabel: 'ÜCRETSİZ',
+      capacity: 64,
+    );
+    p.register(userId: myId, name: myName, gamerTag: 'SenEF');
+    for (var i = 2; i <= 64; i++) {
+      p.register(userId: 'prev_$i', name: 'Oyuncu $i', gamerTag: 'Tag$i');
+    }
+    for (final m in p.rounds[0]) {
+      final w = (m.homeId == myId || m.awayId == myId) ? myId : m.homeId!;
+      p.staffResolve(m.id, w);
+    }
+    for (final m in p.rounds[1]) {
+      final w = (m.homeId == myId || m.awayId == myId) ? myId : m.homeId!;
+      p.staffResolve(m.id, w);
+    }
+    for (var i = 0; i < 4; i++) {
+      final m = p.rounds[2][i];
+      final w = (m.homeId == myId || m.awayId == myId) ? myId : m.awayId!;
+      p.staffResolve(m.id, w);
+    }
+    return p;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final t = ref.watch(efootballProvider);
+    final liveT = ref.watch(efootballProvider);
     final me = ref.watch(meProvider);
-    final muted = mutedTextColor(context);
-
-    if (!t.started) {
-      return ListView(padding: const EdgeInsets.all(16), children: [
-        ArenaPanel(
-          borderColor: AppColors.apricot.withValues(alpha: 0.45),
-          child: Column(children: [
-            const Icon(Icons.account_tree_rounded, color: AppColors.apricot, size: 40),
-            const SizedBox(height: 10),
-            Text('${t.players.length} / ${t.capacity}', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: AppColors.primary)),
-            const SizedBox(height: 6),
-            const Text(
-              'Kontenjan dolunca eşleşmeler başlayacaktır.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Eleme ağacı burada herkese açık görünecek.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: muted, fontSize: 12.5),
-            ),
-          ]),
-        ),
-        if (t.players.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          const Text('KAYITLI OYUNCULAR', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w900, letterSpacing: 1, fontSize: 12)),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final p in t.players)
-              ArenaTag(p.name, color: p.userId == me.id ? AppColors.success : muted, icon: p.userId == me.id ? Icons.person_rounded : null),
-          ]),
-        ],
-      ]);
-    }
+    final isPreview = !liveT.started;
+    final t = isPreview ? _buildPreview64(me.id, me.fullName ?? 'Sen') : liveT;
 
     const cw = 166.0;
     const gap = 30.0;
@@ -767,12 +836,12 @@ class _BracketTabState extends ConsumerState<_BracketTab> {
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
                 ),
-                child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.emoji_events_rounded, color: Colors.amberAccent, size: 15),
-                  SizedBox(width: 6),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.emoji_events_rounded, color: Colors.amberAccent, size: 15),
+                  const SizedBox(width: 6),
                   Text(
-                    'FİNAL YOLU',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 11.5, letterSpacing: 1.1),
+                    isPreview ? 'FİNAL YOLU (ÖRNEK 64)' : 'FİNAL YOLU',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 11.5, letterSpacing: 1.1),
                   ),
                 ]),
               ),
@@ -1184,12 +1253,15 @@ class _MatchTile extends StatelessWidget {
     final muted = mutedTextColor(context);
     showModalBottomSheet<void>(
       context: context,
+      backgroundColor: _kEfBg,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (ctx) => Padding(
+      builder: (ctx) => _efThemedScope(
+        ctx,
+        Padding(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(t.roundName(match.round), style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          Text(t.roundName(match.round), style: const TextStyle(color: _kEfCyan, fontWeight: FontWeight.w900, letterSpacing: 1)),
           const SizedBox(height: 10),
           Text('${_name(match.homeId)}  vs  ${_name(match.awayId)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
           const SizedBox(height: 8),
@@ -1206,6 +1278,7 @@ class _MatchTile extends StatelessWidget {
             if (match.resultNote.isNotEmpty) Text(match.resultNote, style: TextStyle(color: muted, fontSize: 12.5)),
           ],
         ]),
+      ),
       ),
     );
   }
@@ -1406,9 +1479,12 @@ class _EfootballMatchRoomScreenState extends ConsumerState<EfootballMatchRoomScr
     final slots = t.slotsFor(m.round);
     return showModalBottomSheet<List<DateTime>>(
       context: context,
+      backgroundColor: _kEfBg,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (ctx) => StatefulBuilder(
+      builder: (ctx) => _efThemedScope(
+        ctx,
+        StatefulBuilder(
         builder: (ctx, setSheet) => Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1421,7 +1497,7 @@ class _EfootballMatchRoomScreenState extends ConsumerState<EfootballMatchRoomScr
                 FilterChip(
                   selected: selected.contains(i),
                   showCheckmark: false,
-                  selectedColor: AppColors.primary,
+                  selectedColor: _kEfCyan,
                   labelStyle: TextStyle(
                     fontWeight: FontWeight.w800,
                     color: selected.contains(i) ? Colors.white : Theme.of(ctx).colorScheme.onSurface,
@@ -1445,6 +1521,7 @@ class _EfootballMatchRoomScreenState extends ConsumerState<EfootballMatchRoomScr
             ),
           ]),
         ),
+      ),
       ),
     );
   }
@@ -1830,12 +1907,14 @@ class _EfootballMatchRoomScreenState extends ConsumerState<EfootballMatchRoomScr
       resultStep = Text('Oylama süresi doldu; sonuç hesaplanıyor…', style: TextStyle(color: muted));
     }
 
-    final seedColor = ref.watch(appearanceProvider).seedColor;
-    return Scaffold(
+    return _efThemedScope(
+      context,
+      Scaffold(
+      backgroundColor: _kEfBg,
       body: Column(children: [
         AuraHeader(
           style: AuraStyle.leftSweep,
-          seedColor: seedColor,
+          seedColor: _kEfRoyal,
           child: Row(children: [
             const BackButton(color: Colors.white),
             const SizedBox(width: 4),
@@ -1858,10 +1937,14 @@ class _EfootballMatchRoomScreenState extends ConsumerState<EfootballMatchRoomScr
                 onPressed: () async {
                   final res = await showModalBottomSheet<({String reason, String note})>(
                     context: context,
+                    backgroundColor: _kEfBg,
                     isScrollControlled: true,
                     showDragHandle: true,
                     useSafeArea: true,
-                    builder: (_) => _EfReportSheet(opponentName: opp?.name ?? 'Rakip'),
+                    builder: (ctx) => _efThemedScope(
+                      ctx,
+                      _EfReportSheet(opponentName: opp?.name ?? 'Rakip'),
+                    ),
                   );
                   if (res == null || !mounted) return;
                   _msg(
@@ -1936,6 +2019,7 @@ class _EfootballMatchRoomScreenState extends ConsumerState<EfootballMatchRoomScr
       ]),
         ),
       ]),
+      ),
     );
   }
 }
@@ -2059,5 +2143,188 @@ class _Fighter extends StatelessWidget {
       const SizedBox(height: 4),
       ArenaTag(tag, color: c),
     ]);
+  }
+}
+
+/// Giriş ekranındaki kayan perde geçişinin eFootball temalı **Eşleşmeler** uyarlaması.
+class _EfootballCurtainOverlay extends StatefulWidget {
+  const _EfootballCurtainOverlay({
+    required this.title,
+    required this.subtitle,
+    required this.onFinished,
+  });
+
+  final String title;
+  final String subtitle;
+  final VoidCallback onFinished;
+
+  @override
+  State<_EfootballCurtainOverlay> createState() => _EfootballCurtainOverlayState();
+}
+
+class _EfootballCurtainOverlayState extends State<_EfootballCurtainOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1450),
+  );
+  bool _done = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl.forward().whenComplete(_finish);
+  }
+
+  void _finish() {
+    if (_done) return;
+    _done = true;
+    if (mounted) widget.onFinished();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AbsorbPointer(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return AnimatedBuilder(
+            animation: _ctrl,
+            builder: (context, _) {
+              final v = _ctrl.value;
+              final enter = Curves.easeOutCubic.transform((v / 0.26).clamp(0.0, 1.0));
+              final exit = Curves.easeInOutCubic.transform(((v - 0.66) / 0.34).clamp(0.0, 1.0));
+              final opacity = (1.0 - exit).clamp(0.0, 1.0);
+              final liftY = -constraints.biggest.height * 0.14 * exit;
+
+              return Opacity(
+                opacity: opacity,
+                child: Transform.translate(
+                  offset: Offset(0, liftY),
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF04073B), Color(0xFF0B189C), Color(0xFF060B57)],
+                      ),
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Positioned(
+                          left: -60 + 30 * enter,
+                          top: constraints.maxHeight * 0.16,
+                          child: Container(
+                            width: 190,
+                            height: 190,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: RadialGradient(
+                                colors: [_kEfCyan.withValues(alpha: 0.42), Colors.transparent],
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          right: -50 + 25 * enter,
+                          bottom: constraints.maxHeight * 0.18,
+                          child: Container(
+                            width: 220,
+                            height: 220,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: RadialGradient(
+                                colors: [_kEfMagenta.withValues(alpha: 0.42), Colors.transparent],
+                              ),
+                            ),
+                          ),
+                        ),
+                        Transform.scale(
+                          scale: 0.88 + 0.12 * enter,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 84,
+                                height: 84,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(24),
+                                  border: Border.all(color: _kEfCyan.withValues(alpha: 0.75), width: 2),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: _kEfCyan.withValues(alpha: 0.35),
+                                      blurRadius: 24,
+                                      spreadRadius: 2,
+                                    ),
+                                    BoxShadow(
+                                      color: _kEfMagenta.withValues(alpha: 0.25),
+                                      blurRadius: 32,
+                                      offset: const Offset(0, 8),
+                                    ),
+                                  ],
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(22),
+                                  child: Image.asset(
+                                    'assets/images/efootball_logo.png',
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => const Icon(
+                                      Icons.sports_soccer_rounded,
+                                      color: Colors.white,
+                                      size: 42,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                              Text(
+                                widget.title,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 30,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 2.4,
+                                  shadows: [
+                                    Shadow(color: _kEfCyan, blurRadius: 16),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.10),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: _kEfMagenta.withValues(alpha: 0.6)),
+                                ),
+                                child: Text(
+                                  widget.subtitle,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.5,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
   }
 }

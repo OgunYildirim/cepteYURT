@@ -66,7 +66,8 @@ class CompetitionsScreen extends ConsumerWidget {
           _ArenaCard(
             icon: Icons.sports_soccer_rounded,
             logoAsset: 'assets/images/efootball_logo.png',
-            colors: [seedColor, AppColors.info],
+            colors: const [Color(0xFF00E5FF), Color(0xFFFF2E93)],
+            efootballTheme: true,
             title: ef.title,
             isFree: ef.isFree,
             feeLabel: ef.entryFeeLabel,
@@ -140,6 +141,7 @@ class _ArenaCard extends StatelessWidget {
     required this.icon,
     this.logoAsset,
     required this.colors,
+    this.efootballTheme = false,
     required this.title,
     required this.isFree,
     required this.feeLabel,
@@ -156,6 +158,7 @@ class _ArenaCard extends StatelessWidget {
   final IconData icon;
   final String? logoAsset;
   final List<Color> colors;
+  final bool efootballTheme;
   final String title, feeLabel, format, prize, footnote;
   final bool isFree, joined;
   final int count, capacity;
@@ -165,17 +168,52 @@ class _ArenaCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ratio = capacity <= 0 ? 0.0 : (count / capacity).clamp(0.0, 1.0);
     final full = capacity > 0 && count >= capacity;
-    final muted = mutedTextColor(context);
+    final muted = efootballTheme ? Colors.white.withValues(alpha: 0.72) : mutedTextColor(context);
+    final primaryAccent = efootballTheme ? const Color(0xFF00E5FF) : colors.first;
+    final prizeAccent = efootballTheme ? Colors.amberAccent : AppColors.apricot;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-      child: ArenaPanel(
-        onTap: onTap,
-        padding: EdgeInsets.zero,
-        borderColor: colors.first.withValues(alpha: 0.32),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(18),
-          child: Stack(children: [
+    final cardBody = Stack(children: [
+            if (efootballTheme) ...[
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF060A4F), Color(0xFF0D189E), Color(0xFF070C5C)],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: -28,
+                top: -28,
+                child: Container(
+                  width: 110,
+                  height: 110,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [const Color(0xFFFF2E93).withValues(alpha: 0.34), Colors.transparent],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 20,
+                bottom: -36,
+                child: Container(
+                  width: 120,
+                  height: 120,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [const Color(0xFF00E5FF).withValues(alpha: 0.24), Colors.transparent],
+                    ),
+                  ),
+                ),
+              ),
+            ],
             Positioned(
               left: 0,
               top: 0,
@@ -197,7 +235,7 @@ class _ArenaCard extends StatelessWidget {
                     decoration: BoxDecoration(
                       gradient: LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
                       borderRadius: BorderRadius.circular(14),
-                      boxShadow: [BoxShadow(color: colors.first.withValues(alpha: 0.25), blurRadius: 10, offset: const Offset(0, 3))],
+                      boxShadow: [BoxShadow(color: primaryAccent.withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 3))],
                     ),
                     child: logoAsset != null
                         ? ClipRRect(
@@ -215,15 +253,25 @@ class _ArenaCard extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, height: 1.2)),
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                          height: 1.2,
+                          color: efootballTheme ? Colors.white : null,
+                        ),
+                      ),
                       const SizedBox(height: 7),
                       Wrap(spacing: 6, runSpacing: 6, children: [
                         ArenaTag(
                           isFree ? 'ÜCRETSİZ' : 'ÜCRETLİ • $feeLabel',
-                          color: isFree ? AppColors.success : AppColors.apricot,
+                          color: isFree
+                              ? (efootballTheme ? const Color(0xFF00E5FF) : AppColors.success)
+                              : prizeAccent,
                           icon: isFree ? Icons.card_giftcard_rounded : Icons.payments_rounded,
                         ),
-                        ArenaTag(format, color: muted),
+                        ArenaTag(format, color: efootballTheme ? const Color(0xFFFF79C6) : muted),
                       ]),
                     ]),
                   ),
@@ -231,33 +279,33 @@ class _ArenaCard extends StatelessWidget {
                     tooltip: 'Kurallar',
                     visualDensity: VisualDensity.compact,
                     onPressed: onInfo,
-                    icon: const Icon(Icons.info_outline_rounded, color: AppColors.apricot, size: 22),
+                    icon: Icon(Icons.info_outline_rounded, color: prizeAccent, size: 22),
                   ),
                 ]),
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                   decoration: BoxDecoration(
-                    color: AppColors.apricot.withValues(alpha: 0.08),
+                    color: prizeAccent.withValues(alpha: efootballTheme ? 0.14 : 0.08),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.apricot.withValues(alpha: 0.25)),
+                    border: Border.all(color: prizeAccent.withValues(alpha: efootballTheme ? 0.38 : 0.25)),
                   ),
                   child: Row(children: [
-                    const Icon(Icons.emoji_events_rounded, color: AppColors.apricot, size: 18),
+                    Icon(Icons.emoji_events_rounded, color: prizeAccent, size: 18),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         prize,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: AppColors.apricot),
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: prizeAccent),
                       ),
                     ),
                   ]),
                 ),
                 const SizedBox(height: 12),
                 Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text('$count', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: colors.first, height: 1)),
+                  Text('$count', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: primaryAccent, height: 1)),
                   Text(' / $capacity', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: muted)),
                   const SizedBox(width: 6),
                   Padding(
@@ -273,8 +321,8 @@ class _ArenaCard extends StatelessWidget {
                   child: LinearProgressIndicator(
                     value: ratio,
                     minHeight: 7,
-                    backgroundColor: colors.first.withValues(alpha: 0.14),
-                    valueColor: AlwaysStoppedAnimation(colors.first),
+                    backgroundColor: primaryAccent.withValues(alpha: 0.16),
+                    valueColor: AlwaysStoppedAnimation(primaryAccent),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -286,16 +334,26 @@ class _ArenaCard extends StatelessWidget {
                 const SizedBox(height: 10),
                 Row(children: [
                   if (joined)
-                    const ArenaTag('BAŞVURDUN', color: AppColors.success, icon: Icons.check_circle_rounded)
+                    ArenaTag('BAŞVURDUN', color: primaryAccent, icon: Icons.check_circle_rounded)
                   else
                     const SizedBox.shrink(),
                   const Spacer(),
-                  Text(joined ? 'DETAYLAR' : 'DETAY & BAŞVURU', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11.5, letterSpacing: 0.8, color: colors.first)),
-                  Icon(Icons.chevron_right_rounded, color: colors.first, size: 22),
+                  Text(joined ? 'DETAYLAR' : 'DETAY & BAŞVURU', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11.5, letterSpacing: 0.8, color: primaryAccent)),
+                  Icon(Icons.chevron_right_rounded, color: primaryAccent, size: 22),
                 ]),
               ]),
             ),
-          ]),
+          ]);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      child: ArenaPanel(
+        onTap: onTap,
+        padding: EdgeInsets.zero,
+        borderColor: primaryAccent.withValues(alpha: efootballTheme ? 0.5 : 0.32),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: cardBody,
         ),
       ),
     );

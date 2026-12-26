@@ -167,18 +167,20 @@ class ArenaRulesList extends StatelessWidget {
   final List<EfRuleSection> sections;
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final s in sections) ...[
             Padding(
               padding: const EdgeInsets.only(top: 8, bottom: 8),
               child: Row(children: [
-                Icon(Arena.ruleIcon(s.icon), color: AppColors.primary, size: 18),
+                Icon(Arena.ruleIcon(s.icon), color: accent, size: 18),
                 const SizedBox(width: 8),
                 Text(
                   s.title.toUpperCase(),
-                  style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w900, fontSize: 12.5, letterSpacing: 0.8),
+                  style: TextStyle(color: accent, fontWeight: FontWeight.w900, fontSize: 12.5, letterSpacing: 0.8),
                 ),
               ]),
             ),
@@ -197,4 +199,5 @@ class ArenaRulesList extends StatelessWidget {
           ],
         ],
       );
+  }
 }
