@@ -10,7 +10,7 @@ import '../../data/providers.dart';
 import '../../models/models.dart';
 import '../modules.dart';
 import '../modules/announcements_screen.dart';
-import '../modules/competitions_screen.dart';
+import '../modules/competitions_hub.dart';
 import '../modules/competitions_store.dart';
 import '../modules/duty_pharmacies_screen.dart';
 import '../modules/forum_screens.dart';

@@ -8,8 +8,8 @@ import '../../data/providers.dart';
 import 'competitions_store.dart';
 
 /// Tek Aktif Etkinlik Odası — Ücretsiz (Kahoot) veya Ücretli Turnuva (IBAN / Elden onay) ve dönemsel takvim.
-class CompetitionsScreen extends ConsumerWidget {
-  const CompetitionsScreen({super.key});
+class CompetitionRoomScreen extends ConsumerWidget {
+  const CompetitionRoomScreen({super.key});
 
   Future<void> _copyText(BuildContext context, String label, String text) async {
     await Clipboard.setData(ClipboardData(text: text));

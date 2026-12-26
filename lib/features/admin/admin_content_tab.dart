@@ -6,8 +6,10 @@ import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
 import '../modules/competitions_store.dart';
+import '../modules/efootball_store.dart';
 import '../modules/meals_screen.dart';
 import '../modules/places_screen.dart';
+import 'admin_efootball_panel.dart';
 
 /// Admin İçerik Yönetimi: Uygulama güncellemesi gerektirmeden
 /// yemek menüsü (tek gün veya toplu aylık) ve yarışma odası yönetimi.
@@ -255,6 +257,11 @@ class _AdminContentTabState extends ConsumerState<AdminContentTab> {
   Widget build(BuildContext context) {
     final dorms = ref.watch(dormsProvider).value ?? [];
     final comp = ref.watch(competitionsProvider);
+    final ef = ref.watch(efootballProvider);
+    final allEfMatches = ef.rounds.expand((r) => r);
+    final efDisputes = allEfMatches.where((m) => m.dispute && !m.decided).length;
+    final efReports = allEfMatches.fold<int>(0, (s, m) => s + m.reports.length);
+    final efAlertCount = efDisputes + efReports;
     final entries = comp.entries.where((e) => e.competitionId == comp.activeEvent.id).toList();
     final seedColor = ref.watch(appearanceProvider).seedColor;
     final muted = mutedTextColor(context);
@@ -279,6 +286,16 @@ class _AdminContentTabState extends ConsumerState<AdminContentTab> {
                 Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [_buildMealsCard(dorms, muted)])),
               ]),
             ),
+      ),
+      (
+        icon: Icons.sports_esports_rounded,
+        tint: efAlertCount > 0 ? AppColors.danger : AppColors.primary,
+        badge: efAlertCount > 0
+            ? '$efAlertCount Bekleyen'
+            : '${ef.players.length}/${ef.capacity}',
+        title: 'eFootball Turnuvası',
+        subtitle: 'Ödül, ücret, kontenjan, katılımcılar, zıt sonuç & şikayetler',
+        page: () => const AdminEfootballScreen(),
       ),
       (
         icon: Icons.emoji_events_rounded,

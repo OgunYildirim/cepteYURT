@@ -1,0 +1,1651 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../../core/aura_header.dart';
+import '../../core/core.dart';
+import '../../data/providers.dart';
+import 'arena_ui.dart';
+import 'efootball_store.dart';
+
+void showEfRules(BuildContext context) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    useSafeArea: true,
+    builder: (ctx) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.85,
+      minChildSize: 0.5,
+      maxChildSize: 0.94,
+      builder: (ctx, controller) => ListView(
+        controller: controller,
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+        children: [
+          const Row(children: [
+            Icon(Icons.gavel_rounded, color: AppColors.apricot),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text('TURNUVA KURALLARI', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17, letterSpacing: 0.8)),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+            'Başvuran her oyuncu bu kuralları kabul etmiş sayılır.',
+            style: TextStyle(color: mutedTextColor(ctx), fontSize: 12.5),
+          ),
+          const SizedBox(height: 10),
+          const ArenaRulesList(sections: efootballRuleSections),
+        ],
+      ),
+    ),
+  );
+}
+
+/// eFootball turnuvası detay ekranı: Genel • Eşleşmeler (eleme ağacı) • Maçım.
+class EfootballTournamentScreen extends ConsumerStatefulWidget {
+  const EfootballTournamentScreen({super.key});
+
+  @override
+  ConsumerState<EfootballTournamentScreen> createState() => _EfootballTournamentScreenState();
+}
+
+class _EfootballTournamentScreenState extends ConsumerState<EfootballTournamentScreen> with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 3, vsync: this);
+  Timer20? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(efootballProvider.notifier).tick();
+    });
+    _timer = Timer20(() {
+      if (mounted) ref.read(efootballProvider.notifier).tick();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  void _msg(String? err, [String? ok]) {
+    if (!mounted) return;
+    if (err != null) {
+      toast(context, err, error: true);
+    } else if (ok != null) {
+      toast(context, ok);
+    }
+  }
+
+  Future<void> _openApply() async {
+    final me = ref.read(meProvider);
+    final tag = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (_) => const _EfApplySheet(),
+    );
+    if (tag == null || !mounted) return;
+    final err = ref.read(efootballProvider.notifier).register(
+          userId: me.id,
+          name: me.fullName ?? 'Öğrenci',
+          gamerTag: tag,
+        );
+    _msg(err, 'Başvurun alındı! Kontenjan dolunca eşleşmeler başlayacak.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = ref.watch(efootballProvider);
+    final me = ref.watch(meProvider);
+    final seedColor = ref.watch(appearanceProvider).seedColor;
+    final registered = t.isRegistered(me.id);
+
+    return Scaffold(
+      body: Column(children: [
+        AuraHeader(
+          style: AuraStyle.diagonalGlow,
+          seedColor: seedColor,
+          child: Row(children: [
+            IconButton(
+              tooltip: 'Geri',
+              icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+              onPressed: () => Navigator.maybePop(context),
+            ),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.asset(
+                'assets/images/efootball_logo.png',
+                width: 42,
+                height: 42,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.sports_soccer_rounded, color: Colors.white, size: 24),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(
+                  t.title.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, letterSpacing: 0.6, color: Colors.white),
+                ),
+                Text(
+                  t.subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: Colors.white.withValues(alpha: 0.82)),
+                ),
+              ]),
+            ),
+            IconButton(
+              tooltip: 'Kurallar',
+              icon: const Icon(Icons.gavel_rounded, color: Colors.amberAccent),
+              onPressed: () => showEfRules(context),
+            ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+          child: Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: subtleBorderColor(context)),
+            ),
+            child: TabBar(
+              controller: _tabs,
+              dividerColor: Colors.transparent,
+              indicatorSize: TabBarIndicatorSize.tab,
+              indicator: BoxDecoration(
+                color: seedColor,
+                borderRadius: BorderRadius.circular(10),
+                boxShadow: [
+                  BoxShadow(
+                    color: seedColor.withValues(alpha: 0.25),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              labelColor: Colors.white,
+              unselectedLabelColor: mutedTextColor(context),
+              labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+              labelStyle: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.4, fontSize: 12),
+              unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.3, fontSize: 12),
+              tabs: const [
+                Tab(
+                  height: 38,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.info_outline_rounded, size: 15),
+                    SizedBox(width: 5),
+                    Flexible(child: Text('GENEL', overflow: TextOverflow.ellipsis)),
+                  ]),
+                ),
+                Tab(
+                  height: 38,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.account_tree_rounded, size: 15),
+                    SizedBox(width: 5),
+                    Flexible(child: Text('EŞLEŞMELER', overflow: TextOverflow.ellipsis)),
+                  ]),
+                ),
+                Tab(
+                  height: 38,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.sports_esports_rounded, size: 15),
+                    SizedBox(width: 5),
+                    Flexible(child: Text('MAÇIM', overflow: TextOverflow.ellipsis)),
+                  ]),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: TabBarView(controller: _tabs, children: [
+            _GeneralTab(onMsg: _msg),
+            const _BracketTab(),
+            _MyMatchTab(onApply: _openApply),
+          ]),
+        ),
+      ]),
+      bottomNavigationBar: (!registered && !t.started)
+          ? SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: FilledButton.icon(
+                  onPressed: _openApply,
+                  icon: const Icon(Icons.flag_rounded),
+                  label: const Text('BAŞVUR'),
+                ),
+              ),
+            )
+          : null,
+    );
+  }
+}
+
+class _EfApplySheet extends StatefulWidget {
+  const _EfApplySheet();
+
+  @override
+  State<_EfApplySheet> createState() => _EfApplySheetState();
+}
+
+class _EfApplySheetState extends State<_EfApplySheet> {
+  final _tagCtrl = TextEditingController();
+  bool _accepted = false;
+
+  @override
+  void dispose() {
+    _tagCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottom),
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.85,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          children: [
+            const Row(children: [
+              Icon(Icons.flag_rounded, color: AppColors.primary),
+              SizedBox(width: 10),
+              Text('TURNUVAYA BAŞVUR', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17, letterSpacing: 0.8)),
+            ]),
+            const SizedBox(height: 14),
+            ArenaPanel(
+              borderColor: AppColors.danger.withValues(alpha: 0.5),
+              padding: const EdgeInsets.all(14),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(Icons.warning_amber_rounded, color: AppColors.danger),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text.rich(Arena.rich(
+                    context,
+                    '!!Turnuva boyunca başka bir kullanıcı adı ile giriş yapamazsınız.!! '
+                    'Kullanıcı adınız **eşleştiğiniz rakibe gösterilecektir**.',
+                    size: 13,
+                  )),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _tagCtrl,
+              textInputAction: TextInputAction.done,
+              decoration: const InputDecoration(
+                labelText: 'eFootball Kullanıcı Adı',
+                hintText: 'Oyundaki kullanıcı adın',
+                prefixIcon: Icon(Icons.sports_esports_rounded),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const ArenaRulesList(sections: efootballRuleSections),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              activeColor: AppColors.primary,
+              value: _accepted,
+              onChanged: (v) => setState(() => _accepted = v ?? false),
+              title: const Text('Kuralları okudum ve kabul ediyorum', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+            ),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              onPressed: !_accepted
+                  ? null
+                  : () {
+                      final tag = _tagCtrl.text.trim();
+                      if (tag.length < 3) {
+                        toast(context, 'eFootball kullanıcı adını gir (en az 3 karakter).', error: true);
+                        return;
+                      }
+                      Navigator.pop(context, tag);
+                    },
+              icon: const Icon(Icons.how_to_reg_rounded),
+              label: const Text('BAŞVUR'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Ekran kapanınca `Navigator` rotasından bağımsız ekran görüntüsü seçici.
+class ImagePickerHelper {
+  static Future<bool> pick() async {
+    try {
+      final x = await ImagePicker().pickImage(source: ImageSource.gallery);
+      return x != null;
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
+/// 20 sn'de bir tetiklenen zamanlayıcı sarmalayıcısı (dispose'ta iptal edilir).
+class Timer20 {
+  Timer20(void Function() onTick) {
+    _t = Timer.periodic(const Duration(seconds: 20), (_) => onTick());
+  }
+
+  late final Timer _t;
+  void cancel() => _t.cancel();
+}
+
+class _GeneralTab extends ConsumerWidget {
+  const _GeneralTab({required this.onMsg});
+  final void Function(String? err, [String? ok]) onMsg;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(efootballProvider);
+    final me = ref.watch(meProvider);
+    final notifier = ref.read(efootballProvider.notifier);
+    final mine = t.player(me.id);
+    final ratio = t.capacity == 0 ? 0.0 : (t.players.length / t.capacity).clamp(0.0, 1.0);
+    final disputes = t.allMatches.where((m) => m.dispute && !m.decided).toList();
+    final muted = mutedTextColor(context);
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      children: [
+        ArenaPanel(
+          borderColor: AppColors.apricot.withValues(alpha: 0.4),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Row(children: [
+              Icon(Icons.emoji_events_rounded, color: AppColors.apricot, size: 20),
+              SizedBox(width: 8),
+              Text('ÖDÜL HAVUZU', style: TextStyle(color: AppColors.apricot, fontWeight: FontWeight.w900, letterSpacing: 1, fontSize: 12)),
+            ]),
+            const SizedBox(height: 8),
+            Text(t.prizeSummary, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5, height: 1.35)),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              ArenaTag(
+                t.categoryBadge.toUpperCase(),
+                color: t.isFree ? AppColors.success : AppColors.apricot,
+                icon: t.isFree ? Icons.card_giftcard_rounded : Icons.payments_rounded,
+              ),
+              const ArenaTag('ELEME USULÜ', icon: Icons.account_tree_rounded),
+              const ArenaTag('1v1', icon: Icons.sports_esports_rounded),
+              ArenaTag('20:00 – 00:00', color: muted, icon: Icons.schedule_rounded),
+            ]),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        ArenaPanel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text('${t.players.length}', style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900, color: AppColors.primary, height: 1)),
+              Text(' / ${t.capacity}', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: muted)),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Text('OYUNCU', style: TextStyle(fontSize: 11, color: muted, fontWeight: FontWeight.w800, letterSpacing: 1)),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: ratio,
+                minHeight: 10,
+                backgroundColor: AppColors.primary.withValues(alpha: 0.14),
+                valueColor: const AlwaysStoppedAnimation(AppColors.primary),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(children: [
+              Icon(t.started ? Icons.flag_circle_rounded : Icons.hourglass_bottom_rounded, size: 16, color: AppColors.apricot),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  t.started
+                      ? 'Eşleşmeler başladı. Eleme ağacını "Eşleşmeler" sekmesinde görebilirsin.'
+                      : 'Kontenjan dolunca eşleşmeler başlayacaktır.',
+                  style: TextStyle(fontSize: 12.5, color: muted),
+                ),
+              ),
+            ]),
+          ]),
+        ),
+        if (mine != null) ...[
+          const SizedBox(height: 12),
+          ArenaPanel(
+            borderColor: AppColors.success.withValues(alpha: 0.5),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Row(children: [
+                Icon(Icons.verified_rounded, color: AppColors.success),
+                SizedBox(width: 8),
+                Text('BAŞVURUN ALINDI', style: TextStyle(color: AppColors.success, fontWeight: FontWeight.w900, letterSpacing: 0.8)),
+              ]),
+              const SizedBox(height: 8),
+              Text.rich(Arena.rich(context, 'Kayıtlı eFootball adın: **${mine.gamerTag}**', size: 13.5)),
+              const SizedBox(height: 4),
+              Text.rich(Arena.rich(context, 'Turnuva boyunca **yalnızca bu kullanıcı adı** ile oynayabilirsin.', size: 12.5)),
+              if (!t.started) ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    if (!await confirm(context, 'Başvurunu geri çekmek istiyor musun?', ok: 'Geri Çek')) return;
+                    onMsg(notifier.unregister(me.id), 'Başvurun geri çekildi.');
+                  },
+                  icon: const Icon(Icons.undo_rounded, size: 18),
+                  label: const Text('Başvuruyu Geri Çek'),
+                ),
+              ],
+            ]),
+          ),
+        ],
+        const SizedBox(height: 12),
+        ArenaPanel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Row(children: [
+              Icon(Icons.priority_high_rounded, color: AppColors.danger, size: 20),
+              SizedBox(width: 6),
+              Text('KAÇIRMA!', style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.w900, letterSpacing: 1)),
+            ]),
+            const SizedBox(height: 10),
+            for (final rule in const [
+              'Maç saati **20:00 – 00:00** arası; anlaşılamazsa !!23:30!!.',
+              'Oda numarası **8 haneli sayı**; **10–15 dk**, moral !!Mükemmel!!, !!Uzatma & Penaltı AÇIK!!.',
+              'Sonuç paneli maçtan **10 dk sonra açılır**, **40 dk sonra kapanır**.',
+              'İki taraf da seçim yapmazsa !!ikisi de elenir!!.',
+            ])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 7),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Padding(padding: EdgeInsets.only(top: 5, right: 8), child: Icon(Icons.circle, size: 6, color: AppColors.apricot)),
+                  Expanded(child: Text.rich(Arena.rich(context, rule))),
+                ]),
+              ),
+            const SizedBox(height: 4),
+            OutlinedButton.icon(
+              onPressed: () => showEfRules(context),
+              icon: const Icon(Icons.gavel_rounded, size: 18),
+              label: const Text('Tüm Kuralları Gör'),
+            ),
+          ]),
+        ),
+        if (me.isStaff && (!t.started || disputes.isNotEmpty)) ...[
+          const SizedBox(height: 12),
+          ArenaPanel(
+            borderColor: AppColors.apricot.withValues(alpha: 0.4),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('YÖNETİCİ ARAÇLARI', style: TextStyle(color: AppColors.apricot, fontWeight: FontWeight.w900, letterSpacing: 1, fontSize: 12)),
+              if (!t.started) ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () => onMsg(notifier.startBracket(), 'Eşleşmeler başlatıldı.'),
+                  icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                  label: Text('Eşleşmeleri Şimdi Başlat (${t.players.length} oyuncu)'),
+                ),
+              ],
+              if (disputes.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Text('İTİRAZLI MAÇLAR', style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 0.8)),
+                for (final m in disputes)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${t.player(m.homeId)?.name ?? '?'}  vs  ${t.player(m.awayId)?.name ?? '?'}  •  SS: ${m.evidence.length}/2  •  Şikayet: ${m.reports.length}',
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 6),
+                      Wrap(spacing: 6, runSpacing: 6, children: [
+                        for (final id in [m.homeId!, m.awayId!])
+                          ActionChip(
+                            label: Text('${t.player(id)?.name ?? id} kazandı'),
+                            onPressed: () => onMsg(notifier.staffResolve(m.id, id), 'Karar kaydedildi.'),
+                          ),
+                        ActionChip(
+                          label: const Text('İkisi de elendi'),
+                          onPressed: () => onMsg(notifier.staffResolve(m.id, kEfBye), 'Karar kaydedildi.'),
+                        ),
+                      ]),
+                    ]),
+                  ),
+              ],
+            ]),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+// ======================================================================= Eşleşmeler (eleme ağacı)
+
+class _BracketTab extends ConsumerWidget {
+  const _BracketTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(efootballProvider);
+    final me = ref.watch(meProvider);
+    final muted = mutedTextColor(context);
+
+    if (!t.started) {
+      return ListView(padding: const EdgeInsets.all(16), children: [
+        ArenaPanel(
+          borderColor: AppColors.apricot.withValues(alpha: 0.45),
+          child: Column(children: [
+            const Icon(Icons.account_tree_rounded, color: AppColors.apricot, size: 40),
+            const SizedBox(height: 10),
+            Text('${t.players.length} / ${t.capacity}', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: AppColors.primary)),
+            const SizedBox(height: 6),
+            const Text(
+              'Kontenjan dolunca eşleşmeler başlayacaktır.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Eleme ağacı burada herkese açık görünecek.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: muted, fontSize: 12.5),
+            ),
+          ]),
+        ),
+        if (t.players.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          const Text('KAYITLI OYUNCULAR', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w900, letterSpacing: 1, fontSize: 12)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final p in t.players)
+              ArenaTag(p.name, color: p.userId == me.id ? AppColors.success : muted, icon: p.userId == me.id ? Icons.person_rounded : null),
+          ]),
+        ],
+      ]);
+    }
+
+    const cw = 176.0, gap = 38.0, ch = 70.0, slot = 88.0;
+    final rounds = t.rounds;
+    final h = rounds.first.length * slot;
+    final w = rounds.length * (cw + gap) - gap;
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.all(16),
+      child: SizedBox(
+        width: w,
+        child: Column(children: [
+          Row(children: [
+            for (var r = 0; r < rounds.length; r++)
+              SizedBox(
+                width: cw + (r == rounds.length - 1 ? 0 : gap),
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    t.roundName(r),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 12,
+                      letterSpacing: 1,
+                      color: r == rounds.length - 1 ? AppColors.apricot : AppColors.primary,
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+          Expanded(
+            child: SingleChildScrollView(
+              child: SizedBox(
+                height: h,
+                width: w,
+                child: Stack(children: [
+                  Positioned.fill(child: CustomPaint(painter: _BracketLines(rounds, cw, gap, h))),
+                  for (var r = 0; r < rounds.length; r++)
+                    for (var i = 0; i < rounds[r].length; i++)
+                      Positioned(
+                        left: r * (cw + gap),
+                        top: (i + 0.5) * h / rounds[r].length - ch / 2,
+                        width: cw,
+                        height: ch,
+                        child: _MatchTile(match: rounds[r][i], t: t, myId: me.id),
+                      ),
+                ]),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _BracketLines extends CustomPainter {
+  _BracketLines(this.rounds, this.cw, this.gap, this.h);
+  final List<List<EfMatch>> rounds;
+  final double cw, gap, h;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = AppColors.primary.withValues(alpha: 0.35)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    for (var r = 0; r < rounds.length - 1; r++) {
+      final n = rounds[r].length;
+      for (var i = 0; i < n; i++) {
+        final y = (i + 0.5) * h / n;
+        final ty = ((i ~/ 2) + 0.5) * h / (n ~/ 2);
+        final x1 = r * (cw + gap) + cw;
+        final x2 = (r + 1) * (cw + gap);
+        final mid = x1 + gap / 2;
+        canvas.drawPath(
+          Path()
+            ..moveTo(x1, y)
+            ..lineTo(mid, y)
+            ..lineTo(mid, ty)
+            ..lineTo(x2, ty),
+          p,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _BracketLines old) => true;
+}
+
+class _MatchTile extends StatelessWidget {
+  const _MatchTile({required this.match, required this.t, required this.myId});
+  final EfMatch match;
+  final EfTournament t;
+  final String myId;
+
+  String _name(String? id) {
+    if (id == null) return '—';
+    if (id == kEfBye) return 'BAY';
+    return t.player(id)?.name ?? 'Oyuncu';
+  }
+
+  Widget _row(BuildContext context, String? id, {required bool isHome}) {
+    final win = match.decided && match.winnerId == id && id != null && id != kEfBye;
+    final lose = match.decided && !win;
+    final isMe = id == myId;
+    final muted = mutedTextColor(context);
+    final ink = Theme.of(context).colorScheme.onSurface;
+    final roleColor = isMe ? AppColors.primary : muted;
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        decoration: win
+            ? BoxDecoration(
+                color: AppColors.success.withValues(alpha: 0.13),
+                borderRadius: BorderRadius.circular(8),
+              )
+            : null,
+        child: Row(children: [
+          Icon(
+            isHome ? Icons.home_rounded : Icons.flight_rounded,
+            size: 12.5,
+            color: win ? AppColors.success : roleColor,
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              _name(id),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: win || isMe ? FontWeight.w900 : FontWeight.w600,
+                color: win
+                    ? AppColors.success
+                    : (lose || id == null || id == kEfBye ? muted : (isMe ? AppColors.primary : ink)),
+              ),
+            ),
+          ),
+          if (win) const Icon(Icons.check_circle_rounded, size: 13.5, color: AppColors.success),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mine = match.isPlayable && match.involves(myId);
+    final decided = match.decided;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () {
+          if (mine) {
+            Navigator.push(context, MaterialPageRoute(builder: (_) => EfootballMatchRoomScreen(matchId: match.id)));
+          } else {
+            _showInfo(context);
+          }
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+          decoration: BoxDecoration(
+            color: mine
+                ? AppColors.primary.withValues(alpha: 0.08)
+                : (decided ? AppColors.success.withValues(alpha: 0.03) : Theme.of(context).cardColor),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: mine
+                  ? AppColors.primary
+                  : (decided ? AppColors.success.withValues(alpha: 0.35) : subtleBorderColor(context)),
+              width: mine ? 1.6 : 1,
+            ),
+          ),
+          child: Column(children: [
+            _row(context, match.homeId, isHome: true),
+            Divider(height: 2, color: subtleBorderColor(context)),
+            _row(context, match.awayId, isHome: false),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  void _showInfo(BuildContext context) {
+    final muted = mutedTextColor(context);
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(t.roundName(match.round), style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          const SizedBox(height: 10),
+          Text('${_name(match.homeId)}  vs  ${_name(match.awayId)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+          const SizedBox(height: 8),
+          if (match.agreedAt != null)
+            Text('Maç saati: ${efDateLabel(match.agreedAt!)} ${efTimeLabel(match.agreedAt!)}', style: TextStyle(color: muted))
+          else if (match.isPlayable)
+            Text('Maç saati henüz belirlenmedi • Tur günü: ${efDateLabel(t.matchDay(match.round))}', style: TextStyle(color: muted)),
+          if (match.decided) ...[
+            const SizedBox(height: 8),
+            Text(
+              match.winnerId == kEfBye ? 'Sonuç: iki oyuncu da elendi' : 'Kazanan: ${_name(match.winnerId)}',
+              style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.success),
+            ),
+            if (match.resultNote.isNotEmpty) Text(match.resultNote, style: TextStyle(color: muted, fontSize: 12.5)),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+// ======================================================================= Maçım
+
+class _MyMatchTab extends ConsumerWidget {
+  const _MyMatchTab({required this.onApply});
+  final VoidCallback onApply;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(efootballProvider);
+    final me = ref.watch(meProvider);
+    final registered = t.isRegistered(me.id);
+    final muted = mutedTextColor(context);
+
+    Widget info(IconData icon, Color color, String title, String body, {Widget? action}) => ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            ArenaPanel(
+              borderColor: color.withValues(alpha: 0.45),
+              child: Column(children: [
+                Icon(icon, color: color, size: 44),
+                const SizedBox(height: 10),
+                Text(title, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                const SizedBox(height: 6),
+                Text(body, textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 13)),
+                if (action != null) ...[const SizedBox(height: 14), action],
+              ]),
+            ),
+          ],
+        );
+
+    if (!registered) {
+      return info(
+        Icons.flag_rounded,
+        AppColors.primary,
+        'Henüz bu turnuvada değilsin',
+        t.started ? 'Eşleşmeler başladı; başvurular kapandı.' : 'Alttaki Başvur butonundan kullanıcı adını kaydederek katılabilirsin.',
+      );
+    }
+    if (!t.started) {
+      return info(
+        Icons.hourglass_bottom_rounded,
+        AppColors.apricot,
+        'Eşleşmeni bekliyorsun',
+        'Kontenjan dolunca eşleşmeler başlayacaktır. (${t.players.length}/${t.capacity})',
+      );
+    }
+    if (t.championId == me.id) {
+      return info(Icons.emoji_events_rounded, AppColors.apricot, 'ŞAMPİYONSUN! 🏆', 'Tebrikler, turnuvayı kazandın. Ödül için yönetici seninle iletişime geçecek.');
+    }
+    final current = t.currentMatchOf(me.id);
+    if (current == null) {
+      final last = t.lastMatchOf(me.id);
+      return info(
+        Icons.sentiment_dissatisfied_rounded,
+        AppColors.danger,
+        'Turnuvadan elendin',
+        last?.resultNote.isNotEmpty == true ? last!.resultNote : 'Katılımın için teşekkürler, bir sonraki turnuvada görüşürüz!',
+        action: last == null
+            ? null
+            : OutlinedButton(
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EfootballMatchRoomScreen(matchId: last.id))),
+                child: const Text('Son Maçımı Gör'),
+              ),
+      );
+    }
+    final opp = t.player(current.opponentOf(me.id));
+    if (!current.isPlayable) {
+      return info(
+        Icons.hourglass_bottom_rounded,
+        AppColors.apricot,
+        '${t.roundName(current.round)} • Rakip bekleniyor',
+        'Önceki turdaki maçların sonuçlanması bekleniyor.',
+      );
+    }
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      ArenaPanel(
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EfootballMatchRoomScreen(matchId: current.id))),
+        borderColor: AppColors.primary.withValues(alpha: 0.55),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            ArenaTag(t.roundName(current.round), color: AppColors.apricot, icon: Icons.flag_rounded),
+            const Spacer(),
+            ArenaTag(current.homeId == me.id ? 'EV SAHİBİ' : 'MİSAFİR', color: AppColors.primary),
+          ]),
+          const SizedBox(height: 14),
+          Text('${t.player(me.id)?.name ?? 'Sen'}  vs  ${opp?.name ?? 'Rakip'}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+          const SizedBox(height: 6),
+          Text(
+            current.agreedAt != null
+                ? 'Maç saati: ${efDateLabel(current.agreedAt!)} ${efTimeLabel(current.agreedAt!)}'
+                : 'Maç saatini ayarla • Tur günü: ${efDateLabel(t.matchDay(current.round))}',
+            style: TextStyle(color: muted),
+          ),
+          const SizedBox(height: 14),
+          FilledButton(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EfootballMatchRoomScreen(matchId: current.id))),
+            child: const Text('MAÇ ODASINA GİT'),
+          ),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.danger,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: const Size(0, 30),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+              onPressed: () async {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Maçtan Çekil'),
+                    content: const Text(
+                      'Maçtan çekilirseniz maçı hükmen kaybetmiş sayılırsınız, onaylıyor musunuz?',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('Vazgeç'),
+                      ),
+                      FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('Onayla'),
+                      ),
+                    ],
+                  ),
+                );
+                if (ok == true) {
+                  final err = ref.read(efootballProvider.notifier).withdrawFromMatch(current.id, me.id);
+                  if (context.mounted) {
+                    toast(context, err ?? 'Maçtan çekildin; rakibin üst tura çıktı.', error: err != null);
+                  }
+                }
+              },
+              child: const Text('Maçtan çekil'),
+            ),
+          ),
+        ]),
+      ),
+    ]);
+  }
+}
+
+// ======================================================================= Maç Odası
+
+class EfootballMatchRoomScreen extends ConsumerStatefulWidget {
+  const EfootballMatchRoomScreen({super.key, required this.matchId});
+  final String matchId;
+  @override
+  ConsumerState<EfootballMatchRoomScreen> createState() => _EfootballMatchRoomScreenState();
+}
+
+class _EfootballMatchRoomScreenState extends ConsumerState<EfootballMatchRoomScreen> {
+  Timer20? _timer;
+  final _roomCtrl = TextEditingController();
+  DateTime? _picked;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(efootballProvider.notifier).tick();
+    });
+    _timer = Timer20(() {
+      if (mounted) {
+        ref.read(efootballProvider.notifier).tick();
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _roomCtrl.dispose();
+    super.dispose();
+  }
+
+  void _msg(String? err, [String? ok]) {
+    if (!mounted) return;
+    if (err != null) {
+      toast(context, err, error: true);
+    } else if (ok != null) {
+      toast(context, ok);
+    }
+  }
+
+  Future<List<DateTime>?> _pickTimes(EfTournament t, EfMatch m, {required int min, required int max, required String title, required String subtitle}) {
+    final selected = <int>{};
+    final slots = t.slotsFor(m.round);
+    return showModalBottomSheet<List<DateTime>>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17, letterSpacing: 0.5)),
+            const SizedBox(height: 4),
+            Text(subtitle, style: TextStyle(color: mutedTextColor(ctx), fontSize: 12.5)),
+            const SizedBox(height: 14),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (var i = 0; i < slots.length; i++)
+                FilterChip(
+                  selected: selected.contains(i),
+                  showCheckmark: false,
+                  selectedColor: AppColors.primary,
+                  labelStyle: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: selected.contains(i) ? Colors.white : Theme.of(ctx).colorScheme.onSurface,
+                  ),
+                  label: Text(efTimeLabel(slots[i])),
+                  onSelected: (v) => setSheet(() {
+                    if (v) {
+                      if (selected.length < max) selected.add(i);
+                    } else {
+                      selected.remove(i);
+                    }
+                  }),
+                ),
+            ]),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: selected.length < min
+                  ? null
+                  : () => Navigator.pop(ctx, [for (final i in (selected.toList()..sort())) slots[i]]),
+              child: Text('GÖNDER (${selected.length}/$max)'),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _step(int no, String title, Widget child, {bool locked = false, Color color = AppColors.primary}) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: ArenaPanel(
+          borderColor: locked ? subtleBorderColor(context) : color.withValues(alpha: 0.4),
+          child: Opacity(
+            opacity: locked ? 0.55 : 1,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                CircleAvatar(
+                  radius: 13,
+                  backgroundColor: color,
+                  child: Text('$no', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.6, fontSize: 14))),
+                if (locked) Icon(Icons.lock_rounded, size: 16, color: mutedTextColor(context)),
+              ]),
+              const SizedBox(height: 12),
+              child,
+            ]),
+          ),
+        ),
+      );
+
+  Widget _timeChips(List<DateTime> times, {bool selectable = false}) => Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final tm in times)
+          selectable
+              ? ChoiceChip(
+                  selected: _picked?.isAtSameMomentAs(tm) ?? false,
+                  showCheckmark: false,
+                  selectedColor: AppColors.primary,
+                  labelStyle: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: (_picked?.isAtSameMomentAs(tm) ?? false) ? Colors.white : Theme.of(context).colorScheme.onSurface,
+                  ),
+                  label: Text(efTimeLabel(tm)),
+                  onSelected: (_) => setState(() => _picked = tm),
+                )
+              : ArenaTag(efTimeLabel(tm), icon: Icons.schedule_rounded),
+      ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = ref.watch(efootballProvider);
+    final me = ref.watch(meProvider);
+    final notifier = ref.read(efootballProvider.notifier);
+    final m = t.matchById(widget.matchId);
+    final muted = mutedTextColor(context);
+
+    if (m == null || !m.isPlayable || !m.involves(me.id)) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Maç Odası')),
+        body: const Center(child: Text('Bu maça erişimin yok.')),
+      );
+    }
+
+    final now = DateTime.now();
+    final actorId = me.id;
+    final oppId = m.opponentOf(actorId)!;
+    final isHome = m.homeId == actorId;
+    final meP = t.player(actorId);
+    final opp = t.player(oppId);
+    final agreed = m.agreedAt;
+    final openAt = t.voteOpenAt(m);
+    final closeAt = t.voteCloseAt(m);
+    final voteOpen = agreed != null && !now.isBefore(openAt!) && now.isBefore(closeAt!) && !m.decided;
+
+    // ---- 1. Maç saati
+    Widget timeStep;
+    if (agreed != null) {
+      final primaryAt = m.rematchCount > 0 && m.firstAgreedAt != null ? m.firstAgreedAt! : agreed;
+      final secondAt = m.roomCodeAt ?? agreed;
+      timeStep = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text(efTimeLabel(primaryAt), style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w900, color: AppColors.primary, height: 1)),
+          const SizedBox(width: 10),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: Text(efDateLabel(primaryAt), style: TextStyle(fontSize: 15, color: muted, fontWeight: FontWeight.w800)),
+          ),
+          if (m.rematchCount > 0) ...[
+            const Spacer(),
+            ArenaTag(
+              '2. Maç Saati: ${efTimeLabel(secondAt)}',
+              color: AppColors.apricot,
+              icon: Icons.replay_rounded,
+            ),
+          ],
+        ]),
+        const SizedBox(height: 8),
+        if (m.autoScheduled)
+          const ArenaTag('OTOMATİK ATANDI • 23:30', color: AppColors.apricot, icon: Icons.auto_mode_rounded),
+        if (!m.decided && now.isBefore(agreed))
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text('Maça kalan: ${efCountdown(agreed.difference(now))}', style: TextStyle(color: muted, fontWeight: FontWeight.w700)),
+          ),
+      ]);
+    } else if (m.proposerId == null) {
+      timeStep = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text.rich(Arena.rich(
+          context,
+          'Tur günü **${efDateLabel(t.matchDay(m.round))}** için **3 farklı saat** öner. '
+          'Ortak saat bulunamazsa **22:00**\'de maç otomatik !!23:30!!\'a atanır.',
+        )),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: () async {
+            final times = await _pickTimes(t, m, min: 3, max: 3, title: 'MAÇ SAATİ ÖNER', subtitle: '20:00 – 23:30 arasından tam 3 saat seç.');
+            if (times == null) return;
+            _msg(notifier.proposeTimes(m.id, actorId, times), 'Saat önerilerin rakibe gönderildi.');
+          },
+          icon: const Icon(Icons.schedule_send_rounded),
+          label: const Text('MAÇ SAATİ AYARLA'),
+        ),
+      ]);
+    } else if (m.counter.isEmpty) {
+      if (m.proposerId == actorId) {
+        timeStep = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Önerdiğin saatler — rakibin yanıtı bekleniyor:', style: TextStyle(color: muted, fontSize: 12.5)),
+          const SizedBox(height: 8),
+          _timeChips(m.proposed),
+        ]);
+      } else {
+        timeStep = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('Rakibin önerdiği saatlerden birini seç:', style: TextStyle(color: muted, fontSize: 12.5)),
+          const SizedBox(height: 8),
+          _timeChips(m.proposed, selectable: true),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: _picked == null
+                ? null
+                : () {
+                    _msg(notifier.acceptTime(m.id, actorId, _picked!), 'Maç saati kesinleşti!');
+                    _picked = null;
+                  },
+            child: const Text('SEÇ VE ONAYLA'),
+          ),
+          if (!m.counterUsed) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final times = await _pickTimes(t, m, min: 1, max: 3, title: 'FARKLI SAAT ÖNER', subtitle: 'Yalnızca 1 kez karşı teklif hakkın var.');
+                if (times == null) return;
+                _msg(notifier.counterPropose(m.id, actorId, times), 'Karşı teklifin gönderildi.');
+              },
+              icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+              label: const Text('Farklı Saat Öner (1 hak)'),
+            ),
+          ],
+        ]);
+      }
+    } else {
+      if (m.proposerId == actorId) {
+        timeStep = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('Rakibin karşı teklifinden birini seç:', style: TextStyle(color: muted, fontSize: 12.5)),
+          const SizedBox(height: 8),
+          _timeChips(m.counter, selectable: true),
+          const SizedBox(height: 8),
+          Text.rich(Arena.rich(context, 'Kabul etmezsen **22:00**\'de maç otomatik !!23:30!!\'a atanır.', size: 12)),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: _picked == null
+                ? null
+                : () {
+                    _msg(notifier.acceptTime(m.id, actorId, _picked!), 'Maç saati kesinleşti!');
+                    _picked = null;
+                  },
+            child: const Text('SEÇ VE ONAYLA'),
+          ),
+        ]);
+      } else {
+        timeStep = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Karşı teklifin gönderildi — yanıt bekleniyor:', style: TextStyle(color: muted, fontSize: 12.5)),
+          const SizedBox(height: 8),
+          _timeChips(m.counter),
+        ]);
+      }
+    }
+
+    // ---- 2. Oda
+    Widget roomStep;
+    if (agreed == null) {
+      roomStep = Text('Maç saati belirlenince açılır.', style: TextStyle(color: muted));
+    } else if (m.roomCode.isNotEmpty) {
+      roomStep = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('ODA NUMARASI', style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1)),
+              Text(m.roomCode, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 2, color: AppColors.apricot)),
+            ]),
+          ),
+          IconButton(
+            tooltip: 'Kopyala',
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: m.roomCode));
+              if (context.mounted) toast(context, 'Oda numarası kopyalandı');
+            },
+            icon: const Icon(Icons.copy_rounded),
+          ),
+        ]),
+        if (!m.decided && m.rematchCount < 1) ...[
+          const SizedBox(height: 10),
+          Divider(height: 1, color: subtleBorderColor(context)),
+          const SizedBox(height: 10),
+          if (m.rematchRequestedBy == null)
+            OutlinedButton.icon(
+              onPressed: () async {
+                if (!await confirm(
+                  context,
+                  'Bağlantı kopması veya karşılıklı anlaşma ile tekrar maç istemek istiyor musun? Rakibin onaylarsa yeni oda kurulur.',
+                  ok: 'İstek Gönder',
+                )) {
+                  return;
+                }
+                _msg(notifier.requestRematch(m.id, actorId), 'Tekrar maç isteği rakibine gönderildi.');
+              },
+              icon: const Icon(Icons.replay_rounded, size: 18),
+              label: const Text('Bağlantı Koptu • Tekrar Maç İste'),
+            )
+          else if (m.rematchRequestedBy == actorId)
+            const ArenaTag('Tekrar maç isteği gönderildi • Rakip onayı bekleniyor', color: AppColors.apricot, icon: Icons.hourglass_top_rounded)
+          else ...[
+            Text.rich(Arena.rich(context, '**Rakibin tekrar maç talep etti** (bağlantı kopması / karşılıklı inisiyatif). Kabul edersen yeni 8 haneli oda kurulur.')),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () => _msg(notifier.respondRematch(m.id, actorId, true), 'Tekrar maç onaylandı! Yeni oda numarası girilebilir.'),
+                  icon: const Icon(Icons.check_rounded, size: 18),
+                  label: const Text('Kabul Et'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => _msg(notifier.respondRematch(m.id, actorId, false), 'Tekrar maç reddedildi; mevcut sonuç geçerli.'),
+                  child: const Text('Reddet'),
+                ),
+              ),
+            ]),
+          ],
+        ],
+      ]);
+    } else if (isHome) {
+      roomStep = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text.rich(Arena.rich(
+          context,
+          'Sen **Ev Sahibisin**. Saatten itibaren en geç !!10 dakika!! içinde **8 haneli** oda numarasını gir. '
+          'Süre **10–15 dk**, moraller !!Mükemmel!!, !!Uzatmalar ve Penaltılar AÇIK!! olmalı.',
+        )),
+        const SizedBox(height: 10),
+        if (now.isBefore(agreed))
+          Text('Oda numarası ${efTimeLabel(agreed)} saatinde girilebilir.', style: TextStyle(color: muted, fontSize: 12.5))
+        else ...[
+          TextField(
+            controller: _roomCtrl,
+            keyboardType: TextInputType.number,
+            maxLength: 8,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: const InputDecoration(
+              labelText: '8 Haneli Oda Numarası',
+              hintText: 'Örn. 12345678',
+              prefixIcon: Icon(Icons.meeting_room_rounded),
+            ),
+          ),
+          const SizedBox(height: 10),
+          FilledButton(
+            onPressed: () {
+              final err = notifier.setRoomCode(m.id, actorId, _roomCtrl.text);
+              _msg(err, '8 haneli oda numarası rakibine iletildi.');
+              if (err == null) _roomCtrl.clear();
+            },
+            child: const Text('ODA NUMARASINI GÖNDER'),
+          ),
+        ],
+      ]);
+    } else {
+      final forfeitAt = agreed.add(const Duration(minutes: kEfForfeitMin));
+      roomStep = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Odayı Ev Sahibi kuracak; kod buraya düşecek.', style: TextStyle(color: muted)),
+        if (!now.isBefore(forfeitAt) && !m.decided) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.danger)),
+            onPressed: () async {
+              if (!await confirm(context, 'Ev sahibi odayı kurmadı ve hükmen galibiyet istiyorsun. Onaylıyor musun?', ok: 'Onayla')) return;
+              _msg(notifier.claimForfeit(m.id, actorId), 'Hükmen galibiyet kaydedildi.');
+            },
+            icon: const Icon(Icons.flag_rounded, size: 18),
+            label: const Text('Ev Sahibi Odayı Kurmadı • Hükmen Galibiyet'),
+          ),
+        ],
+      ]);
+    }
+
+    // ---- 3. Sonuç
+    Widget resultStep;
+    if (m.decided) {
+      final iWon = m.winnerId == actorId;
+      final both = m.winnerId == kEfBye;
+      resultStep = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(
+            both ? Icons.cancel_rounded : (iWon ? Icons.emoji_events_rounded : Icons.sentiment_dissatisfied_rounded),
+            color: both ? AppColors.danger : (iWon ? AppColors.success : AppColors.danger),
+            size: 30,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              both ? 'İki oyuncu da elendi' : (iWon ? 'KAZANDIN! Sonraki tura yükseldin.' : 'Bu maçı kaybettin; turnuvadan elendin.'),
+              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: both ? AppColors.danger : (iWon ? AppColors.success : AppColors.danger)),
+            ),
+          ),
+        ]),
+        if (m.resultNote.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(m.resultNote, style: TextStyle(color: muted, fontSize: 12.5))),
+      ]);
+    } else if (agreed == null) {
+      resultStep = Text('Maç saati belirlenince açılır.', style: TextStyle(color: muted));
+    } else if (m.dispute) {
+      final iUploaded = m.evidence.contains(actorId);
+      resultStep = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text.rich(Arena.rich(
+          context,
+          '!!Seçimleriniz birbirine zıt.!! Maç geçmişini gösteren **ekran görüntüsünü** yüklemelisin. '
+          'Ekran görüntüsündeki oyuncu kullanıcı adı profildeki kullanıcı adıyla **uyuşmalı**, aksi halde !!diskalifiye!! olursun. Sonucu yönetici belirler.',
+        )),
+        const SizedBox(height: 10),
+        FilledButton.icon(
+          onPressed: iUploaded
+              ? null
+              : () async {
+                  final x = await ImagePickerHelper.pick();
+                  if (!x) return;
+                  _msg(notifier.uploadEvidence(m.id, actorId), 'Ekran görüntüsü kaydedildi.');
+                },
+          icon: Icon(iUploaded ? Icons.check_rounded : Icons.upload_rounded),
+          label: Text(iUploaded ? 'EKRAN GÖRÜNTÜSÜ YÜKLENDİ' : 'EKRAN GÖRÜNTÜSÜ YÜKLE'),
+        ),
+        const SizedBox(height: 6),
+        Text('Yönetici incelemesi bekleniyor • Yüklenen SS: ${m.evidence.length}/2', style: TextStyle(color: muted, fontSize: 12)),
+      ]);
+    } else if (now.isBefore(openAt!)) {
+      final rematchNote = m.rematchCount > 0 ? ' (tekrar maç nedeniyle +10 dk uzatıldı)' : '';
+      resultStep = Text.rich(Arena.rich(
+        context,
+        'Oylama paneli **${efTimeLabel(openAt)}** saatinde açılır ve **${efTimeLabel(closeAt!)}** saatinde kapanır$rematchNote.',
+      ));
+    } else if (voteOpen) {
+      final myVote = m.votes[actorId];
+      final rematchNote = m.rematchCount > 0 ? ' • Tekrar maç +10 dk' : '';
+      resultStep = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text.rich(Arena.rich(
+          context,
+          'Panel **${efTimeLabel(closeAt)}** saatinde kapanır (kalan ${efCountdown(closeAt.difference(now))}$rematchNote). '
+          'İşaretleme **senin sorumluluğundadır**; !!hileli bildirim kalıcı yasak!! sebebidir.',
+        )),
+        const SizedBox(height: 12),
+        if (myVote == null) ...[
+          FilledButton.icon(
+            onPressed: () => _msg(notifier.vote(m.id, actorId, actorId), 'Seçimin kaydedildi.'),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.success),
+            icon: const Icon(Icons.emoji_events_rounded),
+            label: const Text('BEN KAZANDIM'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => _msg(notifier.vote(m.id, actorId, oppId), 'Seçimin kaydedildi.'),
+            icon: const Icon(Icons.handshake_rounded, size: 18),
+            label: const Text('RAKİP KAZANDI'),
+          ),
+        ] else
+          ArenaTag(myVote == actorId ? 'Seçimin: Ben kazandım' : 'Seçimin: Rakip kazandı', color: AppColors.success, icon: Icons.check_circle_rounded),
+        if (myVote != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Rakibin seçimi bekleniyor…', style: TextStyle(color: muted, fontSize: 12.5))),
+      ]);
+    } else {
+      resultStep = Text('Oylama süresi doldu; sonuç hesaplanıyor…', style: TextStyle(color: muted));
+    }
+
+    final seedColor = ref.watch(appearanceProvider).seedColor;
+    return Scaffold(
+      body: Column(children: [
+        AuraHeader(
+          style: AuraStyle.leftSweep,
+          seedColor: seedColor,
+          child: Row(children: [
+            const BackButton(color: Colors.white),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text(
+                  'MAÇ ODASI',
+                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17, letterSpacing: 0.8, color: Colors.white),
+                ),
+                Text(
+                  t.roundName(m.round),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white.withValues(alpha: 0.84)),
+                ),
+              ]),
+            ),
+            if (!m.decided)
+              IconButton(
+                tooltip: 'Rakibi Şikayet Et',
+                icon: const Icon(Icons.flag_outlined, color: Colors.white),
+                onPressed: () async {
+                  final res = await showModalBottomSheet<({String reason, String note})>(
+                    context: context,
+                    isScrollControlled: true,
+                    showDragHandle: true,
+                    useSafeArea: true,
+                    builder: (_) => _EfReportSheet(opponentName: opp?.name ?? 'Rakip'),
+                  );
+                  if (res == null || !mounted) return;
+                  _msg(
+                    notifier.report(m.id, actorId, reason: res.reason, note: res.note),
+                    'Şikayetin yöneticilere iletildi.',
+                  );
+                },
+              ),
+            IconButton(
+              tooltip: 'Kurallar',
+              icon: const Icon(Icons.gavel_rounded, color: Colors.amberAccent),
+              onPressed: () => showEfRules(context),
+            ),
+          ]),
+        ),
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 28), children: [
+        ArenaPanel(
+          borderColor: AppColors.primary.withValues(alpha: 0.45),
+          child: Column(children: [
+            Row(children: [
+              Expanded(child: _Fighter(name: meP?.name ?? 'Sen', tag: isHome ? 'EV SAHİBİ' : 'MİSAFİR', mine: true)),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8),
+                child: Text('VS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 22, color: AppColors.apricot, letterSpacing: 2)),
+              ),
+              Expanded(child: _Fighter(name: opp?.name ?? 'Rakip', tag: isHome ? 'MİSAFİR' : 'EV SAHİBİ', mine: false)),
+            ]),
+            const SizedBox(height: 14),
+            Divider(height: 1, color: subtleBorderColor(context)),
+            const SizedBox(height: 12),
+            Row(children: [
+              const Icon(Icons.sports_esports_rounded, color: AppColors.primary, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('RAKİBİNİN eFootball ADI', style: TextStyle(color: muted, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1)),
+                  Text(opp?.gamerTag ?? '—', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+                ]),
+              ),
+              IconButton(
+                tooltip: 'Kopyala',
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: opp?.gamerTag ?? ''));
+                  if (context.mounted) toast(context, 'Kullanıcı adı kopyalandı');
+                },
+                icon: const Icon(Icons.copy_rounded, size: 18),
+              ),
+            ]),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        ArenaPanel(
+          borderColor: AppColors.danger.withValues(alpha: 0.45),
+          padding: const EdgeInsets.all(12),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.badge_rounded, color: AppColors.danger, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text.rich(Arena.rich(
+                context,
+                'Bu maçı **yalnızca kayıtlı adınla** oyna: **${meP?.gamerTag ?? '—'}**. Kullanıcı adı uyuşmazsa !!otomatik diskalifiye!! edilirsin.',
+                size: 12.5,
+              )),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        _step(1, 'MAÇ SAATİ', timeStep),
+        _step(2, 'ODA KURULUMU', roomStep, locked: agreed == null),
+        _step(3, 'SONUÇ BİLDİRİMİ', resultStep, locked: agreed == null && !m.decided, color: AppColors.apricot),
+      ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _EfReportSheet extends StatefulWidget {
+  const _EfReportSheet({required this.opponentName});
+  final String opponentName;
+
+  @override
+  State<_EfReportSheet> createState() => _EfReportSheetState();
+}
+
+class _EfReportSheetState extends State<_EfReportSheet> {
+  static const _reasons = [
+    'Yanlış / hileli skor bildirimi',
+    'Farklı eFootball kullanıcı adı ile oynadı',
+    'Oda kurallarına uymadı (10–15 dk / Moral / Uzatma)',
+    'Odayı kurmadı / maça gelmedi',
+    'Küfür veya sportmenlik dışı davranış',
+    'Diğer',
+  ];
+
+  String _selected = _reasons.first;
+  final _noteCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.of(context).viewInsets.bottom;
+    final muted = mutedTextColor(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottom),
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const Icon(Icons.report_gmailerrorred_rounded, color: AppColors.danger, size: 24),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Rakibi Şikayet Et', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+                Text(widget.opponentName, style: TextStyle(fontSize: 12.5, color: muted, fontWeight: FontWeight.w600)),
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          ArenaPanel(
+            borderColor: AppColors.danger.withValues(alpha: 0.4),
+            padding: const EdgeInsets.all(11),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(Icons.warning_amber_rounded, color: AppColors.danger, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Asılsız ve kötü niyetli şikayetler turnuvadan kalıcı yasak sebebidir.',
+                  style: TextStyle(fontSize: 12, color: muted, height: 1.35),
+                ),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 14),
+          const Text('Şikayet Sebebi', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final r in _reasons)
+              ChoiceChip(
+                label: Text(r, style: const TextStyle(fontSize: 12.5)),
+                selected: _selected == r,
+                onSelected: (_) => setState(() => _selected = r),
+              ),
+          ]),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _noteCtrl,
+            maxLength: 240,
+            minLines: 2,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Açıklama (isteğe bağlı)',
+              hintText: 'Kısa detay yazabilirsin...',
+              alignLabelWithHint: true,
+            ),
+          ),
+          const SizedBox(height: 10),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(context, (reason: _selected, note: _noteCtrl.text.trim())),
+            icon: const Icon(Icons.send_rounded, size: 18),
+            label: const Text('Şikayeti Gönder'),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Fighter extends StatelessWidget {
+  const _Fighter({required this.name, required this.tag, required this.mine});
+  final String name;
+  final String tag;
+  final bool mine;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = mine ? AppColors.primary : AppColors.apricot;
+    return Column(children: [
+      CircleAvatar(
+        radius: 26,
+        backgroundColor: c.withValues(alpha: 0.14),
+        child: Text(
+          name.isEmpty ? '?' : name[0].toUpperCase(),
+          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 22, color: c),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+      const SizedBox(height: 4),
+      ArenaTag(tag, color: c),
+    ]);
+  }
+}

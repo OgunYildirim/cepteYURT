@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/core.dart';
@@ -12,11 +13,101 @@ import '../models/models.dart';
 import 'demo_backend.dart';
 import 'repos.dart';
 
+const _kThemeModeKey = 'app_theme_mode_v1';
+const _kSeedColorKey = 'app_seed_color_v1';
+const _kTextScaleKey = 'app_text_scale_v1';
+const _kUiStyleKey = 'app_ui_style_v1';
+const _kLocaleKey = 'app_locale_v1';
+
+class SavedAppearancePrefs {
+  const SavedAppearancePrefs({
+    required this.themeMode,
+    required this.appearance,
+    required this.locale,
+  });
+
+  final ThemeMode themeMode;
+  final AppearanceState appearance;
+  final Locale locale;
+}
+
+Future<SavedAppearancePrefs> loadSavedAppearancePrefs() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final modeStr = prefs.getString(_kThemeModeKey);
+    final mode = switch (modeStr) {
+      'dark' => ThemeMode.dark,
+      'system' => ThemeMode.system,
+      _ => ThemeMode.light,
+    };
+    final colorVal = prefs.getInt(_kSeedColorKey);
+    final textScale = prefs.getDouble(_kTextScaleKey);
+    final styleStr = prefs.getString(_kUiStyleKey);
+    final uiStyle = switch (styleStr) {
+      'rounded' => AppUiStyle.rounded,
+      'crisp' => AppUiStyle.crisp,
+      _ => AppUiStyle.soft,
+    };
+    final localeStr = prefs.getString(_kLocaleKey);
+    final locale = localeStr == 'en' ? const Locale('en', 'US') : const Locale('tr', 'TR');
+
+    return SavedAppearancePrefs(
+      themeMode: mode,
+      appearance: AppearanceState(
+        seedColor: colorVal != null ? Color(colorVal) : AppColors.primary,
+        textScale: textScale ?? 1.0,
+        uiStyle: uiStyle,
+      ),
+      locale: locale,
+    );
+  } catch (_) {
+    return const SavedAppearancePrefs(
+      themeMode: ThemeMode.light,
+      appearance: AppearanceState(),
+      locale: Locale('tr', 'TR'),
+    );
+  }
+}
+
 class ThemeModeNotifier extends Notifier<ThemeMode> {
+  ThemeModeNotifier({this.initial});
+  final ThemeMode? initial;
+
   @override
-  ThemeMode build() => ThemeMode.light;
-  void setMode(ThemeMode mode) => state = mode;
-  void toggle() => state = state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+  ThemeMode build() {
+    if (initial == null) {
+      _restore();
+    }
+    return initial ?? ThemeMode.light;
+  }
+
+  Future<void> _restore() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final v = prefs.getString(_kThemeModeKey);
+      if (v != null) {
+        state = switch (v) {
+          'dark' => ThemeMode.dark,
+          'system' => ThemeMode.system,
+          _ => ThemeMode.light,
+        };
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _save(ThemeMode mode) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kThemeModeKey, mode.name);
+    } catch (_) {}
+  }
+
+  void setMode(ThemeMode mode) {
+    state = mode;
+    _save(mode);
+  }
+
+  void toggle() => setMode(state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark);
 }
 
 final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(ThemeModeNotifier.new);
@@ -42,24 +133,90 @@ class AppearanceState {
 }
 
 class AppearanceNotifier extends Notifier<AppearanceState> {
-  @override
-  AppearanceState build() => const AppearanceState();
+  AppearanceNotifier({this.initial});
+  final AppearanceState? initial;
 
-  void setSeedColor(Color color) => state = state.copyWith(seedColor: color);
-  void setTextScale(double scale) => state = state.copyWith(textScale: scale);
-  void setUiStyle(AppUiStyle style) => state = state.copyWith(uiStyle: style);
-  void reset() => state = const AppearanceState();
+  @override
+  AppearanceState build() {
+    if (initial == null) {
+      _restore();
+    }
+    return initial ?? const AppearanceState();
+  }
+
+  Future<void> _restore() async {
+    try {
+      final saved = await loadSavedAppearancePrefs();
+      state = saved.appearance;
+    } catch (_) {}
+  }
+
+  Future<void> _save(AppearanceState s) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_kSeedColorKey, s.seedColor.toARGB32());
+      await prefs.setDouble(_kTextScaleKey, s.textScale);
+      await prefs.setString(_kUiStyleKey, s.uiStyle.name);
+    } catch (_) {}
+  }
+
+  void setSeedColor(Color color) {
+    state = state.copyWith(seedColor: color);
+    _save(state);
+  }
+
+  void setTextScale(double scale) {
+    state = state.copyWith(textScale: scale);
+    _save(state);
+  }
+
+  void setUiStyle(AppUiStyle style) {
+    state = state.copyWith(uiStyle: style);
+    _save(state);
+  }
+
+  void reset() {
+    state = const AppearanceState();
+    _save(state);
+  }
 }
 
 final appearanceProvider = NotifierProvider<AppearanceNotifier, AppearanceState>(AppearanceNotifier.new);
 
 /// Uygulama dili (`tr` / `en`).
 class LocaleNotifier extends Notifier<Locale> {
-  @override
-  Locale build() => const Locale('tr', 'TR');
+  LocaleNotifier({this.initial});
+  final Locale? initial;
 
-  void setLanguage(String code) =>
-      state = code == 'en' ? const Locale('en', 'US') : const Locale('tr', 'TR');
+  @override
+  Locale build() {
+    if (initial == null) {
+      _restore();
+    }
+    return initial ?? const Locale('tr', 'TR');
+  }
+
+  Future<void> _restore() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final code = prefs.getString(_kLocaleKey);
+      if (code != null) {
+        state = code == 'en' ? const Locale('en', 'US') : const Locale('tr', 'TR');
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _save(String code) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kLocaleKey, code);
+    } catch (_) {}
+  }
+
+  void setLanguage(String code) {
+    state = code == 'en' ? const Locale('en', 'US') : const Locale('tr', 'TR');
+    _save(code == 'en' ? 'en' : 'tr');
+  }
 
   void toggle() => setLanguage(state.languageCode == 'en' ? 'tr' : 'en');
 }

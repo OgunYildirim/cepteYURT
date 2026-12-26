@@ -21,6 +21,7 @@ import 'models/models.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('tr_TR');
+  final savedAppearance = await loadSavedAppearancePrefs();
   SavedLocalSession? savedSession;
   if (AppConfig.isConfigured) {
     // ignore: deprecated_member_use
@@ -35,6 +36,9 @@ Future<void> main() async {
     ProviderScope(
       retry: (_, _) => null,
       overrides: [
+        themeModeProvider.overrideWith(() => ThemeModeNotifier(initial: savedAppearance.themeMode)),
+        appearanceProvider.overrideWith(() => AppearanceNotifier(initial: savedAppearance.appearance)),
+        localeProvider.overrideWith(() => LocaleNotifier(initial: savedAppearance.locale)),
         if (savedSession != null) ...[
           demoModeProvider.overrideWith(() => DemoModeNotifier(initialActive: true)),
           demoRoleProvider.overrideWith(() => DemoRoleNotifier(initialRole: savedSession!.role)),

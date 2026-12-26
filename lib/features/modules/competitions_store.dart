@@ -346,8 +346,8 @@ const defaultCompetitionEvent = CompetitionEvent(
 
 const defaultUpcomingCompetitions = [
   UpcomingCompetition(
-    id: 'up-pes',
-    title: 'PES Mobile Turnuvası',
+    id: 'up-cr',
+    title: 'Clash Royale Turnuvası',
     dateLabel: 'Yakında',
     detail: '1v1 Eleme Ağacı • Kontenjan: 32',
     isFree: false,
@@ -396,6 +396,15 @@ class CompetitionsNotifier extends Notifier<CompetitionsState> {
           upcoming = (decoded['upcoming'] as List)
               .cast<Map<String, dynamic>>()
               .map(UpcomingCompetition.fromJson)
+              .map((u) => u.title == 'PES Mobile Turnuvası'
+                  ? UpcomingCompetition(
+                      id: u.id,
+                      title: 'Clash Royale Turnuvası',
+                      dateLabel: u.dateLabel,
+                      detail: u.detail,
+                      isFree: u.isFree,
+                    )
+                  : u)
               .toList();
         }
         if (decoded['winners'] is List) {

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import 'modules/canteen_screen.dart';
-import 'modules/competitions_screen.dart';
+import 'modules/competitions_hub.dart';
 import 'modules/contact_screen.dart';
 import 'modules/dorm_locations_screen.dart';
 import 'modules/duty_pharmacies_screen.dart';
@@ -72,7 +72,7 @@ final List<ModuleDef> allModules = [
   ModuleDef(id: 'game', title: 'Oyun & Spor', subtitle: '4. aranıyor!', icon: Icons.sports_soccer_outlined, color: _sage, group: ModuleGroup.square, builder: () => const PostsScreen(kind: PostKind.game)),
   ModuleDef(id: 'skill', title: 'Yurt İçi Yetenek & Destek', subtitle: 'Tıraş, format, ders desteği', icon: Icons.volunteer_activism_outlined, color: _plum, group: ModuleGroup.square, builder: () => const PostsScreen(kind: PostKind.skill)),
   ModuleDef(id: 'places', title: 'Malatya Mekan Önerileri', subtitle: 'Öğrenci gözüyle mekanlar', icon: Icons.place_outlined, color: _brick, group: ModuleGroup.square, builder: () => const PlacesScreen()),
-  ModuleDef(id: 'competitions', title: 'Yarışmalar', subtitle: 'Ödüllü oyun & Kahoot', icon: Icons.emoji_events_outlined, color: _sand, group: ModuleGroup.square, builder: () => const CompetitionsScreen()),
+  ModuleDef(id: 'competitions', title: 'Yarışmalar', subtitle: 'Turnuva & ödüllü yarışmalar', icon: Icons.emoji_events_outlined, color: _sand, group: ModuleGroup.square, builder: () => const CompetitionsScreen()),
 
   // ---- Kişisel
   ModuleDef(id: 'leave', title: 'İzin Sayacı & Notlarım', subtitle: 'Kişisel takip aracı', icon: Icons.event_available_outlined, color: _graphite, group: ModuleGroup.personal, builder: () => const LeaveScreen()),
