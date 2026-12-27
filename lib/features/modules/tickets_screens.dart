@@ -151,7 +151,7 @@ class _TicketFormScreenState extends ConsumerState<TicketFormScreen> {
                   child: Container(
                     width: 90,
                     height: 90,
-                    decoration: BoxDecoration(border: Border.all(color: Colors.black26), borderRadius: BorderRadius.circular(12)),
+                    decoration: BoxDecoration(border: Border.all(color: subtleBorderColor(context)), borderRadius: BorderRadius.circular(12)),
                     child: const Icon(Icons.add_a_photo_outlined),
                   ),
                 ),
@@ -297,7 +297,7 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
           if (t.roomNo != null) 'Oda ${t.roomNo}',
           if (widget.staffView && !t.isAnonymous && t.requesterName != null) t.requesterName!,
           fmtDateTime(t.createdAt),
-        ].join(' • '), style: const TextStyle(color: Colors.black54)),
+        ].join(' • '), style: TextStyle(color: mutedTextColor(context))),
         if (t.photoUrls.isNotEmpty) ...[
           const SizedBox(height: 12),
           SizedBox(height: 120, child: ListView(scrollDirection: Axis.horizontal, children: [for (final p in t.photoUrls) _SignedPhoto(path: p)])),
@@ -383,8 +383,8 @@ class _StatusStepper extends StatelessWidget {
           child: Column(children: [
             CircleAvatar(
               radius: 14,
-              backgroundColor: i <= idx ? AppColors.primary : Colors.black12,
-              child: i <= idx ? const Icon(Icons.check, size: 16, color: Colors.white) : Text('${i + 1}', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+              backgroundColor: i <= idx ? AppColors.primary : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.12),
+              child: i <= idx ? const Icon(Icons.check, size: 16, color: Colors.white) : Text('${i + 1}', style: TextStyle(fontSize: 12, color: mutedTextColor(context))),
             ),
             const SizedBox(height: 4),
             Text(TicketStatus.values[i].label, textAlign: TextAlign.center, style: TextStyle(fontSize: 10, fontWeight: i == idx ? FontWeight.w800 : FontWeight.w400)),
@@ -412,9 +412,9 @@ class _SignedPhoto extends ConsumerWidget {
               child: snap.hasData
                   ? InkWell(
                       onTap: () => showDialog(context: context, builder: (_) => Dialog(child: InteractiveViewer(child: Image.network(snap.data!)))),
-                      child: Image.network(snap.data!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined)),
+                      child: Image.network(snap.data!, cacheWidth: 360, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined)),
                     )
-                  : const ColoredBox(color: Colors.black12, child: Center(child: CircularProgressIndicator(strokeWidth: 2))),
+                  : ColoredBox(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08), child: const Center(child: CircularProgressIndicator(strokeWidth: 2))),
             ),
           ),
         ),

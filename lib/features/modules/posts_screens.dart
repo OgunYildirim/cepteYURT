@@ -146,7 +146,7 @@ class _PostsScreenState extends ConsumerState<PostsScreen> {
           return RefreshIndicator(
             onRefresh: () async => ref.invalidate(postsProvider(widget.kind)),
             child: ListView(padding: const EdgeInsets.only(bottom: 96), children: [
-              if (cfg.hint.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Text(cfg.hint, style: const TextStyle(color: Colors.black54, fontSize: 12))),
+              if (cfg.hint.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Text(cfg.hint, style: TextStyle(color: mutedTextColor(context), fontSize: 12))),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
                 child: TextField(
@@ -190,7 +190,7 @@ class PostCard extends StatelessWidget {
           if (p.photoUrls.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(right: 12),
-              child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(p.photoUrls.first, width: 72, height: 72, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(width: 72, height: 72, child: Icon(Icons.image_not_supported_outlined)))),
+              child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(p.photoUrls.first, width: 72, height: 72, cacheWidth: 240, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(width: 72, height: 72, child: Icon(Icons.image_not_supported_outlined)))),
             ),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -234,7 +234,7 @@ class PostDetailScreen extends ConsumerWidget {
         if (p.photoUrls.isNotEmpty)
           SizedBox(
             height: 200,
-            child: ListView(scrollDirection: Axis.horizontal, children: [for (final u in p.photoUrls) Padding(padding: const EdgeInsets.only(right: 8), child: ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.network(u, height: 200, fit: BoxFit.cover)))]),
+            child: ListView(scrollDirection: Axis.horizontal, children: [for (final u in p.photoUrls) Padding(padding: const EdgeInsets.only(right: 8), child: ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.network(u, height: 200, cacheWidth: 900, fit: BoxFit.cover)))]),
           ),
         const SizedBox(height: 12),
         Text(p.title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
@@ -251,7 +251,7 @@ class PostDetailScreen extends ConsumerWidget {
         const SizedBox(height: 12),
         for (final e in cfg.extras)
           if ((p.payload[e.key] ?? '').toString().isNotEmpty)
-            Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('${e.label}: ${p.payload[e.key]}', style: const TextStyle(color: Colors.black87))),
+            Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('${e.label}: ${p.payload[e.key]}', style: TextStyle(color: Theme.of(context).colorScheme.onSurface))),
         if (p.kind == PostKind.cargo)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -350,7 +350,7 @@ class _OwnerPanel extends ConsumerWidget {
         value: responses,
         onRetry: () => ref.invalidate(_responsesProvider(p.id)),
         builder: (list) => list.isEmpty
-            ? const Padding(padding: EdgeInsets.all(12), child: Text('Henüz talep yok.', style: TextStyle(color: Colors.black54)))
+            ? Padding(padding: const EdgeInsets.all(12), child: Text('Henüz talep yok.', style: TextStyle(color: mutedTextColor(context))))
             : Column(children: [
                 for (final r in list)
                   Padding(
@@ -588,7 +588,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                         setState(() => _photos.addAll(imgs));
                       },
                       borderRadius: BorderRadius.circular(12),
-                      child: Container(width: 90, height: 90, decoration: BoxDecoration(border: Border.all(color: Colors.black26), borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.add_a_photo_outlined)),
+                      child: Container(width: 90, height: 90, decoration: BoxDecoration(border: Border.all(color: subtleBorderColor(context)), borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.add_a_photo_outlined)),
                     ),
                 ]),
               ),

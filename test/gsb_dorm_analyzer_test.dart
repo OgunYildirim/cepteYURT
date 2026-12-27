@@ -159,7 +159,7 @@ void main() {
       expect(ambiguous.confidence, DormDetectionConfidence.low);
       expect(ambiguous.candidates.length, greaterThanOrEqualTo(2));
       final ids = ambiguous.candidates.map((c) => c.dorm.id).toSet();
-      expect(ids, containsAll(['dorm-5', 'dorm-6']));
+      expect(ids, containsAll(['dorm-5', 'dorm-3']));
     });
   });
 

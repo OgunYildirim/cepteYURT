@@ -28,7 +28,7 @@ class PersonRow extends StatelessWidget {
             Flexible(child: Text(p?.name ?? 'Öğrenci', overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
             if (p?.isVerified == true) ...[const SizedBox(width: 4), const VerifiedBadge()],
           ]),
-          if ((p?.subtitle ?? '').isNotEmpty) Text(p!.subtitle, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+          if ((p?.subtitle ?? '').isNotEmpty) Text(p!.subtitle, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: mutedTextColor(context))),
         ]),
       ),
     ]);

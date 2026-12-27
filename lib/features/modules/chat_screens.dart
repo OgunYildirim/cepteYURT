@@ -10,12 +10,37 @@ import 'posts_screens.dart';
 import 'shared.dart';
 import 'swap_screens.dart';
 
-({String label, IconData icon, Color color}) _kindMeta(BuildContext context, String kind) => switch (kind) {
-      'mezat' => (label: 'Mezat İlanı', icon: Icons.storefront_outlined, color: AppColors.apricot),
-      'swap' => (label: 'Becayiş İlanı', icon: Icons.swap_horiz_rounded, color: AppColors.community),
-      'cargo' => (label: 'Kargo Paylaşımı', icon: Icons.local_shipping_outlined, color: AppColors.info),
-      _ => (label: 'Topluluk İlanı', icon: Icons.forum_outlined, color: Theme.of(context).colorScheme.primary),
+final _postRefProvider = FutureProvider.autoDispose.family<Post?, String>(
+  (ref, postId) => ref.watch(communityRepoProvider).postById(postId),
+);
+
+({String label, IconData icon, Color color}) _kindMeta(
+  BuildContext context,
+  String kind, {
+  PostKind? postKind,
+}) {
+  if (postKind != null) {
+    return switch (postKind) {
+      PostKind.cargo => (label: 'Kargo', icon: Icons.inventory_2_outlined, color: AppColors.info),
+      PostKind.ride => (label: 'Yol Arkadaşı', icon: Icons.local_taxi_outlined, color: AppColors.apricot),
+      PostKind.groupOrder => (label: 'Ortak Sipariş', icon: Icons.shopping_bag_outlined, color: AppColors.apricot),
+      PostKind.borrow => (label: 'Ödünç & Acil', icon: Icons.handshake_outlined, color: AppColors.primary),
+      PostKind.game => (label: 'Oyun & Spor', icon: Icons.sports_soccer_outlined, color: AppColors.success),
+      PostKind.secondHand => (label: 'Mezat', icon: Icons.storefront_outlined, color: AppColors.apricot),
+      PostKind.skill => (label: 'Topluluk', icon: Icons.forum_outlined, color: Theme.of(context).colorScheme.primary),
     };
+  }
+  return switch (kind) {
+    'mezat' => (label: 'Mezat', icon: Icons.storefront_outlined, color: AppColors.apricot),
+    'swap' => (label: 'Becayiş', icon: Icons.swap_horiz_rounded, color: AppColors.community),
+    'cargo' => (label: 'Kargo', icon: Icons.inventory_2_outlined, color: AppColors.info),
+    'ride' => (label: 'Yol Arkadaşı', icon: Icons.local_taxi_outlined, color: AppColors.apricot),
+    'group_order' => (label: 'Ortak Sipariş', icon: Icons.shopping_bag_outlined, color: AppColors.apricot),
+    'borrow' => (label: 'Ödünç & Acil', icon: Icons.handshake_outlined, color: AppColors.primary),
+    'game' => (label: 'Oyun & Spor', icon: Icons.sports_soccer_outlined, color: AppColors.success),
+    _ => (label: 'Topluluk İlanı', icon: Icons.forum_outlined, color: Theme.of(context).colorScheme.primary),
+  };
+}
 
 String _cleanConversationTitle(String? raw, String fallback) {
   final t = (raw ?? '').trim();
@@ -86,8 +111,13 @@ class ConversationsScreen extends ConsumerWidget {
                       separatorBuilder: (_, _) => const SizedBox(height: 10),
                       itemBuilder: (_, i) {
                         final c = list[i];
-                        final meta = _kindMeta(context, c.kind);
+                        final resolvedPost = (c.kind == 'post' && c.refId != null)
+                            ? ref.watch(_postRefProvider(c.refId!)).value
+                            : null;
+                        final meta = _kindMeta(context, c.kind, postKind: resolvedPost?.kind);
                         final title = _cleanConversationTitle(c.title, meta.label);
+                        final isDark = Theme.of(context).brightness == Brightness.dark;
+                        final accentText = isDark ? Color.lerp(meta.color, Colors.white, 0.52)! : meta.color;
                         return AuraCard(
                           tint: meta.color,
                           variant: i,
@@ -113,7 +143,7 @@ class ConversationsScreen extends ConsumerWidget {
                                     color: meta.color.withValues(alpha: 0.12),
                                     borderRadius: BorderRadius.circular(11),
                                   ),
-                                  child: Icon(c.isGroup ? Icons.groups_outlined : meta.icon, color: meta.color, size: 20),
+                                  child: Icon(c.isGroup ? Icons.groups_outlined : meta.icon, color: accentText, size: 20),
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
@@ -151,11 +181,11 @@ class ConversationsScreen extends ConsumerWidget {
                                         borderRadius: BorderRadius.circular(18),
                                       ),
                                       child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                        Icon(Icons.open_in_new_rounded, size: 13, color: meta.color),
+                                        Icon(Icons.open_in_new_rounded, size: 13, color: accentText),
                                         const SizedBox(width: 4),
                                         Text(
                                           'İlanı Gör',
-                                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: meta.color),
+                                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: accentText),
                                         ),
                                       ]),
                                     ),
@@ -229,7 +259,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final otherSenderId = msgs.value?.map((m) => m.senderId).where((id) => id != me).firstOrNull;
     final kind = widget.kind ?? conv?.kind ?? 'post';
     final refId = widget.refId ?? conv?.refId;
-    final meta = _kindMeta(context, kind);
+    final resolvedPost = (kind == 'post' && refId != null)
+        ? ref.watch(_postRefProvider(refId)).value
+        : null;
+    final meta = _kindMeta(context, kind, postKind: resolvedPost?.kind);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accentText = isDark ? Color.lerp(meta.color, Colors.white, 0.52)! : meta.color;
     final displayTitle = _cleanConversationTitle(widget.title ?? conv?.title, meta.label);
     final scheme = Theme.of(context).colorScheme;
     final muted = mutedTextColor(context);
@@ -321,7 +356,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     ),
                   ),
                   if (refId != null)
-                    Text('İlana Git →', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: meta.color)),
+                    Text('İlana Git →', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: accentText)),
                 ]),
                 const SizedBox(height: 4),
                 Text(

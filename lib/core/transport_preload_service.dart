@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../features/modules/motas_live_gps_panel.dart';
 import 'gsb_wifi_service.dart';
 import 'motas_live_service.dart';
 
@@ -20,6 +21,24 @@ class TransportPreloadService {
   MotasStop? nearestStop;
   double? nearestDistanceMeters;
   DateTime? lastWarmedAt;
+
+  /// Arka planda gizli WebView ile ön-yüklenen canlı varış & araç verileri.
+  final ValueNotifier<int> prewarmVersion = ValueNotifier<int>(0);
+  String? prewarmedStopId;
+  List<MotasArrival> liveArrivals = const [];
+  Map<String, List<MotasVehicle>> liveVehiclesByVariant = const {};
+  DateTime? liveUpdatedAt;
+
+  void saveLiveData({
+    required String stopId,
+    required List<MotasArrival> arrivals,
+    required Map<String, List<MotasVehicle>> vehiclesByVariant,
+  }) {
+    prewarmedStopId = stopId;
+    liveArrivals = arrivals;
+    liveVehiclesByVariant = vehiclesByVariant;
+    liveUpdatedAt = DateTime.now();
+  }
 
   Future<void>? _inFlight;
 
@@ -113,6 +132,7 @@ class TransportPreloadService {
         }
       }
       lastWarmedAt = DateTime.now();
+      prewarmVersion.value++;
     } catch (_) {}
   }
 

@@ -40,7 +40,8 @@ docs/
     │   ├── 01-project-setup.md                 # İskelet, tema, modeller, DemoBackend
     │   └── 02-database-implementation.md       # 0001..0003 SQL + seed.sql (7 yurt)
     ├── 02-kimlik-ve-roller/
-    │   └── 03-authentication-and-roles.md      # Ayrı Öğrenci/Personel giriş ekranları + AuthGate
+    │   ├── 03-authentication-and-roles.md      # Ayrı Öğrenci/Personel giriş ekranları + AuthGate
+    │   └── 20-location-locked-registration-and-dorm-requests.md # Konum kilitli kayıt, Beydağı B GPS & Yurt Talepleri
     ├── 03-ogrenci-uygulamasi/
     │   ├── 04-student-shell-home-services.md   # StudentShell, Ana Sayfa, Hizmetler, Meydan, Profil
     │   ├── 05-official-modules.md              # Konum, Duyuru, Yemek, Arıza/Şikayet, Ulaşım, Kantin
@@ -51,14 +52,16 @@ docs/
     │   ├── 14-auto-gsb-wifi-widget.md          # Otomatik GSB Wi-Fi bağlanma & yurt analizi
     │   ├── 15-motas-live-transport-and-gps.md  # MOTAŞ canlı hat, çift yön durak & gizli GPS
     │   ├── 16-mezat-competitions-and-ux-refinements.md # Aura, Splash, Mezat/Sohbet, Yemek & Yurt konumları
-│   │   └── 18-efootball-tournament-and-admin.md # eFootball Turnuva, FİNAL YOLU, Admin Paneli & UX revizeleri
+│   │   ├── 18-efootball-tournament-and-admin.md # eFootball Turnuva, FİNAL YOLU, Admin Paneli & UX revizeleri
+    │   └── 19-fcm-push-and-notifications.md    # FCM Push, Edge Function, Bildirim Merkezi & Forum Yanıtları
     ├── 04-memur-ve-yonetici-panelleri/
     │   ├── 09-staff-panel.md                   # İzole 3 sekmeli Yurt Memuru Paneli
     │   ├── 10-admin-panel.md                   # İzole 4 sekmeli Sistem Yöneticisi Paneli
     │   └── 17-admin-content-notifications-and-places.md # İçerik, Bildirim Merkezi, Geçmiş & Android İkonu
     └── 05-iyilestirme-ve-test/
         ├── 12-ui-refinement-and-rebranding.md  # cepteYURT markası, 7 yurt & panel ayrımı
-        └── 13-testing-and-verification.md      # Widget testi, RLS testleri & canlı geçiş listesi
+        ├── 13-testing-and-verification.md      # Widget testi, RLS testleri & canlı geçiş listesi
+        └── 21-meydan-dark-mode-and-performance.md # Meydan, Koyu Mod, MOTAŞ Ön Yükleme & Performans
 ```
 
 ---
@@ -106,3 +109,5 @@ docs/
 | **6 — GSB Wi-Fi, Temiz Arayüz & Forum** | GSB Wi-Fi ilk kayıt + personel kullanıcı adı girişi eklendi; tüm `Demo` etiketleri kaldırıldı; saat pencereli yemekhane yorumları (`06–16` / `16–23`) ve 3 günlük öğrenci toplu forumu geliştirildi; tüm gerçek prompt’lar günlüğe işlendi. | `05-promptlar/00-kullanici-prompt-gunlugu.md`, `02-kimlik-ve-roller/`, `03-ogrenci-uygulamasi/` |
 | **7 — Canlıya Geçiş & MOTAŞ/Admin Geliştirmeleri** | Canlı Supabase bağlantısı, `NotchDock` + `AuraHeader` + Splash, MOTAŞ canlı SSR & gizli WebView GPS, Admin Bildirim Merkezi + Gönderilenler Widget’ı, Android bildirim ikonu, gerçek 7 yurt koordinatı, düzenlenebilir yemek puanı, Mezat & Sohbet sadeleştirmesi tamamlandı; **44/44 test geçti**. | `05-promptlar/00-kullanici-prompt-gunlugu.md`, `15..17*.md`, `13-testing-and-verification.md` |
 | **8 — eFootball Turnuvası, FİNAL YOLU & MOTAŞ Ön Yükleme** | 64 kişilik simetrik `FİNAL YOLU` (`InteractiveViewer`, `★ Sen` altın vurgu, `EŞLEŞMELER` perde geçişi, neon tema), 4 sekmeli Admin eFootball Paneli, `Maçtan çekil`, Forum anonim + Mezat/Yemek/GSB Wi-Fi UX, tema kalıcılığı, MOTAŞ çevrimdışı koruması ve `TransportPreloadService` açılış ön yüklemesi tamamlandı; **60/60 test geçti**. | `05-promptlar/00-kullanici-prompt-gunlugu.md`, `15*.md`, `18*.md` |
+| **9 — FCM Push Bildirimleri & Forum Yanıtları** | `0011..0013` SQL + `send-push` Edge Function + `PushNotificationService` ile uygulama kapalıyken gerçek FCM push bildirimleri (`07:15`/`15:50` yemek cron, forum, mezat/becayiş, turnuva, `📣 Yönetim Duyurusu`), `NotificationsScreen` silme/tümünü okundu işaretleme ve forum yorum yanıtı/güven skoru uyarısı tamamlandı. | `05-promptlar/03-ogrenci-uygulamasi/19-fcm-push-and-notifications.md` |
+| **10 — Konum Kilitli Kayıt, Yurt Talepleri, Meydan & Performans** | TC/GSB şifresiz sade kayıt + konum kilitli yurt, `ProfileSetupScreen` & Profil Blok kaldırılması, Beydağı B Kaşifler Sokak (`38.340155, 38.419328`) + taze `15 sn/50 m` GPS, `0015` Yurt Değişim Talebi (`Talep Et` & Admin `Yurt Talepleri`), Meydan `Toplu Forum → Mezat → Mekan` + tam koyu mod kontrastı, gizli MOTAŞ ön ısıtma ve Flutter performans optimizasyonları tamamlandı; **65/65 test geçti**. | `20*.md`, `21*.md`, `00-kullanici-prompt-gunlugu.md` |

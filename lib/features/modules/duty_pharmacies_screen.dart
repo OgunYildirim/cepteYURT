@@ -273,7 +273,7 @@ class _DutyPharmacyCard extends StatelessWidget {
             if (pharmacy.address.isNotEmpty) ...[
               const SizedBox(height: 10),
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Icon(Icons.location_on_outlined, size: 17, color: Colors.black54),
+                Icon(Icons.location_on_outlined, size: 17, color: mutedTextColor(context)),
                 const SizedBox(width: 6),
                 Expanded(child: SelectableText(pharmacy.address, style: const TextStyle(fontSize: 13, height: 1.35))),
               ]),
@@ -281,7 +281,7 @@ class _DutyPharmacyCard extends StatelessWidget {
             if (pharmacy.phone.isNotEmpty) ...[
               const SizedBox(height: 6),
               Row(children: [
-                const Icon(Icons.phone_outlined, size: 17, color: Colors.black54),
+                Icon(Icons.phone_outlined, size: 17, color: mutedTextColor(context)),
                 const SizedBox(width: 6),
                 Text(pharmacy.displayPhone, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
               ]),

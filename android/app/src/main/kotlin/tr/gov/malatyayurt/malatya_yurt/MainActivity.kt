@@ -413,7 +413,9 @@ class MainActivity : FlutterActivity() {
 
         val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val last = bestLastKnownLocation(lm)
-        val isFresh = last != null && (System.currentTimeMillis() - last.time) < 5 * 60 * 1000L
+        val isFresh = last != null &&
+            (System.currentTimeMillis() - last.time) < 15_000L &&
+            (!last.hasAccuracy() || last.accuracy <= 50f)
 
         if (isFresh || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             result.success(buildWifiResult(isWifi, true, true, ssid, bssid, localIp, gatewayIp, last?.latitude, last?.longitude))
@@ -421,9 +423,9 @@ class MainActivity : FlutterActivity() {
         }
 
         val provider = when {
-            lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
+            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
             else -> null
         }
 

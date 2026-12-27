@@ -360,6 +360,9 @@ class MotasLiveService {
   /// Önbellekteki canlı hat tarifesini döner (varsa).
   static MotasLiveSchedule? getCachedSchedule(String slug) => _cache[slug];
 
+  static Future<List<MotasRouteSummary>>? _routesInFlight;
+  static final Map<String, Future<MotasLiveSchedule?>> _scheduleInFlight = {};
+
   /// `motas.com.tr/ulasim/hatlar` üzerinden tüm aktif MOTAŞ hatlarını çeker.
   static Future<List<MotasRouteSummary>> fetchAllRoutes({bool forceRefresh = false}) async {
     if (!forceRefresh &&
@@ -369,7 +372,14 @@ class MotasLiveService {
       return _routesCache!;
     }
     if (kIsWeb) return MotasRouteParser.builtInKeyRoutes;
+    if (!forceRefresh && _routesInFlight != null) return _routesInFlight!;
 
+    final fut = _fetchAllRoutesNetwork().whenComplete(() => _routesInFlight = null);
+    _routesInFlight = fut;
+    return fut;
+  }
+
+  static Future<List<MotasRouteSummary>> _fetchAllRoutesNetwork() async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final req = await client.getUrl(Uri.parse('https://motas.com.tr/ulasim/hatlar'));
@@ -404,7 +414,15 @@ class MotasLiveService {
       return cached;
     }
     if (kIsWeb) return cached;
+    final pending = _scheduleInFlight[slug];
+    if (!forceRefresh && pending != null) return pending;
 
+    final fut = _fetchScheduleNetwork(slug, cached).whenComplete(() => _scheduleInFlight.remove(slug));
+    _scheduleInFlight[slug] = fut;
+    return fut;
+  }
+
+  static Future<MotasLiveSchedule?> _fetchScheduleNetwork(String slug, MotasLiveSchedule? cached) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final req = await client.getUrl(Uri.parse('https://motas.com.tr/ulasim/hatlar/$slug'));

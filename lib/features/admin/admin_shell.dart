@@ -574,12 +574,19 @@ class _AdminModerationTab extends ConsumerStatefulWidget {
 }
 
 class _AdminModerationTabState extends ConsumerState<_AdminModerationTab> {
+  bool _showDormRequests = true;
+  String _dormFilter = 'pending'; // pending | approved | rejected | all
   String _filter = 'all'; // all | open | resolved
 
   @override
   Widget build(BuildContext context) {
     final allReqs = ref.watch(contactRequestsProvider);
+    final dormReqsAsync = ref.watch(adminDormChangeRequestsProvider);
+    final dormReqs = dormReqsAsync.value ?? const <DormChangeRequest>[];
+    final pendingDormCount = dormReqs.where((r) => r.isPending).length;
+    final openContactCount = allReqs.where((r) => !r.isResolved).length;
     final muted = mutedTextColor(context);
+
     final list = switch (_filter) {
       'open' => allReqs.where((r) => !r.isResolved).toList(),
       'resolved' => allReqs.where((r) => r.isResolved).toList(),
@@ -587,18 +594,192 @@ class _AdminModerationTabState extends ConsumerState<_AdminModerationTab> {
     };
 
     return Column(children: [
-      const SizedBox(height: 10),
-      ChipBar<String>(
-        options: const ['all', 'open', 'resolved'],
-        selected: _filter,
-        onSelected: (v) => setState(() => _filter = v),
-        label: (v) => switch (v) {
-          'open' => 'Açık (${allReqs.where((r) => !r.isResolved).length})',
-          'resolved' => 'Çözüldü (${allReqs.where((r) => r.isResolved).length})',
-          _ => 'Tümü (${allReqs.length})',
-        },
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+        child: SegmentedButton<bool>(
+          segments: [
+            ButtonSegment(
+              value: true,
+              icon: const Icon(Icons.apartment_rounded, size: 17),
+              label: Text('Yurt Talepleri ($pendingDormCount)'),
+            ),
+            ButtonSegment(
+              value: false,
+              icon: const Icon(Icons.mail_outline_rounded, size: 17),
+              label: Text('İletişim ($openContactCount)'),
+            ),
+          ],
+          selected: {_showDormRequests},
+          onSelectionChanged: (s) => setState(() => _showDormRequests = s.first),
+        ),
       ),
-      Expanded(
+      if (_showDormRequests) ...[
+        const SizedBox(height: 6),
+        ChipBar<String>(
+          options: const ['pending', 'approved', 'rejected', 'all'],
+          selected: _dormFilter,
+          onSelected: (v) => setState(() => _dormFilter = v),
+          label: (v) => switch (v) {
+            'pending' => 'Bekleyen ($pendingDormCount)',
+            'approved' => 'Onaylanan (${dormReqs.where((r) => r.isApproved).length})',
+            'rejected' => 'Reddedilen (${dormReqs.where((r) => r.isRejected).length})',
+            _ => 'Tümü (${dormReqs.length})',
+          },
+        ),
+        Expanded(
+          child: AsyncView<List<DormChangeRequest>>(
+            value: dormReqsAsync,
+            onRetry: () => ref.invalidate(adminDormChangeRequestsProvider),
+            builder: (reqs) {
+              final filtered = switch (_dormFilter) {
+                'pending' => reqs.where((r) => r.isPending).toList(),
+                'approved' => reqs.where((r) => r.isApproved).toList(),
+                'rejected' => reqs.where((r) => r.isRejected).toList(),
+                _ => reqs,
+              };
+              if (filtered.isEmpty) {
+                return const EmptyState(
+                  message: 'Bu filtrede yurt değişikliği talebi yok.',
+                  icon: Icons.swap_horiz_rounded,
+                );
+              }
+              final dormMap = ref.watch(dormMapProvider);
+              final profiles = ref.watch(adminProfilesProvider).value ?? const <Profile>[];
+              final profileMap = {for (final p in profiles) p.id: p};
+              return RefreshIndicator(
+                onRefresh: () async => ref.invalidate(adminDormChangeRequestsProvider),
+                child: ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) {
+                    final r = filtered[i];
+                    final student = profileMap[r.userId];
+                    final curDorm = dormMap[r.currentDormId];
+                    final reqDorm = dormMap[r.requestedDormId];
+                    final statusColor = r.isApproved
+                        ? AppColors.success
+                        : (r.isRejected ? AppColors.danger : AppColors.apricot);
+                    final statusText = r.isApproved
+                        ? 'Onaylandı'
+                        : (r.isRejected ? 'Reddedildi' : 'Beklemede');
+                    return AuraCard(
+                      tint: statusColor,
+                      variant: i,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Row(children: [
+                            Expanded(
+                              child: Text(
+                                student?.fullName ?? 'Öğrenci',
+                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+                              ),
+                            ),
+                            Pill(statusText, color: statusColor),
+                          ]),
+                          const SizedBox(height: 6),
+                          Text(
+                            '${curDorm?.name ?? 'Mevcut Yurt'} → ${reqDorm?.name ?? 'Hedef Yurt'}',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(r.reason, style: const TextStyle(fontSize: 13, height: 1.35)),
+                          if ((r.adminNote ?? '').isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text('Yönetici Notu: ${r.adminNote}', style: TextStyle(fontSize: 12, color: muted)),
+                          ],
+                          const SizedBox(height: 6),
+                          Text(timeAgo(r.createdAt), style: TextStyle(fontSize: 11, color: muted)),
+                          if (r.isPending) ...[
+                            const SizedBox(height: 10),
+                            Row(children: [
+                              Expanded(
+                                child: FilledButton.icon(
+                                  style: FilledButton.styleFrom(backgroundColor: AppColors.success),
+                                  onPressed: () async {
+                                    if (await run(
+                                      context,
+                                      () => ref.read(coreRepoProvider).resolveDormChangeRequest(
+                                            requestId: r.id,
+                                            approve: true,
+                                          ),
+                                      success: 'Talep onaylandı ve öğrencinin yurdu güncellendi.',
+                                    )) {
+                                      ref.invalidate(adminDormChangeRequestsProvider);
+                                      ref.invalidate(adminProfilesProvider);
+                                    }
+                                  },
+                                  icon: const Icon(Icons.check_rounded, size: 17),
+                                  label: const Text('Onayla'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
+                                  onPressed: () async {
+                                    final noteCtrl = TextEditingController();
+                                    final ok = await showDialog<bool>(
+                                      context: context,
+                                      builder: (d) => AlertDialog(
+                                        title: const Text('Talebi Reddet'),
+                                        content: TextField(
+                                          controller: noteCtrl,
+                                          maxLines: 2,
+                                          decoration: const InputDecoration(
+                                            labelText: 'Red Sebebi (isteğe bağlı)',
+                                          ),
+                                        ),
+                                        actions: [
+                                          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Vazgeç')),
+                                          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Reddet')),
+                                        ],
+                                      ),
+                                    );
+                                    final note = noteCtrl.text.trim();
+                                    noteCtrl.dispose();
+                                    if (ok != true || !context.mounted) return;
+                                    if (await run(
+                                      context,
+                                      () => ref.read(coreRepoProvider).resolveDormChangeRequest(
+                                            requestId: r.id,
+                                            approve: false,
+                                            adminNote: note,
+                                          ),
+                                      success: 'Talep reddedildi.',
+                                    )) {
+                                      ref.invalidate(adminDormChangeRequestsProvider);
+                                    }
+                                  },
+                                  icon: const Icon(Icons.close_rounded, size: 17),
+                                  label: const Text('Reddet'),
+                                ),
+                              ),
+                            ]),
+                          ],
+                        ]),
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+        ),
+      ] else ...[
+        const SizedBox(height: 6),
+        ChipBar<String>(
+          options: const ['all', 'open', 'resolved'],
+          selected: _filter,
+          onSelected: (v) => setState(() => _filter = v),
+          label: (v) => switch (v) {
+            'open' => 'Açık (${allReqs.where((r) => !r.isResolved).length})',
+            'resolved' => 'Çözüldü (${allReqs.where((r) => r.isResolved).length})',
+            _ => 'Tümü (${allReqs.length})',
+          },
+        ),
+        Expanded(
         child: list.isEmpty
             ? const EmptyState(
                 message: 'Henüz iletişim formu veya e-posta üzerinden gelen talep yok.',
@@ -704,6 +885,7 @@ class _AdminModerationTabState extends ConsumerState<_AdminModerationTab> {
                 },
               ),
       ),
+      ],
     ]);
   }
 }

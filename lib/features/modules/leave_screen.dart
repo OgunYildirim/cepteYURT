@@ -115,7 +115,7 @@ class _LeaveTab extends ConsumerWidget {
               ),
             ),
             const SectionTitle('Kullandığım izinler'),
-            if (list.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('Henüz izin kaydı yok.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54))),
+            if (list.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Text('Henüz izin kaydı yok.', textAlign: TextAlign.center, style: TextStyle(color: mutedTextColor(context)))),
             for (final e in list)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),

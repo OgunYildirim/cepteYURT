@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -31,9 +33,11 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
   bool _onlyMyDorm = false;
   final _searchCtrl = TextEditingController();
   String _query = '';
+  Timer? _searchDebounce;
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -215,7 +219,12 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
           Expanded(
             child: TextField(
               controller: _searchCtrl,
-              onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+              onChanged: (v) {
+                _searchDebounce?.cancel();
+                _searchDebounce = Timer(const Duration(milliseconds: 280), () {
+                  if (mounted) setState(() => _query = v.trim().toLowerCase());
+                });
+              },
               decoration: InputDecoration(
                 hintText: 'Konu veya soru ara…',
                 prefixIcon: const Icon(Icons.search_rounded, size: 20),
@@ -723,7 +732,31 @@ class _ForumFormScreenState extends ConsumerState<ForumFormScreen> {
             onChanged: (v) => setState(() => _isAnonymous = v),
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppColors.danger.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.danger.withValues(alpha: 0.35)),
+          ),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.shield_outlined, color: AppColors.danger, size: 19),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Güven skorunu korumaya dikkat et! Kurallara aykırı paylaşımlarda güven skorun düşer, aksi halde erişim engeli alacaksın.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.35,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.danger,
+                ),
+              ),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 14),
         FilledButton.icon(
           style: FilledButton.styleFrom(
             backgroundColor: AppColors.community,
@@ -907,7 +940,9 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
                             authorName: authorLabelOf(reply),
                             isMine: reply.userId == me.id,
                             replyToLabel: authorLabelOf(parent),
-                            onReply: null,
+                            onReply: expired
+                                ? null
+                                : () => setState(() => _replyTo = parent),
                             onDelete: () async {
                               if (!await confirm(context, 'Cevabın silinsin mi?', ok: 'Sil')) return;
                               if (!context.mounted) return;

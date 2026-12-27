@@ -11,8 +11,8 @@ import '../modules/places_screen.dart';
 import '../modules/posts_screens.dart';
 import '../modules/swap_screens.dart';
 
-/// Sekme 3 — Öğrenci Meydanı: Forum, Mezat, Becayiş, Yol Arkadaşı, Ortak Sipariş
-/// ve diğer öğrenci topluluk alanları (Yurt memurlarına tamamen kapalı).
+/// Sekme 3 — Öğrenci Meydanı: Toplu Forum, Mezat, Mekan, Becayiş, Yol Arkadaşı,
+/// Ortak Sipariş ve diğer öğrenci topluluk alanları (Yurt memurlarına tamamen kapalı).
 class SquareScreen extends ConsumerWidget {
   const SquareScreen({super.key, this.onOpenMenu});
   final VoidCallback? onOpenMenu;
@@ -50,55 +50,29 @@ class SquareScreen extends ConsumerWidget {
           const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
             Tab(text: 'Toplu Forum'),
             Tab(text: 'Mezat'),
+            Tab(text: 'Mekan'),
             Tab(text: 'Becayiş (Nakil)'),
             Tab(text: 'Yol Arkadaşı'),
             Tab(text: 'Ortak Sipariş'),
             Tab(text: 'Ödünç & Acil'),
             Tab(text: 'Kargo'),
             Tab(text: 'Oyun & Spor'),
-            Tab(text: 'Yetenek & Mekan'),
           ]),
           const Expanded(
             child: TabBarView(children: [
               ForumScreen(embedded: true),
               MezatScreen(embedded: true),
+              PlacesScreen(embedded: true),
               SwapScreen(embedded: true),
               PostsScreen(kind: PostKind.ride, embedded: true),
               PostsScreen(kind: PostKind.groupOrder, embedded: true),
               PostsScreen(kind: PostKind.borrow, embedded: true),
               PostsScreen(kind: PostKind.cargo, embedded: true),
               PostsScreen(kind: PostKind.game, embedded: true),
-              _SkillAndPlacesTab(),
             ]),
           ),
         ]),
       ),
     );
   }
-}
-
-class _SkillAndPlacesTab extends StatefulWidget {
-  const _SkillAndPlacesTab();
-  @override
-  State<_SkillAndPlacesTab> createState() => _SkillAndPlacesTabState();
-}
-
-class _SkillAndPlacesTabState extends State<_SkillAndPlacesTab> {
-  bool _places = false;
-
-  @override
-  Widget build(BuildContext context) => Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-          child: SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: false, label: Text('Yurt İçi Yetenek & Destek'), icon: Icon(Icons.volunteer_activism_outlined)),
-              ButtonSegment(value: true, label: Text('Malatya Mekan Önerileri'), icon: Icon(Icons.place_outlined)),
-            ],
-            selected: {_places},
-            onSelectionChanged: (s) => setState(() => _places = s.first),
-          ),
-        ),
-        Expanded(child: _places ? const PlacesScreen(embedded: true) : const PostsScreen(kind: PostKind.skill, embedded: true)),
-      ]);
 }

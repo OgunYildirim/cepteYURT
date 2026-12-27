@@ -11,6 +11,159 @@ import '../auth/auth_motion.dart';
 const roomTypes = {'tek': 'Tek kişilik', 'cift': '2 kişilik', 'uc': '3 kişilik', 'dort': '4 kişilik', 'diger': 'Diğer'};
 const classLabels = {0: 'Hazırlık', 1: '1. Sınıf', 2: '2. Sınıf', 3: '3. Sınıf', 4: '4. Sınıf', 5: '5. Sınıf', 6: '6. Sınıf', 7: 'Yüksek Lisans', 8: 'Doktora'};
 
+Future<void> showDormChangeRequestSheet(BuildContext context, WidgetRef ref) async {
+  final me = ref.read(meProvider);
+  final dorms = ref.read(dormsProvider).value ?? const <Dormitory>[];
+  final curDorm = dorms.where((d) => d.id == me.dormitoryId).firstOrNull;
+  final sameTypeDorms = dorms
+      .where((d) => d.id != me.dormitoryId && (curDorm == null || d.type == curDorm.type))
+      .toList();
+
+  final existingReqs = await ref.read(coreRepoProvider).myDormChangeRequests();
+  final pending = existingReqs.where((r) => r.isPending).firstOrNull;
+  if (!context.mounted) return;
+
+  final reasonCtrl = TextEditingController();
+  String? selectedDormId = sameTypeDorms.isNotEmpty ? sameTypeDorms.first.id : null;
+  bool busy = false;
+
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setSt) {
+        final bottom = MediaQuery.of(ctx).viewInsets.bottom;
+        final muted = mutedTextColor(ctx);
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Yurt Değişikliği Talebi',
+                style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                curDorm != null
+                    ? 'Mevcut yurdun: ${curDorm.name} (${curDorm.typeLabel})'
+                    : 'Mevcut yurt bilgin kayıtlı.',
+                style: TextStyle(fontSize: 13, color: muted, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 12),
+              if (pending != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.apricot.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.apricot.withValues(alpha: 0.35)),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Row(children: [
+                      Icon(Icons.hourglass_top_rounded, color: AppColors.apricot, size: 18),
+                      SizedBox(width: 6),
+                      Text('Bekleyen Talebin Var', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.apricot)),
+                    ]),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Talep edilen: ${dorms.where((d) => d.id == pending.requestedDormId).map((d) => d.name).firstOrNull ?? 'Yurt'}',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(pending.reason, style: TextStyle(fontSize: 12.5, color: muted)),
+                    const SizedBox(height: 4),
+                    Text('Yönetici incelediğinde bildirim alacaksın.', style: TextStyle(fontSize: 11.5, color: muted)),
+                  ]),
+                ),
+                const SizedBox(height: 14),
+                FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Tamam')),
+              ] else ...[
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.info.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.info.withValues(alpha: 0.25)),
+                  ),
+                  child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(Icons.shield_outlined, size: 17, color: AppColors.info),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Güvenlik kuralı gereği yalnızca kendi yurt türündeki (Erkek/Kız) yurtlara talep açabilirsin. Değişiklik yönetici onayından sonra aktif olur.',
+                        style: TextStyle(fontSize: 12, height: 1.35),
+                      ),
+                    ),
+                  ]),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedDormId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Geçmek İstediğin Yurt'),
+                  items: [
+                    for (final d in sameTypeDorms)
+                      DropdownMenuItem(value: d.id, child: Text('${d.name} (${d.typeLabel})', overflow: TextOverflow.ellipsis)),
+                  ],
+                  onChanged: (v) => setSt(() => selectedDormId = v),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: reasonCtrl,
+                  maxLines: 3,
+                  maxLength: 300,
+                  decoration: const InputDecoration(
+                    labelText: 'Değişiklik Sebebi',
+                    hintText: 'Örn. Nakil oldum / Kayıt sırasında yanlış yurt algılandı...',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: (busy || selectedDormId == null)
+                      ? null
+                      : () async {
+                          if (reasonCtrl.text.trim().length < 5) {
+                            toast(ctx, 'Lütfen en az 5 karakterlik sebep yaz.', error: true);
+                            return;
+                          }
+                          setSt(() => busy = true);
+                          final ok = await run(
+                            ctx,
+                            () => ref.read(coreRepoProvider).submitDormChangeRequest(
+                                  requestedDormId: selectedDormId!,
+                                  reason: reasonCtrl.text.trim(),
+                                ),
+                          );
+                          if (!ctx.mounted) return;
+                          setSt(() => busy = false);
+                          if (ok) {
+                            ref.invalidate(myDormChangeRequestsProvider);
+                            ref.invalidate(adminDormChangeRequestsProvider);
+                            Navigator.pop(ctx);
+                            if (context.mounted) {
+                              toast(context, 'Yurt değişikliği talebin yöneticiye iletildi.');
+                            }
+                          }
+                        },
+                  icon: busy
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(Icons.send_rounded, size: 18),
+                  label: const Text('Talebi Gönder'),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    ),
+  );
+  reasonCtrl.dispose();
+}
+
 /// İlk kurulum (zorunlu) veya profil düzenleme (edit = true).
 class ProfileSetupScreen extends ConsumerStatefulWidget {
   const ProfileSetupScreen({super.key, this.edit = false});
@@ -220,7 +373,6 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
               : null;
           if (analysis != null) _applyDetectionIfEligible(analysis);
 
-          final profile = ref.read(profileProvider).value;
           final bool lockedByPortalExact = !widget.edit &&
               analysis != null &&
               (analysis.source == DormDetectionSource.portalLastActions ||
@@ -232,8 +384,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
               analysis.source == DormDetectionSource.portalLastActions &&
               analysis.detectedCampusName != null &&
               analysis.candidates.length > 1;
-          final bool lockedBySavedGsb =
-              widget.edit && (profile?.registeredViaGsb == true) && _dormId != null;
+          final bool lockedBySavedGsb = widget.edit && _dormId != null;
           final bool dormLocked = lockedByPortalExact || lockedBySavedGsb;
           final List<Dormitory> selectableDorms = lockedByPortalCampus
               ? analysis.candidates.map((c) => c.dorm).toList()
@@ -242,7 +393,6 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
               .where((d) => d.id == (lockedByPortalExact ? analysis.dormitoryId : _dormId))
               .map((d) => '${d.name} (${d.typeLabel})')
               .firstOrNull;
-          final blocks = _dormId == null ? null : ref.watch(blocksProvider(_dormId!));
           return Form(
             key: _form,
             child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -261,40 +411,53 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _dept,
-                decoration: const InputDecoration(labelText: 'Bölüm'),
-                validator: (v) => (v ?? '').trim().isEmpty ? 'Bölüm girin' : null,
+                decoration: const InputDecoration(labelText: 'Bölüm (isteğe bağlı)'),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<int>(
                 initialValue: _year,
-                decoration: const InputDecoration(labelText: 'Sınıf'),
+                decoration: const InputDecoration(labelText: 'Sınıf (isteğe bağlı)'),
                 items: [for (final e in classLabels.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
                 onChanged: (v) => setState(() => _year = v),
-                validator: (v) => v == null ? 'Sınıf seçin' : null,
               ),
               const SizedBox(height: 12),
               if (dormLocked && lockedDormLabel != null)
-                TextFormField(
-                  key: ValueKey('locked-dorm-$lockedDormLabel'),
-                  initialValue: lockedDormLabel,
-                  readOnly: true,
-                  enabled: false,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: 'Kaldığın yurt (değiştirilemez)',
-                    prefixIcon: const Icon(Icons.lock_outline_rounded, color: AppColors.success),
-                    helperText: widget.edit
-                        ? 'GSB Wi-Fi ile doğrulandı. Değişiklik için becayiş veya memur modülünü kullanın.'
-                        : 'GSB Wi-Fi bilgilerinden otomatik çekildi — değiştirilemez.',
-                    disabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: AppColors.success.withValues(alpha: 0.45)),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(
+                    child: TextFormField(
+                      key: ValueKey('locked-dorm-$lockedDormLabel'),
+                      initialValue: lockedDormLabel,
+                      readOnly: true,
+                      enabled: false,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: 'Kaldığın yurt (değiştirilemez)',
+                        prefixIcon: const Icon(Icons.lock_outline_rounded, color: AppColors.success),
+                        helperText: widget.edit
+                            ? 'Kayıt sırasında konumundan belirlendi — değiştirilemez.'
+                            : 'Konumundan otomatik belirlendi — değiştirilemez.',
+                        disabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: AppColors.success.withValues(alpha: 0.45)),
+                        ),
+                      ),
                     ),
                   ),
-                )
+                  if (widget.edit) ...[
+                    const SizedBox(width: 8),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: OutlinedButton.icon(
+                        onPressed: () => showDormChangeRequestSheet(context, ref),
+                        icon: const Icon(Icons.swap_horiz_rounded, size: 17),
+                        label: const Text('Talep Et'),
+                      ),
+                    ),
+                  ],
+                ])
               else
                 DropdownButtonFormField<String>(
                   key: ValueKey('dorm-${_dormId ?? "none"}'),
@@ -322,15 +485,6 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                   validator: (v) => v == null ? 'Yurt seçin' : null,
                 ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                key: ValueKey(_dormId),
-                initialValue: _blockId,
-                decoration: InputDecoration(labelText: 'Blok', helperText: blocks?.isLoading == true ? 'Bloklar yükleniyor…' : null),
-                items: [for (final b in blocks?.value ?? <DormBlock>[]) DropdownMenuItem(value: b.id, child: Text(b.name))],
-                onChanged: (v) => setState(() => _blockId = v),
-                validator: (v) => _dormId != null && (blocks?.value?.isNotEmpty ?? false) && v == null ? 'Blok seçin' : null,
-              ),
-              const SizedBox(height: 12),
               Row(children: [
                 Expanded(
                   child: DropdownButtonFormField<String>(
@@ -342,8 +496,8 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                 ),
                 const SizedBox(width: 12),
                 SizedBox(
-                  width: 110,
-                  child: TextFormField(controller: _room, decoration: const InputDecoration(labelText: 'Oda no')),
+                  width: 130,
+                  child: TextFormField(controller: _room, decoration: const InputDecoration(labelText: 'Oda no (isteğe bağlı)')),
                 ),
               ]),
               const SizedBox(height: 24),

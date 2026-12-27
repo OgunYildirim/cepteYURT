@@ -85,8 +85,8 @@ async function getGoogleAccessToken(sa: ServiceAccount): Promise<string> {
 
 function formatTitleAndBody(rec: NotificationRecord): { title: string; body: string } {
   const prefixMap: Record<string, string> = {
-    announcement: "📣 Yönetim Duyurusu",
-    admin_broadcast: "📣 Yönetim Duyurusu",
+    announcement: "📣 Duyuru",
+    admin_broadcast: "📣 Duyuru",
     admin_reply: "💬 Talep Yanıtı",
     admin_report: "🚨 Yeni Şikayet",
     ticket: "🛠️ Talep Güncellemesi",

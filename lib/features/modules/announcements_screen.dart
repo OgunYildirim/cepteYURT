@@ -97,13 +97,13 @@ class AnnouncementDetailScreen extends StatelessWidget {
         appBar: AppBar(title: const Text('Duyuru')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
           if (a.imageUrl != null)
-            ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.network(a.imageUrl!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox())),
+            ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.network(a.imageUrl!, cacheWidth: 900, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox())),
           const SizedBox(height: 12),
           Row(children: [
             if (a.isUrgent) ...[const Pill('ACİL', color: AppColors.danger), const SizedBox(width: 6)],
             Pill(a.category),
             const Spacer(),
-            Text(fmtDateTime(a.publishedAt), style: const TextStyle(color: Colors.black54)),
+            Text(fmtDateTime(a.publishedAt), style: TextStyle(color: mutedTextColor(context))),
           ]),
           const SizedBox(height: 12),
           Text(a.title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),

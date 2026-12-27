@@ -86,7 +86,7 @@ class LocalNotificationService {
 
   static ({String title, String body}) formatAppNotification(AppNotification n) {
     final prefix = switch (n.type) {
-      'announcement' || 'admin_broadcast' => '📣 Yönetim Duyurusu',
+      'announcement' || 'admin_broadcast' => '📣 Duyuru',
       'admin_reply' => '💬 Talep Yanıtı',
       'admin_report' => '🚨 Yeni Şikayet',
       'ticket' || 'staff_ticket' => '🛠️ Talep Güncellemesi',

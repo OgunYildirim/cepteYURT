@@ -14,7 +14,6 @@ import 'data/providers.dart';
 import 'features/admin/admin_shell.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/motion/opening_splash_overlay.dart';
-import 'features/auth/profile_setup_screen.dart';
 import 'features/modules/laundry_screen.dart';
 import 'features/modules/meals_screen.dart';
 import 'features/shell/student_shell.dart';
@@ -23,15 +22,19 @@ import 'models/models.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await initializeDateFormatting('tr_TR');
-  final savedAppearance = await loadSavedAppearancePrefs();
+  final initFutures = await Future.wait<dynamic>([
+    initializeDateFormatting('tr_TR'),
+    loadSavedAppearancePrefs(),
+    if (AppConfig.isConfigured)
+      // ignore: deprecated_member_use
+      Supabase.initialize(url: AppConfig.url, anonKey: AppConfig.anonKey)
+    else
+      SessionStorage.load(),
+  ]);
+  final savedAppearance = initFutures[1] as SavedAppearancePrefs;
   SavedLocalSession? savedSession;
-  if (AppConfig.isConfigured) {
-    // ignore: deprecated_member_use
-    await Supabase.initialize(url: AppConfig.url, anonKey: AppConfig.anonKey);
-    await PushNotificationService.init();
-  } else {
-    savedSession = await SessionStorage.load();
+  if (!AppConfig.isConfigured) {
+    savedSession = initFutures[2] as SavedLocalSession?;
     if (savedSession != null) {
       SessionStorage.applyToDemoBackend(savedSession);
     }
@@ -51,6 +54,9 @@ Future<void> main() async {
       child: const CepteYurtApp(),
     ),
   );
+  if (AppConfig.isConfigured) {
+    unawaited(PushNotificationService.init());
+  }
 }
 
 class CepteYurtApp extends ConsumerWidget {
@@ -164,9 +170,7 @@ class _AuthGateState extends ConsumerState<AuthGate> {
           return switch (p.role) {
             UserRole.admin => const AdminShell(key: ValueKey('shell-admin')),
             UserRole.staff => const StaffShell(key: ValueKey('shell-staff')),
-            UserRole.student => p.needsSetup
-                ? const ProfileSetupScreen(key: ValueKey('shell-setup'))
-                : const StudentShell(key: ValueKey('shell-student')),
+            UserRole.student => const StudentShell(key: ValueKey('shell-student')),
           };
         },
       );

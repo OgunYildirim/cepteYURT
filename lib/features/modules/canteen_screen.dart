@@ -47,9 +47,9 @@ class CanteenList extends StatelessWidget {
     final last = items.map((e) => e.updatedAt).reduce((a, b) => a.isAfter(b) ? a : b);
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
       Row(children: [
-        const Icon(Icons.update, size: 16, color: Colors.black54),
+        Icon(Icons.update, size: 16, color: mutedTextColor(context)),
         const SizedBox(width: 6),
-        Text('Son güncelleme: ${fmtDate(last)}', style: const TextStyle(color: Colors.black54)),
+        Text('Son güncelleme: ${fmtDate(last)}', style: TextStyle(color: mutedTextColor(context))),
       ]),
       for (final e in byCat.entries) ...[
         SectionTitle(e.key, padding: const EdgeInsets.fromLTRB(0, 20, 0, 8)),

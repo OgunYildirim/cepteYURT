@@ -1420,6 +1420,114 @@ class CoreRepo {
     await c.from('notifications').delete().eq('user_id', uid);
   }
 
+  // ---- Yurt Değişikliği Talepleri
+  Future<List<DormChangeRequest>> myDormChangeRequests() async {
+    if (isDemo) {
+      return demo!.dormChangeRequests.where((r) => r.userId == uid).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    }
+    final r = await c
+        .from('dorm_change_requests')
+        .select()
+        .eq('user_id', uid)
+        .order('created_at', ascending: false);
+    return _rows(r).map(DormChangeRequest.fromJson).toList();
+  }
+
+  Future<void> submitDormChangeRequest({
+    required String requestedDormId,
+    required String reason,
+  }) async {
+    final cleanReason = reason.trim();
+    if (cleanReason.length < 5) {
+      throw Exception('Lütfen en az 5 karakterlik geçerli bir sebep yazın.');
+    }
+    if (isDemo) {
+      final me = demo!.currentProfile;
+      final curDorm = demo!.dorms.where((d) => d.id == me.dormitoryId).firstOrNull;
+      final reqDorm = demo!.dorms.where((d) => d.id == requestedDormId).firstOrNull;
+      if (reqDorm == null) throw Exception('Yurt bulunamadı.');
+      if (curDorm != null && curDorm.id == reqDorm.id) {
+        throw Exception('Zaten bu yurtta kayıtlısın.');
+      }
+      if (curDorm != null && curDorm.type != reqDorm.type) {
+        throw Exception('Erkek ve kız yurtları arasında geçiş yapılamaz.');
+      }
+      if (demo!.dormChangeRequests.any((r) => r.userId == uid && r.isPending)) {
+        throw Exception('Zaten bekleyen bir yurt değişikliği talebin var.');
+      }
+      demo!.dormChangeRequests.insert(
+        0,
+        DormChangeRequest(
+          id: 'dcr-${_uuid.v4()}',
+          userId: uid,
+          currentDormId: me.dormitoryId,
+          requestedDormId: requestedDormId,
+          reason: cleanReason,
+          status: 'pending',
+          createdAt: DateTime.now(),
+        ),
+      );
+      return;
+    }
+    final me = await fetchProfile();
+    await c.from('dorm_change_requests').insert({
+      'user_id': uid,
+      'current_dorm_id': me?.dormitoryId,
+      'requested_dorm_id': requestedDormId,
+      'reason': cleanReason,
+    });
+  }
+
+  Future<List<DormChangeRequest>> adminDormChangeRequests() async {
+    if (isDemo) {
+      return List<DormChangeRequest>.from(demo!.dormChangeRequests)
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    }
+    final r = await c
+        .from('dorm_change_requests')
+        .select()
+        .order('created_at', ascending: false)
+        .limit(200);
+    return _rows(r).map(DormChangeRequest.fromJson).toList();
+  }
+
+  Future<void> resolveDormChangeRequest({
+    required String requestId,
+    required bool approve,
+    String? adminNote,
+  }) async {
+    if (isDemo) {
+      final idx = demo!.dormChangeRequests.indexWhere((r) => r.id == requestId);
+      if (idx == -1) throw Exception('Talep bulunamadı.');
+      final req = demo!.dormChangeRequests[idx];
+      if (!req.isPending) throw Exception('Bu talep zaten sonuçlandırılmış.');
+      if (approve && demo!.currentProfile.id == req.userId) {
+        await updateProfile({
+          'dormitory_id': req.requestedDormId,
+          'block_id': null,
+        });
+      }
+      demo!.dormChangeRequests[idx] = DormChangeRequest(
+        id: req.id,
+        userId: req.userId,
+        currentDormId: req.currentDormId,
+        requestedDormId: req.requestedDormId,
+        reason: req.reason,
+        status: approve ? 'approved' : 'rejected',
+        adminNote: (adminNote ?? '').trim().isEmpty ? null : adminNote!.trim(),
+        createdAt: req.createdAt,
+        resolvedAt: DateTime.now(),
+      );
+      return;
+    }
+    await c.rpc('resolve_dorm_change_request', params: {
+      'p_request_id': requestId,
+      'p_approve': approve,
+      'p_admin_note': adminNote,
+    });
+  }
+
   String _d(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 }
 

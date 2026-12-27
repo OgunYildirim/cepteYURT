@@ -141,7 +141,14 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
         if (nearest != null) {
           _selectedStop = nearest.stop;
           _selectedStopIndex = nearest.index;
-          _armLiveRefresh();
+          if (preload.prewarmedStopId == nearest.stop.id && preload.liveUpdatedAt != null) {
+            _liveArrivals = preload.liveArrivals;
+            _liveVehiclesByVariant = preload.liveVehiclesByVariant;
+            _liveUpdatedAt = preload.liveUpdatedAt;
+            _refreshingLive = false;
+          } else {
+            _armLiveRefresh();
+          }
         }
       }
     }
@@ -362,10 +369,21 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
       }
     }
 
+    final preload = TransportPreloadService.instance;
+    final hasPrewarmedForPick =
+        pickedStop != null && preload.prewarmedStopId == pickedStop.id && preload.liveUpdatedAt != null;
+
     setState(() {
       if (!preserveLive && pickedStop != null) {
-        _liveReload++;
-        _armLiveRefresh();
+        if (hasPrewarmedForPick) {
+          _liveArrivals = preload.liveArrivals;
+          _liveVehiclesByVariant = preload.liveVehiclesByVariant;
+          _liveUpdatedAt = preload.liveUpdatedAt;
+          _refreshingLive = false;
+        } else {
+          _liveReload++;
+          _armLiveRefresh();
+        }
       }
       _activeSchedule = live;
       _isReturnDirection = isReturn;
@@ -427,14 +445,23 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     if (idx < 0 || idx >= stops.length) return;
     final stop = stops[idx];
     final changed = _selectedStop?.id != stop.id;
+    final preload = TransportPreloadService.instance;
+    final hasPrewarmed = preload.prewarmedStopId == stop.id && preload.liveUpdatedAt != null;
     setState(() {
       _liveReload++;
-      if (changed) {
-        _liveUpdatedAt = null;
-        _liveArrivals = const [];
-        _liveVehiclesByVariant = const {};
+      if (hasPrewarmed) {
+        _liveArrivals = preload.liveArrivals;
+        _liveVehiclesByVariant = preload.liveVehiclesByVariant;
+        _liveUpdatedAt = preload.liveUpdatedAt;
+        _refreshingLive = false;
+      } else {
+        if (changed) {
+          _liveUpdatedAt = null;
+          _liveArrivals = const [];
+          _liveVehiclesByVariant = const {};
+        }
+        _armLiveRefresh();
       }
-      _armLiveRefresh();
       _selectedStopIndex = idx;
       _selectedStop = stop;
     });
@@ -921,6 +948,14 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                     if (!mounted) return;
                     _liveTimeoutTimer?.cancel();
                     _connectivityTimer?.cancel();
+                    final stopId = _selectedStop?.id;
+                    if (stopId != null && stopId.isNotEmpty) {
+                      TransportPreloadService.instance.saveLiveData(
+                        stopId: stopId,
+                        arrivals: arrivals,
+                        vehiclesByVariant: vehiclesByVariant,
+                      );
+                    }
                     setState(() {
                       _isOnline = true;
                       _refreshingLive = false;

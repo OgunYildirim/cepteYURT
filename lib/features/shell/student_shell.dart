@@ -18,6 +18,7 @@ import '../modules/forum_screens.dart';
 import '../modules/gsb_wifi_connect_screen.dart';
 import '../modules/laundry_screen.dart';
 import '../modules/meals_screen.dart';
+import '../modules/motas_live_gps_panel.dart';
 import '../modules/transport_screen.dart';
 import '../profile/profile_screen.dart';
 import '../services/services_screen.dart';
@@ -38,9 +39,6 @@ class _StudentShellState extends ConsumerState<StudentShell> {
   late int _index = widget.initialIndex;
   final Set<String> _seenNotifIds = {};
   bool _seededInitialNotifs = false;
-  Timer? _mealReminderTimer;
-  String? _lastBreakfastNotifDay;
-  String? _lastDinnerNotifDay;
   RealtimeChannel? _msgChannel;
   RealtimeChannel? _notifChannel;
 
@@ -48,7 +46,6 @@ class _StudentShellState extends ConsumerState<StudentShell> {
   void initState() {
     super.initState();
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      _mealReminderTimer = Timer.periodic(const Duration(seconds: 60), (_) => _checkMealReminder());
       _subscribeIncomingMessages();
       _subscribeIncomingNotifications();
     }
@@ -72,7 +69,6 @@ class _StudentShellState extends ConsumerState<StudentShell> {
 
   @override
   void dispose() {
-    _mealReminderTimer?.cancel();
     _msgChannel?.unsubscribe();
     _notifChannel?.unsubscribe();
     super.dispose();
@@ -143,47 +139,6 @@ class _StudentShellState extends ConsumerState<StudentShell> {
           },
         )
         .subscribe();
-  }
-
-  Future<void> _checkMealReminder() async {
-    if (!mounted) return;
-    final me = ref.read(meProvider);
-    final dormId = me.dormitoryId;
-    if (dormId == null || me.prefs['meal_reminder'] == false) return;
-    final now = DateTime.now();
-    final dayKey = '${now.year}-${now.month}-${now.day}';
-    final mins = now.hour * 60 + now.minute;
-    final isBreakfastWindow = mins >= 450 && mins <= 510 && _lastBreakfastNotifDay != dayKey;
-    final isDinnerWindow = mins >= 1050 && mins <= 1110 && _lastDinnerNotifDay != dayKey;
-    if (!isBreakfastWindow && !isDinnerWindow) return;
-
-    try {
-      final meals = await ref.read(coreRepoProvider).meals(dormId, now, now);
-      if (!mounted || meals.isEmpty) return;
-
-      if (isBreakfastWindow) {
-        final b = meals.where((m) => m.kind == 'kahvalti').firstOrNull;
-        if (b != null && b.items.isNotEmpty) {
-          _lastBreakfastNotifDay = dayKey;
-          LocalNotificationService.show(
-            id: 90101,
-            title: '🍽️ Sabah Kahvaltısı Saati',
-            body: b.items.take(4).join(' • '),
-          );
-        }
-      }
-      if (isDinnerWindow) {
-        final d = meals.where((m) => m.kind == 'aksam').firstOrNull;
-        if (d != null && d.items.isNotEmpty) {
-          _lastDinnerNotifDay = dayKey;
-          LocalNotificationService.show(
-            id: 90102,
-            title: '🍽️ Akşam Yemeği Saati',
-            body: d.items.take(4).join(' • '),
-          );
-        }
-      }
-    } catch (_) {}
   }
 
   void goTo(int i) => setState(() => _index = i);
@@ -297,7 +252,36 @@ class _StudentShellState extends ConsumerState<StudentShell> {
     return Scaffold(
       key: _scaffoldKey,
       drawer: StudentDrawer(selectedIndex: _index, onSelectTab: goTo),
-      body: IndexedStack(index: _index, children: pages),
+      body: Stack(
+        children: [
+          IndexedStack(index: _index, children: pages),
+          if (supportsInlineMotasWebView)
+            ValueListenableBuilder<int>(
+              valueListenable: TransportPreloadService.instance.prewarmVersion,
+              builder: (_, _, _) {
+                final preload = TransportPreloadService.instance;
+                final stop = preload.nearestStop;
+                if (!preload.isOnline || stop == null) {
+                  return const SizedBox.shrink();
+                }
+                return MotasLiveGpsCard(
+                  key: ValueKey('shell-prewarm-${stop.id}'),
+                  routeCode: '80',
+                  stopId: stop.id,
+                  stopName: stop.cleanName,
+                  onOpenExternal: (_) {},
+                  onLiveData: (arrivals, vehiclesByVariant) {
+                    preload.saveLiveData(
+                      stopId: stop.id,
+                      arrivals: arrivals,
+                      vehiclesByVariant: vehiclesByVariant,
+                    );
+                  },
+                );
+              },
+            ),
+        ],
+      ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: SizedBox(
         width: 46,

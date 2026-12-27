@@ -421,7 +421,7 @@ class AsyncView<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) => value.when(
         data: builder,
-        loading: () => const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator())),
+        loading: () => const _AuraSkeletonLoading(),
         error: (e, _) {
           final netErr = isNetworkError(e);
           return Center(
@@ -514,8 +514,10 @@ class Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgAlpha = isDark ? 0.2 : 0.1;
-    final effectiveText = (color == Colors.white) ? Colors.white : color;
+    final bgAlpha = isDark ? 0.24 : 0.1;
+    final effectiveText = (color == Colors.white)
+        ? Colors.white
+        : (isDark ? Color.lerp(color, Colors.white, 0.58)! : color);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
@@ -577,4 +579,97 @@ class ChipBar<T> extends StatelessWidget {
           ),
         ),
       );
+}
+
+class _AuraSkeletonLoading extends StatefulWidget {
+  const _AuraSkeletonLoading();
+
+  @override
+  State<_AuraSkeletonLoading> createState() => _AuraSkeletonLoadingState();
+}
+
+class _AuraSkeletonLoadingState extends State<_AuraSkeletonLoading>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _ctrl;
+
+  bool get _isTest =>
+      WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_isTest) {
+      _ctrl = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 950),
+      )..repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final base = isDark ? const Color(0xFF222D36) : const Color(0xFFE6ECEF);
+    final hi = isDark ? const Color(0xFF2E3B46) : const Color(0xFFF2F6F8);
+
+    Widget buildCards(double t) {
+      final fill = Color.lerp(base, hi, t)!;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < 2; i++) ...[
+              if (i > 0) const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).cardColor,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: subtleBorderColor(context)),
+                ),
+                child: Row(children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(12)),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Container(
+                        height: 13,
+                        width: 150,
+                        decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(6)),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        height: 10,
+                        width: double.infinity,
+                        decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(6)),
+                      ),
+                    ]),
+                  ),
+                ]),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    if (_ctrl == null || MediaQuery.disableAnimationsOf(context)) {
+      return buildCards(0.35);
+    }
+    return AnimatedBuilder(
+      animation: _ctrl!,
+      builder: (_, _) => buildCards(_ctrl!.value),
+    );
+  }
 }

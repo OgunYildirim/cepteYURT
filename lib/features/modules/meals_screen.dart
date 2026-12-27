@@ -356,11 +356,11 @@ class _MealCommentsSectionState extends ConsumerState<_MealCommentsSection> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.04),
+                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Icon(Icons.schedule_outlined, size: 18, color: Colors.black54),
+                  Icon(Icons.schedule_outlined, size: 18, color: mutedTextColor(context)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -369,7 +369,7 @@ class _MealCommentsSectionState extends ConsumerState<_MealCommentsSection> {
                           : activeKind == null
                               ? 'Yemekhane yorumları şu anda kapalı. Yorumlar ertesi gün 06:00’da kahvaltı için yeniden açılacaktır.'
                               : '$kindLabel yorum saati ($windowLabel) kapalı. Şu anda yalnızca bugünkü ${activeKind == 'kahvalti' ? 'Kahvaltı (06:00–16:00)' : 'Akşam Yemeği (16:00–23:00)'} yorumları açıktır.',
-                      style: const TextStyle(fontSize: 12.5, color: Colors.black87, height: 1.35),
+                      style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurface, height: 1.35),
                     ),
                   ),
                 ]),
@@ -427,12 +427,12 @@ class _MealCommentsSectionState extends ConsumerState<_MealCommentsSection> {
                   final blocked = ref.watch(blockedUserIdsProvider).value ?? const <String>{};
                   final list = rawList.where((c) => c.userId == myId || !blocked.contains(c.userId)).toList();
                   if (list.isEmpty) {
-                    return const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Text(
                         'Bu öğün için henüz yorum yapılmadı. İlk yorumu sen yaz!',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12.5, color: Colors.black54),
+                        style: TextStyle(fontSize: 12.5, color: mutedTextColor(context)),
                       ),
                     );
                   }
@@ -651,7 +651,7 @@ class _MealCommentTile extends ConsumerWidget {
               child: Text(author, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
             ),
             const SizedBox(width: 6),
-            Text(fmtTime(comment.createdAt), style: const TextStyle(fontSize: 11, color: Colors.black54)),
+            Text(fmtTime(comment.createdAt), style: TextStyle(fontSize: 11, color: mutedTextColor(context))),
           ]),
           const SizedBox(height: 2),
           Text(comment.body, style: const TextStyle(fontSize: 13.5, height: 1.3)),

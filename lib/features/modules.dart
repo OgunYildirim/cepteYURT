@@ -49,7 +49,6 @@ const _sage = Color(0xFF2E6F56); // Yaşam & kantin & spor
 const _sand = Color(0xFF9F6F36); // Yemek & mezat & öneri (yumuşak kayısı)
 const _brick = Color(0xFF9E4747); // Acil / arıza / nöbetçi eczane
 const _indigo = Color(0xFF525B84); // Topluluk & öğrenci meydanı
-const _plum = Color(0xFF6B5B7B); // Yardımlaşma & destek
 const _graphite = Color(0xFF52606D); // Kişisel araçlar
 
 /// Hizmetler ekranı kart kataloğu — sakin ve uyumlu 4 ton ailesiyle gruplanmıştır.
@@ -73,7 +72,6 @@ final List<ModuleDef> allModules = [
   ModuleDef(id: 'cargo', title: 'Kargo Yardımlaşma', subtitle: 'Kargonu teslim aldır', icon: Icons.inventory_2_outlined, color: _indigo, group: ModuleGroup.square, builder: () => const PostsScreen(kind: PostKind.cargo)),
   ModuleDef(id: 'laundry', title: 'Çamaşırhane Takibi', subtitle: 'Canlı makine durumu', icon: Icons.local_laundry_service_outlined, color: _slateBlue, group: ModuleGroup.square, builder: () => const LaundryScreen()),
   ModuleDef(id: 'game', title: 'Oyun & Spor', subtitle: '4. aranıyor!', icon: Icons.sports_soccer_outlined, color: _sage, group: ModuleGroup.square, builder: () => const PostsScreen(kind: PostKind.game)),
-  ModuleDef(id: 'skill', title: 'Yurt İçi Yetenek & Destek', subtitle: 'Tıraş, format, ders desteği', icon: Icons.volunteer_activism_outlined, color: _plum, group: ModuleGroup.square, builder: () => const PostsScreen(kind: PostKind.skill)),
   ModuleDef(id: 'places', title: 'Malatya Mekan Önerileri', subtitle: 'Öğrenci gözüyle mekanlar', icon: Icons.place_outlined, color: _brick, group: ModuleGroup.square, builder: () => const PlacesScreen()),
   ModuleDef(id: 'competitions', title: 'Yarışmalar', subtitle: 'Turnuva & ödüllü yarışmalar', icon: Icons.emoji_events_outlined, color: _sand, group: ModuleGroup.square, builder: () => const CompetitionsScreen()),
 

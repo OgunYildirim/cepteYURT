@@ -33,9 +33,9 @@ class ProfileScreen extends ConsumerWidget {
         builder: (c, setSt) => AlertDialog(
           title: const Text('Üniversite E-postası (.edu.tr)'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text(
+            Text(
               'Bu adım isteğe bağlıdır. .edu.tr adresini doğrulayarak profilinde doğrulanmış öğrenci rozeti gösterebilirsin.',
-              style: TextStyle(fontSize: 12.5, color: Colors.black54),
+              style: TextStyle(fontSize: 12.5, color: mutedTextColor(c)),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -156,8 +156,6 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(meProvider);
     final dorm = ref.watch(dormMapProvider)[me.dormitoryId];
-    final blocks = ref.watch(blocksProvider(me.dormitoryId!)).value ?? [];
-    final blockName = blocks.where((b) => b.id == me.blockId).map((b) => b.name).firstOrNull;
 
     final themeMode = ref.watch(themeModeProvider);
     final seedColor = ref.watch(appearanceProvider).seedColor;
@@ -283,10 +281,25 @@ class ProfileScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 3),
                     ],
-                    Text(
-                      [dorm?.name ?? '', ?blockName, if (me.roomNo != null) 'Oda ${me.roomNo}'].where((s) => s.isNotEmpty).join(' • '),
-                      style: TextStyle(color: muted, fontSize: 12.5),
-                    ),
+                    Row(children: [
+                      Expanded(
+                        child: Text(
+                          [dorm?.name ?? '', if (me.roomNo != null) 'Oda ${me.roomNo}'].where((s) => s.isNotEmpty).join(' • '),
+                          style: TextStyle(color: muted, fontSize: 12.5),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          minimumSize: const Size(0, 30),
+                        ),
+                        onPressed: () => showDormChangeRequestSheet(context, ref),
+                        icon: const Icon(Icons.swap_horiz_rounded, size: 15),
+                        label: const Text('Talep Et', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                      ),
+                    ]),
                   ]),
                 ),
               ),

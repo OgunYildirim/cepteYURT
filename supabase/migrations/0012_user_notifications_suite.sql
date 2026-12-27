@@ -257,9 +257,17 @@ begin
 
   for v_student in
     select id, dormitory_id
-    from public.profiles
-    where role = 'student'
-      and not is_blocked
+    from public.profiles p
+    where p.role = 'student'
+      and not p.is_blocked
+      and not exists (
+        select 1
+        from public.notifications n
+        where n.user_id = p.id
+          and n.type = 'meal'
+          and n.data->>'meal_kind' = p_kind::text
+          and n.data->>'meal_date' = v_today::text
+      )
   loop
     v_items := null;
     if v_student.dormitory_id is not null then

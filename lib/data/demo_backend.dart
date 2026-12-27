@@ -50,6 +50,7 @@ class DemoBackend {
   late List<ForumTopic> forumTopics;
   final Map<String, List<ForumComment>> forumCommentsByTopic = {};
   final Map<String, Set<String>> forumCommentLikes = {};
+  final List<DormChangeRequest> dormChangeRequests = [];
   late List<MezatItem> mezatItems;
   late List<Conversation> conversations;
   final Map<String, List<ChatMessage>> messagesByConv = {};
@@ -347,13 +348,13 @@ class DemoBackend {
         id: 'dorm-6',
         name: 'Beydağı B Blok Erkek Öğrenci Yurdu',
         type: 'erkek',
-        address: 'Orduzu Mah. Kanyon Cad. Elazığ Yolu 1. Km No: 28 (B Blok)',
+        address: 'Üniversite Mah. Kaşifler Sok. (Beydağı B Blok)',
         district: 'Battalgazi / Malatya',
         postalCode: '44210',
-        lat: 38.3495,
-        lng: 38.3677,
+        lat: 38.340155,
+        lng: 38.419328,
         phone: '0422 371 16 71',
-        nearestStop: 'Seyrantepe / Elazığ Yolu Durağı',
+        nearestStop: 'Üniversite / Kaşifler Sok. Durağı',
         laundryCount: 17,
         dryerCount: 8,
       ),

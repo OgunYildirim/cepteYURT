@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/app_i18n.dart';
 import '../../core/aura_header.dart';
 import '../../core/core.dart';
+import '../../core/gsb_dorm_analyzer.dart';
 import '../../core/gsb_wifi_service.dart';
 import '../../data/demo_backend.dart';
 import '../../data/providers.dart';
@@ -94,10 +94,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
   bool _otpSent = false;
   bool _obscurePwd = true;
   bool _obscureConfirm = true;
-  bool _obscureGsbPwd = true;
   bool _busy = false;
-  bool _gsbConnecting = false;
-  bool _gsbPortalConnected = false;
   bool _verifiedSuccess = false;
   String? _otpError;
   String? _gsbStatusLine;
@@ -270,8 +267,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
       _useLoginOtp = false;
       _otpSent = false;
       _verifiedSuccess = false;
-      _gsbPortalConnected = false;
-      _gsbConnecting = false;
       _otpError = null;
       _gsbStatusLine = null;
       _formNotice = null;
@@ -429,91 +424,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
     }
   }
 
-  Future<void> _connectGsbForRegister(GsbWifiStatus wifi) async {
-    if (_gsbConnecting || _busy) return;
-    final tcClean = _tc.text.replaceAll(RegExp(r'[^0-9]'), '');
-    final gsbPwd = _gsbPassword.text;
-    if (!GsbWifiService.isValidTcKimlikNo(tcClean)) {
-      return _setNotice(AppI18n.t(context, 'Lütfen 11 haneli geçerli T.C. Kimlik Numaranızı girin.', 'Enter a valid 11-digit Turkish ID number.'));
-    }
-    if (gsbPwd.isEmpty) {
-      return _setNotice(AppI18n.t(context, 'GSB Wi-Fi şifrenizi girin.', 'Enter your GSB Wi-Fi password.'));
-    }
-
-    if (!wifi.isGsbWifi && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      await GsbWifiService.openWifiSettings();
-      ref.invalidate(gsbWifiStatusProvider);
-      if (mounted) {
-        _setNotice(AppI18n.t(context, 'Lütfen GSBWIFI ağına bağlanıp tekrar dene.', 'Please connect to GSBWIFI and try again.'));
-      }
-      return;
-    }
-
-    if (!wifi.inMalatya) {
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android && wifi.permissionMissing) {
-        await GsbWifiService.requestLocationPermission();
-        ref.invalidate(gsbWifiStatusProvider);
-      }
-      if (mounted) {
-        _setNotice(AppI18n.t(context, 'Malatya konumu doğrulanmadan GSB kaydı yapılamaz.', 'Malatya location must be verified first.'));
-      }
-      return;
-    }
-
-    setState(() {
-      _gsbConnecting = true;
-      _gsbStatusLine = AppI18n.t(
-        context,
-        'GSB Wi-Fi ağına arka planda bağlanılıyor ve yurt bilgisi alınıyor...',
-        'Connecting to GSB Wi-Fi in the background and reading dorm info...',
-      );
-    });
-    try {
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-        await GsbWifiService.savePortalCreds(tc: tcClean, password: gsbPwd);
-      }
-      String? dormName = wifi.portalLastActionsDorm ?? wifi.portalDormName;
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-        final portalRes = await GsbWifiService.connectPortalSilent(tc: tcClean, password: gsbPwd);
-        if (portalRes.connected) {
-          dormName = portalRes.dormName ?? dormName;
-          ref.invalidate(gsbWifiStatusProvider);
-        } else if (portalRes.status == 'auth_error' || portalRes.status == 'captcha') {
-          if (mounted) {
-            setState(() {
-              _gsbStatusLine = portalRes.message;
-              _formNotice = portalRes.message;
-              _formNoticeError = true;
-            });
-          }
-          return;
-        }
-      }
-      _detectedDormName = dormName;
-      _tc.clear();
-      _gsbPassword.clear();
-      if (mounted) {
-        setState(() {
-          _gsbPortalConnected = true;
-          _gsbStatusLine = dormName != null && dormName.isNotEmpty
-              ? '${AppI18n.t(context, 'GSB Wi-Fi bağlantısı sağlandı', 'GSB Wi-Fi connected')} • $dormName'
-              : AppI18n.t(context, 'GSB Wi-Fi bağlantısı doğrulandı.', 'GSB Wi-Fi verified.');
-          _formNotice = AppI18n.t(context, 'GSB Wi-Fi bağlandı! Şimdi hesap bilgilerini girip kayıt olabilirsin.', 'GSB Wi-Fi connected! You can now complete sign up.');
-          _formNoticeError = false;
-        });
-      }
-    } catch (err) {
-      if (mounted) _setNotice(errorMessage(err));
-    } finally {
-      if (mounted) setState(() => _gsbConnecting = false);
-    }
-  }
-
   Future<void> _submitRegister(GsbWifiStatus wifi) async {
     if (!_otpSent) {
-      if (!wifi.connected || !_gsbPortalConnected) {
+      if (!wifi.connected) {
         return _setNotice(
-          AppI18n.t(context, 'Önce yukarıdan GSB Wi-Fi’ye bağlanmalısın.', 'Please connect to GSB Wi-Fi above first.'),
+          AppI18n.t(
+            context,
+            'Önce GSB Wi-Fi ve Malatya konum onayını tamamlamalısın.',
+            'Please complete GSB Wi-Fi and Malatya location verification first.',
+          ),
         );
       }
       final name = _fullName.text.trim();
@@ -534,7 +453,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
         _formNotice = null;
       });
       try {
-        final dormName = _detectedDormName ?? wifi.portalLastActionsDorm ?? wifi.portalDormName;
+        final dormsList = ref.read(dormsProvider).value ?? const <Dormitory>[];
+        final analysis = dormsList.isEmpty
+            ? null
+            : GsbDormAnalyzer.analyze(
+                dorms: dormsList,
+                portalLastActionsDorm: wifi.portalLastActionsDorm,
+                portalText: wifi.portalText,
+                ssid: wifi.ssid,
+                bssid: wifi.bssid,
+                gatewayIp: wifi.gatewayIp,
+                localIp: wifi.localIp,
+                lat: wifi.lat,
+                lng: wifi.lng,
+              );
+        final dormFromAnalysis = (analysis?.dormitoryId != null)
+            ? dormsList.where((d) => d.id == analysis!.dormitoryId).map((d) => d.name).firstOrNull
+            : null;
+        final dormName = dormFromAnalysis ?? _detectedDormName ?? wifi.portalLastActionsDorm ?? wifi.portalDormName;
         final e = _email.text.trim().toLowerCase();
         final ssid = wifi.ssid ?? 'GSBWIFI';
         if (!AppConfig.isConfigured) {
@@ -655,15 +591,35 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
           message: AppI18n.t(context, 'GSB Wi-Fi bağlantısı kontrol ediliyor...', 'Checking GSB Wi-Fi connection...'),
         );
 
-    final liveDorm = (_detectedDormName?.trim().isNotEmpty == true)
-        ? _detectedDormName!.trim()
-        : (wifi.portalLastActionsDorm?.trim().isNotEmpty == true
-            ? wifi.portalLastActionsDorm!.trim()
-            : (wifi.portalDormName?.trim().isNotEmpty == true ? wifi.portalDormName!.trim() : null));
+    final dormsList = ref.watch(dormsProvider).value ?? const <Dormitory>[];
+    final analysis = (isRegister && dormsList.isNotEmpty)
+        ? GsbDormAnalyzer.analyze(
+            dorms: dormsList,
+            portalLastActionsDorm: wifi.portalLastActionsDorm,
+            portalText: wifi.portalText,
+            ssid: wifi.ssid,
+            bssid: wifi.bssid,
+            gatewayIp: wifi.gatewayIp,
+            localIp: wifi.localIp,
+            lat: wifi.lat,
+            lng: wifi.lng,
+          )
+        : null;
+    final dormFromLocation = (analysis?.dormitoryId != null)
+        ? dormsList.where((d) => d.id == analysis!.dormitoryId).map((d) => d.name).firstOrNull
+        : null;
+
+    final liveDorm = (dormFromLocation?.trim().isNotEmpty == true)
+        ? dormFromLocation!.trim()
+        : ((_detectedDormName?.trim().isNotEmpty == true)
+            ? _detectedDormName!.trim()
+            : (wifi.portalLastActionsDorm?.trim().isNotEmpty == true
+                ? wifi.portalLastActionsDorm!.trim()
+                : (wifi.portalDormName?.trim().isNotEmpty == true ? wifi.portalDormName!.trim() : null)));
     final successColor = isDark ? const Color(0xFF5FC29A) : AppColors.success;
     final errorColor = isDark ? const Color(0xFFE08585) : AppColors.danger;
 
-    final registerBlocked = isRegister && !_otpSent && (!wifi.connected || !_gsbPortalConnected);
+    final registerBlocked = isRegister && !_otpSent && !wifi.connected;
     final buttonLabel = isRegister
         ? (_otpSent
             ? AppI18n.t(context, 'Kodu Doğrula ve Hesabı Aç', 'Verify Code & Create Account')
@@ -1025,110 +981,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
                                             ref.invalidate(gsbWifiStatusProvider);
                                           },
                                         ),
-                                        const SizedBox(height: 14),
-                                        AuraCard(
-                                          tint: scheme.primary,
-                                          variant: 1,
-                                          child: Padding(
-                                            padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
-                                            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                                              _MiniSectionTitle(
-                                                icon: Icons.wifi_tethering_rounded,
-                                                title: AppI18n.t(context, '1. GSB Wi-Fi Bağlantısı & Yurt', '1. GSB Wi-Fi Connection & Dorm'),
-                                                trailing: Pill(
-                                                  _gsbPortalConnected
-                                                      ? AppI18n.t(context, 'Bağlandı', 'Connected')
-                                                      : AppI18n.t(context, 'Cihazda Şifreli', 'Encrypted on Device'),
-                                                  color: successColor,
-                                                  icon: Icons.verified_user_outlined,
-                                                ),
-                                              ),
-                                              Text(
-                                                AppI18n.t(
-                                                  context,
-                                                  'Önce T.C. Kimlik No ve GSB şifrenle bağlan; yurdun otomatik çekilip kayıt butonu açılacaktır.',
-                                                  'Connect with your ID & GSB password first; your dorm will be fetched to unlock sign up.',
-                                                ),
-                                                style: TextStyle(fontSize: 11.3, color: muted, height: 1.3),
-                                              ),
-                                              const SizedBox(height: 6),
-                                              TextField(
-                                                controller: _tc,
-                                                enabled: !_gsbPortalConnected,
-                                                keyboardType: TextInputType.number,
-                                                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                                                maxLength: 11,
-                                                textInputAction: TextInputAction.next,
-                                                decoration: _cleanUnderline(
-                                                  context,
-                                                  label: AppI18n.t(context, 'T.C. Kimlik Numarası (GSB Wi-Fi)', 'Turkish ID Number (GSB Wi-Fi)'),
-                                                  hint: AppI18n.t(context, '11 haneli T.C. Kimlik No', '11-digit ID number'),
-                                                  icon: Icons.badge_outlined,
-                                                ).copyWith(counterText: ''),
-                                              ),
-                                              const SizedBox(height: 8),
-                                              TextField(
-                                                controller: _gsbPassword,
-                                                enabled: !_gsbPortalConnected,
-                                                obscureText: _obscureGsbPwd,
-                                                onSubmitted: (_) => _connectGsbForRegister(wifi),
-                                                decoration: _cleanUnderline(
-                                                  context,
-                                                  label: AppI18n.t(context, 'GSB Wi-Fi Şifresi', 'GSB Wi-Fi Password'),
-                                                  icon: Icons.key_outlined,
-                                                  suffix: IconButton(
-                                                    tooltip: _obscureGsbPwd
-                                                        ? AppI18n.t(context, 'Şifreyi göster', 'Show password')
-                                                        : AppI18n.t(context, 'Şifreyi gizle', 'Hide password'),
-                                                    icon: Icon(_obscureGsbPwd ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 19),
-                                                    onPressed: () => setState(() => _obscureGsbPwd = !_obscureGsbPwd),
-                                                  ),
-                                                ),
-                                              ),
-                                              const SizedBox(height: 12),
-                                              FilledButton(
-                                                onPressed: (_gsbConnecting || _gsbPortalConnected) ? null : () => _connectGsbForRegister(wifi),
-                                                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                                                  if (_gsbConnecting)
-                                                    const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                                  else
-                                                    Icon(_gsbPortalConnected ? Icons.check_circle_rounded : Icons.wifi_tethering_rounded, size: 18),
-                                                  const SizedBox(width: 8),
-                                                  Text(
-                                                    _gsbPortalConnected
-                                                        ? AppI18n.t(context, 'GSB Wi-Fi Bağlandı', 'GSB Wi-Fi Connected')
-                                                        : AppI18n.t(context, 'GSB Wi-Fi’ye Bağlan', 'Connect GSB Wi-Fi'),
-                                                  ),
-                                                ]),
-                                              ),
-                                              const SizedBox(height: 10),
-                                              TextFormField(
-                                                key: ValueKey('reg-dorm-${liveDorm ?? "pending"}'),
-                                                initialValue: liveDorm ??
-                                                    AppI18n.t(context, 'GSB bağlantısı sonrası otomatik alınacak', 'Auto-detected after GSB connection'),
-                                                readOnly: true,
-                                                enabled: false,
-                                                style: TextStyle(
-                                                  fontSize: 13.5,
-                                                  fontWeight: liveDorm != null ? FontWeight.w700 : FontWeight.w500,
-                                                  color: liveDorm != null ? scheme.onSurface : muted,
-                                                ),
-                                                decoration: _cleanUnderline(
-                                                  context,
-                                                  label: AppI18n.t(context, 'Kaldığı Yurt (GSB’den otomatik)', 'Dormitory (auto from GSB)'),
-                                                  icon: Icons.lock_outline_rounded,
-                                                  accent: liveDorm != null ? successColor : muted,
-                                                  helper: liveDorm != null
-                                                      ? AppI18n.t(context, 'GSB Wi-Fi bilgilerinden doğrulandı — değiştirilemez.', 'Verified from GSB Wi-Fi — locked.')
-                                                      : AppI18n.t(context, 'Bağlan butonuna basınca GSB Wi-Fi’den otomatik çekilir.', 'Auto-fetched from GSB Wi-Fi on connect.'),
-                                                ),
-                                              ),
-                                            ]),
+                                        const SizedBox(height: 12),
+                                        TextFormField(
+                                          key: ValueKey('reg-dorm-${liveDorm ?? "pending"}'),
+                                          initialValue: liveDorm ??
+                                              AppI18n.t(context, 'Konum doğrulaması sonrası otomatik alınacak', 'Auto-detected from location'),
+                                          readOnly: true,
+                                          enabled: false,
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: liveDorm != null ? FontWeight.w700 : FontWeight.w500,
+                                            color: liveDorm != null ? scheme.onSurface : muted,
+                                          ),
+                                          decoration: _cleanUnderline(
+                                            context,
+                                            label: AppI18n.t(context, 'Kaldığı Yurt (Konumdan otomatik)', 'Dormitory (auto from location)'),
+                                            icon: Icons.lock_outline_rounded,
+                                            accent: liveDorm != null ? successColor : muted,
+                                            helper: liveDorm != null
+                                                ? AppI18n.t(context, 'Konumundan otomatik tespit edildi — değiştirilemez.', 'Detected from your location — locked.')
+                                                : AppI18n.t(context, 'GSB Wi-Fi ve Malatya konumu onaylanınca otomatik belirlenir.', 'Auto-detected once GSB Wi-Fi & location are verified.'),
                                           ),
                                         ),
                                         const SizedBox(height: 14),
                                         Text(
-                                          AppI18n.t(context, '2. Hesap Bilgileri', '2. Account Details'),
+                                          AppI18n.t(context, 'Hesap Bilgileri', 'Account Details'),
                                           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
                                         ),
                                       ]),
@@ -1247,21 +1124,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
                                             ),
                                           ),
                                         ),
-                                        const SizedBox(height: 10),
-                                        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                          Icon(Icons.shield_outlined, size: 15, color: successColor),
-                                          const SizedBox(width: 7),
-                                          Expanded(
-                                            child: Text(
-                                              AppI18n.t(
-                                                context,
-                                                'T.C. ve GSB şifreniz yalnızca cihazınızda şifreli saklanır; sunuculara gönderilmez.',
-                                                'Your ID & GSB password stay encrypted on-device and are never sent to servers.',
-                                              ),
-                                              style: TextStyle(fontSize: 11.2, color: muted, height: 1.35),
-                                            ),
-                                          ),
-                                        ]),
                                       ]),
                                     ),
                                   ),
@@ -1752,32 +1614,6 @@ class _AuraTabWavePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _AuraTabWavePainter oldDelegate) =>
       oldDelegate.color != color || oldDelegate.variant != variant;
-}
-
-class _MiniSectionTitle extends StatelessWidget {
-  const _MiniSectionTitle({required this.icon, required this.title, this.trailing});
-  final IconData icon;
-  final String title;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(children: [
-        Icon(icon, size: 17, color: scheme.primary),
-        const SizedBox(width: 7),
-        Expanded(
-          child: Text(
-            title,
-            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: scheme.onSurface),
-          ),
-        ),
-        ?trailing,
-      ]),
-    );
-  }
 }
 
 class _GsbWifiCard extends StatefulWidget {

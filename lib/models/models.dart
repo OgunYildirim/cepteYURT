@@ -897,3 +897,38 @@ class AppNotification {
         data: (j['data'] as Map<String, dynamic>?) ?? const {},
       );
 }
+
+class DormChangeRequest {
+  DormChangeRequest({
+    required this.id,
+    required this.userId,
+    required this.requestedDormId,
+    required this.reason,
+    required this.status,
+    required this.createdAt,
+    this.currentDormId,
+    this.adminNote,
+    this.resolvedAt,
+  });
+
+  final String id, userId, requestedDormId, reason, status;
+  final String? currentDormId, adminNote;
+  final DateTime createdAt;
+  final DateTime? resolvedAt;
+
+  bool get isPending => status == 'pending';
+  bool get isApproved => status == 'approved';
+  bool get isRejected => status == 'rejected';
+
+  factory DormChangeRequest.fromJson(Map<String, dynamic> j) => DormChangeRequest(
+        id: j['id'].toString(),
+        userId: j['user_id'].toString(),
+        currentDormId: j['current_dorm_id']?.toString(),
+        requestedDormId: j['requested_dorm_id'].toString(),
+        reason: (j['reason'] ?? '').toString(),
+        status: (j['status'] ?? 'pending').toString(),
+        adminNote: j['admin_note']?.toString(),
+        createdAt: _dt(j['created_at']),
+        resolvedAt: j['resolved_at'] == null ? null : _dt(j['resolved_at']),
+      );
+}

@@ -210,34 +210,21 @@ void main() {
     await tester.tap(find.text('İlk Kayıt'));
     await tester.pumpAndSettle();
     expect(find.text('GSB Wi-Fi ve Malatya Doğrulandı'), findsOneWidget);
-    expect(find.text('İLHAN AKINCI ERKEK ÖĞRENCİ YURDU'), findsOneWidget);
-    expect(find.textContaining('GSB Wi-Fi bilgilerinden doğrulandı — değiştirilemez.'), findsOneWidget);
+    expect(find.textContaining('Konumundan otomatik tespit edildi — değiştirilemez.'), findsOneWidget);
+    expect(find.textContaining('T.C. Kimlik Numarası'), findsNothing);
+    expect(find.textContaining('T.C. ve GSB şifreniz'), findsNothing);
     _expectNoDemoLabels();
 
     final fields = find.byType(TextField);
-    // 1. Önce üstte T.C. + GSB Şifresi ile GSB Wi-Fi'ye Bağlan (Kayıt Ol butonu başlangıçta pasif)
-    expect(
-      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Kayıt Ol ve Kod Gönder')).onPressed,
-      isNull,
-    );
-    await tester.enterText(fields.at(0), '12345678901');
-    await tester.enterText(fields.at(1), 'gsbpass1');
-    final gsbBtn = find.widgetWithText(FilledButton, 'GSB Wi-Fi’ye Bağlan');
-    await tester.ensureVisible(gsbBtn);
-    await tester.tap(gsbBtn);
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-
-    // 2. GSB bağlandıktan sonra alt hesap alanlarını doldur ve Kayıt Ol aktif olur
+    // Konum + GSB Wi-Fi doğrulandığı için doğrudan hesap alanları doldurulup kayıt olunabilir
+    await tester.ensureVisible(fields.at(1));
+    await tester.enterText(fields.at(1), 'Yeni Öğrenci');
+    await tester.ensureVisible(fields.at(2));
+    await tester.enterText(fields.at(2), 'yeni.ogrenci@gmail.com');
     await tester.ensureVisible(fields.at(3));
-    await tester.enterText(fields.at(3), 'Yeni Öğrenci');
+    await tester.enterText(fields.at(3), '123456');
     await tester.ensureVisible(fields.at(4));
-    await tester.enterText(fields.at(4), 'yeni.ogrenci@gmail.com');
-    await tester.ensureVisible(fields.at(5));
-    await tester.enterText(fields.at(5), '123456');
-    await tester.ensureVisible(fields.at(6));
-    await tester.enterText(fields.at(6), '123456');
+    await tester.enterText(fields.at(4), '123456');
     final registerBtn = find.widgetWithText(FilledButton, 'Kayıt Ol ve Kod Gönder');
     ScaffoldMessenger.of(tester.element(registerBtn)).clearSnackBars();
     await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -300));
@@ -562,7 +549,7 @@ void main() {
     expect(find.text('Satıcıya Mesaj Gönder'), findsOneWidget);
     await tester.tap(find.text('Satıcıya Mesaj Gönder'));
     await tester.pumpAndSettle();
-    expect(find.text('Mezat İlanı'), findsOneWidget);
+    expect(find.text('Mezat'), findsOneWidget);
     expect(find.textContaining('Az Kullanılmış Kettle'), findsWidgets);
 
     await tester.tap(find.byType(BackButton));
@@ -790,7 +777,7 @@ void main() {
     expect(find.textContaining('basılı tutup sürükleyerek'), findsOneWidget);
     expect(find.text('En yakın otobüs / trambüs durağı'), findsNothing);
 
-    // 3. Öğrenci Meydanı: İkinci El sekmesi kaldırılmış, Mezat var
+    // 3. Öğrenci Meydanı: Yetenek kaldırılmış; Toplu Forum -> Mezat -> Mekan sıralı, koyu mod okunaklı
     await tester.pumpWidget(
       ProviderScope(
         key: const ValueKey('square-no-second-hand'),
@@ -799,12 +786,27 @@ void main() {
           demoModeProvider.overrideWith(() => _FixedBoolNotifier(true)),
           meProvider.overrideWithValue(DemoBackend.instance.studentProfile),
         ],
-        child: const MaterialApp(home: SquareScreen()),
+        child: MaterialApp(
+          theme: ThemeData.dark(),
+          home: const SquareScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('Toplu Forum'), findsOneWidget);
     expect(find.text('Mezat'), findsOneWidget);
+    expect(find.text('Mekan'), findsOneWidget);
     expect(find.text('İkinci El'), findsNothing);
+    expect(find.text('Yetenek & Mekan'), findsNothing);
+    expect(find.text('Yurt İçi Yetenek & Destek'), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Toplu Forum')).dx < tester.getTopLeft(find.text('Mezat')).dx,
+      true,
+    );
+    expect(
+      tester.getTopLeft(find.text('Mezat')).dx < tester.getTopLeft(find.text('Mekan')).dx,
+      true,
+    );
   });
 }
 

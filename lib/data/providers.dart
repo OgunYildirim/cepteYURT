@@ -477,6 +477,12 @@ final adminProfilesProvider = FutureProvider.autoDispose<List<Profile>>(
 final staffInvitesProvider = FutureProvider.autoDispose<List<StaffInvite>>(
     (ref) => ref.watch(coreRepoProvider).staffInvites());
 
+final myDormChangeRequestsProvider = FutureProvider.autoDispose<List<DormChangeRequest>>(
+    (ref) => ref.watch(coreRepoProvider).myDormChangeRequests());
+
+final adminDormChangeRequestsProvider = FutureProvider.autoDispose<List<DormChangeRequest>>(
+    (ref) => ref.watch(coreRepoProvider).adminDormChangeRequests());
+
 /// Anahtar: virgülle birleştirilmiş kullanıcı kimlikleri (bkz. [idsKey]).
 final profilesByIdsProvider = FutureProvider.autoDispose.family<Map<String, PublicProfile>, String>(
     (ref, key) => ref.watch(coreRepoProvider).profilesByIds(key.isEmpty ? <String>[] : key.split(',')));

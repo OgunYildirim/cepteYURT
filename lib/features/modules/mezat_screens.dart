@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -82,9 +84,11 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
   String? _category;
   final _searchCtrl = TextEditingController();
   String _query = '';
+  Timer? _searchDebounce;
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -152,7 +156,12 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
           Expanded(
             child: TextField(
               controller: _searchCtrl,
-              onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+              onChanged: (v) {
+                _searchDebounce?.cancel();
+                _searchDebounce = Timer(const Duration(milliseconds: 280), () {
+                  if (mounted) setState(() => _query = v.trim().toLowerCase());
+                });
+              },
               decoration: InputDecoration(
                 hintText: 'Ürün veya anahtar kelime ara…',
                 prefixIcon: const Icon(Icons.search_rounded, size: 20),
@@ -293,6 +302,7 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
                                     m.photoUrls.first,
                                     width: 56,
                                     height: 56,
+                                    cacheWidth: 220,
                                     fit: BoxFit.cover,
                                     errorBuilder: (_, _, _) => _CategoryThumb(accent: accent, isKiralik: m.isKiralik),
                                   )
@@ -370,9 +380,9 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
       appBar: widget.embedded
           ? null
           : AppBar(
-              title: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Mezat (Sat & Kirala)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-                Text('Sadece öğrencilere açık • Mesajlaşmalı iletişim', style: TextStyle(fontSize: 11, color: Colors.black54)),
+              title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Mezat (Sat & Kirala)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                Text('Sadece öğrencilere açık • Mesajlaşmalı iletişim', style: TextStyle(fontSize: 11, color: mutedTextColor(context))),
               ]),
             ),
       floatingActionButton: Padding(
@@ -781,7 +791,7 @@ class MezatDetailScreen extends ConsumerWidget {
               separatorBuilder: (_, _) => const SizedBox(width: 8),
               itemBuilder: (_, i) => ClipRRect(
                 borderRadius: BorderRadius.circular(14),
-                child: Image.network(item.photoUrls[i], width: 260, height: 200, fit: BoxFit.cover),
+                child: Image.network(item.photoUrls[i], width: 260, height: 200, cacheWidth: 900, fit: BoxFit.cover),
               ),
             ),
           )
@@ -817,7 +827,7 @@ class MezatDetailScreen extends ConsumerWidget {
               const SizedBox(height: 10),
               Row(children: [
                 Expanded(child: PersonRow(profile: author, dense: true)),
-                Text(timeAgo(item.createdAt), style: const TextStyle(fontSize: 11.5, color: Colors.black54)),
+                Text(timeAgo(item.createdAt), style: TextStyle(fontSize: 11.5, color: mutedTextColor(context))),
               ]),
             ]),
           ),
@@ -838,10 +848,10 @@ class MezatDetailScreen extends ConsumerWidget {
             label: Text(item.isKiralik ? 'Kiralayanla Mesajlaş' : 'Satıcıya Mesaj Gönder'),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'İlan sahibiyle görüşmeleri uygulama içi sohbet üzerinden güvenle sürdürebilirsin.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11.5, color: Colors.black54),
+            style: TextStyle(fontSize: 11.5, color: mutedTextColor(context)),
           ),
         ],
       ]),

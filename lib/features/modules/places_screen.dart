@@ -99,7 +99,7 @@ class _PlaceCard extends ConsumerWidget {
               if (p.studentDiscount) const Pill('Öğrenci İndirimi Var', color: AppColors.success, icon: Icons.local_offer_outlined),
             ]),
             if (p.description != null && p.description!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(p.description!)),
-            if (p.transportNote != null && p.transportNote!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Row(children: [const Icon(Icons.directions_bus_outlined, size: 16, color: Colors.black54), const SizedBox(width: 6), Expanded(child: Text(p.transportNote!, style: const TextStyle(color: Colors.black54)))])),
+            if (p.transportNote != null && p.transportNote!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Row(children: [Icon(Icons.directions_bus_outlined, size: 16, color: mutedTextColor(context)), const SizedBox(width: 6), Expanded(child: Text(p.transportNote!, style: TextStyle(color: mutedTextColor(context))))])),
             const SizedBox(height: 8),
             Row(children: [
               const Text('Puanın: ', style: TextStyle(fontSize: 12)),

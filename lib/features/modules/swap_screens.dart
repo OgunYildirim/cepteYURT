@@ -165,10 +165,10 @@ class SwapDetailScreen extends ConsumerWidget {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Mevcut yurt', style: TextStyle(color: Colors.black54)),
+              Text('Mevcut yurt', style: TextStyle(color: mutedTextColor(context))),
               Text(dormName(dorms, l.fromDormId), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Icon(Icons.south_rounded, color: AppColors.community)),
-              const Text('Gitmek istediği yurt(lar)', style: TextStyle(color: Colors.black54)),
+              Text('Gitmek istediği yurt(lar)', style: TextStyle(color: mutedTextColor(context))),
               Text(_targets(dorms, l), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               const SizedBox(height: 12),
               Wrap(spacing: 6, children: [
@@ -177,7 +177,7 @@ class SwapDetailScreen extends ConsumerWidget {
                 Pill('Yayın: ${fmtDate(l.createdAt)}', color: Colors.grey),
                 Pill('Bitiş: ${fmtDate(l.expiresAt)}', color: Colors.grey),
               ]),
-              if (l.reason != null && l.reason!.isNotEmpty) ...[const SizedBox(height: 12), const Text('Nakil nedeni', style: TextStyle(color: Colors.black54)), Text(l.reason!)],
+              if (l.reason != null && l.reason!.isNotEmpty) ...[const SizedBox(height: 12), Text('Nakil nedeni', style: TextStyle(color: mutedTextColor(context))), Text(l.reason!)],
             ]),
           ),
         ),
@@ -267,7 +267,7 @@ class _SwapFormScreenState extends ConsumerState<SwapFormScreen> {
               onSelected: (s) => setState(() => s ? _targets.add(d.id) : _targets.remove(d.id)),
             ),
         ]),
-        if (options.isEmpty) const Text('Aynı tipte başka yurt yok.', style: TextStyle(color: Colors.black54)),
+        if (options.isEmpty) Text('Aynı tipte başka yurt yok.', style: TextStyle(color: mutedTextColor(context))),
         const SizedBox(height: 16),
         TextField(controller: _reason, maxLines: 3, decoration: const InputDecoration(labelText: 'Nakil nedeni / açıklama', alignLabelWithHint: true)),
         SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Acil'), value: _urgent, onChanged: (v) => setState(() => _urgent = v)),
@@ -278,7 +278,7 @@ class _SwapFormScreenState extends ConsumerState<SwapFormScreen> {
           onChanged: (v) => setState(() => _days = v ?? 30),
         ),
         const SizedBox(height: 8),
-        const Text('Karşılıklı (çapraz) eşleşme bulunursa her iki tarafa bildirim gönderilir.', style: TextStyle(color: Colors.black54, fontSize: 12)),
+        Text('Karşılıklı (çapraz) eşleşme bulunursa her iki tarafa bildirim gönderilir.', style: TextStyle(color: mutedTextColor(context), fontSize: 12)),
         const SizedBox(height: 20),
         FilledButton(
           onPressed: _busy
@@ -317,7 +317,7 @@ class MySwapCard extends ConsumerWidget {
           Row(children: [
             const Pill('Aktif ilanım', color: AppColors.community),
             const Spacer(),
-            Text('Bitiş: ${fmtShortDate(listing.expiresAt)}', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+            Text('Bitiş: ${fmtShortDate(listing.expiresAt)}', style: TextStyle(fontSize: 12, color: mutedTextColor(context))),
           ]),
           const SizedBox(height: 8),
           Text('${dormName(dorms, listing.fromDormId)}  →  ${_targets(dorms, listing)}', style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -434,13 +434,13 @@ class _RequestList extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               PersonRow(profile: person),
-              if (l != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${dormName(dorms, l.fromDormId)} → ${_targets(dorms, l)}', style: const TextStyle(fontSize: 13, color: Colors.black54))),
+              if (l != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${dormName(dorms, l.fromDormId)} → ${_targets(dorms, l)}', style: TextStyle(fontSize: 13, color: mutedTextColor(context)))),
               if (r.message != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('“${r.message}”', style: const TextStyle(fontStyle: FontStyle.italic))),
               const SizedBox(height: 8),
               Row(children: [
                 Pill(switch (r.status) { 'pending' => 'Bekliyor', 'accepted' => 'Onaylandı', 'rejected' => 'Reddedildi', 'cancelled' => 'İptal', 'completed' => 'Tamamlandı', _ => r.status }, color: switch (r.status) { 'accepted' || 'completed' => AppColors.success, 'rejected' || 'cancelled' => AppColors.danger, _ => AppColors.apricot }),
                 const Spacer(),
-                Text(timeAgo(r.createdAt), style: const TextStyle(fontSize: 11, color: Colors.black45)),
+                Text(timeAgo(r.createdAt), style: TextStyle(fontSize: 11, color: mutedTextColor(context))),
               ]),
               const SizedBox(height: 4),
               Wrap(spacing: 8, children: [

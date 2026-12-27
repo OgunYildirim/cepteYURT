@@ -8,8 +8,8 @@ import 'package:malatya_yurt/models/models.dart';
 void main() {
   test('Bildirim tipleri doğru başlık ön ekiyle biçimlenir', () {
     final cases = <String, String>{
-      'announcement': '📣 Yönetim Duyurusu',
-      'admin_broadcast': '📣 Yönetim Duyurusu',
+      'announcement': '📣 Duyuru',
+      'admin_broadcast': '📣 Duyuru',
       'admin_reply': '💬 Talep Yanıtı',
       'admin_report': '🚨 Yeni Şikayet',
       'ticket': '🛠️ Talep Güncellemesi',
@@ -88,5 +88,40 @@ void main() {
 
     await core.deleteAllNotifications();
     expect(await core.notifications(), isEmpty);
+  });
+
+  test('Yurt değişikliği talebi aynı cinsiyet kuralını korur ve admin onayıyla yurdu günceller', () async {
+    final db = DemoBackend.instance;
+    db.currentRole = UserRole.student;
+    db.dormChangeRequests.clear();
+    final core = CoreRepo(null, db);
+
+    final myDorm = db.dorms.firstWhere((d) => d.id == db.currentProfile.dormitoryId);
+    final oppositeDorm = db.dorms.firstWhere((d) => d.type != myDorm.type);
+    final sameTypeDorm = db.dorms.firstWhere((d) => d.type == myDorm.type && d.id != myDorm.id);
+
+    // Karşı cinsiyet yurduna talep reddedilmeli
+    await expectLater(
+      core.submitDormChangeRequest(requestedDormId: oppositeDorm.id, reason: 'Karşı yurt denemesi'),
+      throwsException,
+    );
+
+    // Aynı tür yurda talep açılabilmeli
+    await core.submitDormChangeRequest(requestedDormId: sameTypeDorm.id, reason: 'Nakil nedeniyle yurt değişimi');
+    final mine = await core.myDormChangeRequests();
+    expect(mine.length, 1);
+    expect(mine.first.isPending, true);
+
+    // Bekleyen talep varken ikinci talep engellenmeli
+    await expectLater(
+      core.submitDormChangeRequest(requestedDormId: sameTypeDorm.id, reason: 'Tekrar talep'),
+      throwsException,
+    );
+
+    // Admin onaylayınca öğrencinin yurdu güncellenmeli
+    await core.resolveDormChangeRequest(requestId: mine.first.id, approve: true);
+    expect(db.currentProfile.dormitoryId, sameTypeDorm.id);
+    final after = await core.myDormChangeRequests();
+    expect(after.first.isApproved, true);
   });
 }
