@@ -1,14 +1,16 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
+import '../../data/repos.dart';
 import '../auth/auth_motion.dart';
 import 'arena_ui.dart';
 import 'efootball_store.dart';
@@ -504,13 +506,27 @@ class _EfApplySheetState extends State<_EfApplySheet> {
 
 /// Ekran kapanınca `Navigator` rotasından bağımsız ekran görüntüsü seçici.
 class ImagePickerHelper {
-  static Future<bool> pick() async {
+  static Future<PickedImage?> pickImage() async {
     try {
-      final x = await ImagePicker().pickImage(source: ImageSource.gallery);
-      return x != null;
+      final list = await pickImages(max: 1);
+      return list.isEmpty ? null : list.first;
     } catch (_) {
-      return false;
+      return null;
     }
+  }
+
+  static Future<String?> uploadEvidence(PickedImage img, {required String tag}) async {
+    try {
+      if (AppConfig.isConfigured && Supabase.instance.client.auth.currentUser != null) {
+        final c = Supabase.instance.client;
+        final uid = c.auth.currentUser!.id;
+        final path = '$uid/ef_${tag}_${DateTime.now().millisecondsSinceEpoch}.${img.ext}';
+        await c.storage.from('post-images').uploadBinary(path, img.bytes);
+        return c.storage.from('post-images').getPublicUrl(path);
+      }
+    } catch (_) {}
+    final mime = img.ext == 'png' ? 'image/png' : 'image/jpeg';
+    return 'data:$mime;base64,${base64Encode(img.bytes)}';
   }
 }
 
@@ -1855,10 +1871,11 @@ class _EfootballMatchRoomScreenState extends ConsumerState<EfootballMatchRoomScr
       resultStep = Text('Maç saati belirlenince açılır.', style: TextStyle(color: muted));
     } else if (m.dispute) {
       final iUploaded = m.evidence.contains(actorId);
+      final myEvidenceUrl = m.evidenceUrls[actorId];
       resultStep = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text.rich(Arena.rich(
           context,
-          '!!Seçimleriniz birbirine zıt.!! Maç geçmişini gösteren **ekran görüntüsünü** yüklemelisin. '
+          '!!Seçimleriniz birbirine zıt.!! Maç geçmişini gösteren **ekran görüntüsünü (SS)** yüklemen zorunludur. '
           'Ekran görüntüsündeki oyuncu kullanıcı adı profildeki kullanıcı adıyla **uyuşmalı**, aksi halde !!diskalifiye!! olursun. Sonucu yönetici belirler.',
         )),
         const SizedBox(height: 10),
@@ -1866,13 +1883,19 @@ class _EfootballMatchRoomScreenState extends ConsumerState<EfootballMatchRoomScr
           onPressed: iUploaded
               ? null
               : () async {
-                  final x = await ImagePickerHelper.pick();
-                  if (!x) return;
-                  _msg(notifier.uploadEvidence(m.id, actorId), 'Ekran görüntüsü kaydedildi.');
+                  final img = await ImagePickerHelper.pickImage();
+                  if (img == null || !mounted) return;
+                  final url = await ImagePickerHelper.uploadEvidence(img, tag: 'dispute_${m.id}');
+                  if (!mounted) return;
+                  _msg(notifier.uploadEvidence(m.id, actorId, screenshotUrl: url), 'Ekran görüntüsü kaydedildi.');
                 },
           icon: Icon(iUploaded ? Icons.check_rounded : Icons.upload_rounded),
           label: Text(iUploaded ? 'EKRAN GÖRÜNTÜSÜ YÜKLENDİ' : 'EKRAN GÖRÜNTÜSÜ YÜKLE'),
         ),
+        if (myEvidenceUrl != null) ...[
+          const SizedBox(height: 8),
+          _EfEvidencePreview(url: myEvidenceUrl),
+        ],
         const SizedBox(height: 6),
         Text('Yönetici incelemesi bekleniyor • Yüklenen SS: ${m.evidence.length}/2', style: TextStyle(color: muted, fontSize: 12)),
       ]);
@@ -1941,7 +1964,7 @@ class _EfootballMatchRoomScreenState extends ConsumerState<EfootballMatchRoomScr
                 tooltip: 'Rakibi Şikayet Et',
                 icon: const Icon(Icons.flag_outlined, color: Colors.white),
                 onPressed: () async {
-                  final res = await showModalBottomSheet<({String reason, String note})>(
+                  final res = await showModalBottomSheet<({String reason, String note, String screenshotUrl})>(
                     context: context,
                     backgroundColor: _kEfBg,
                     isScrollControlled: true,
@@ -1949,13 +1972,19 @@ class _EfootballMatchRoomScreenState extends ConsumerState<EfootballMatchRoomScr
                     useSafeArea: true,
                     builder: (ctx) => _efThemedScope(
                       ctx,
-                      _EfReportSheet(opponentName: opp?.name ?? 'Rakip'),
+                      _EfReportSheet(opponentName: opp?.name ?? 'Rakip', matchId: m.id),
                     ),
                   );
                   if (res == null || !mounted) return;
                   _msg(
-                    notifier.report(m.id, actorId, reason: res.reason, note: res.note),
-                    'Şikayetin yöneticilere iletildi.',
+                    notifier.report(
+                      m.id,
+                      actorId,
+                      reason: res.reason,
+                      note: res.note,
+                      screenshotUrl: res.screenshotUrl,
+                    ),
+                    'Şikayetin ekran görüntüsüyle yöneticilere iletildi.',
                   );
                 },
               ),
@@ -2031,8 +2060,9 @@ class _EfootballMatchRoomScreenState extends ConsumerState<EfootballMatchRoomScr
 }
 
 class _EfReportSheet extends StatefulWidget {
-  const _EfReportSheet({required this.opponentName});
+  const _EfReportSheet({required this.opponentName, required this.matchId});
   final String opponentName;
+  final String matchId;
 
   @override
   State<_EfReportSheet> createState() => _EfReportSheetState();
@@ -2050,6 +2080,8 @@ class _EfReportSheetState extends State<_EfReportSheet> {
 
   String _selected = _reasons.first;
   final _noteCtrl = TextEditingController();
+  PickedImage? _screenshot;
+  bool _uploading = false;
 
   @override
   void dispose() {
@@ -2084,7 +2116,7 @@ class _EfReportSheetState extends State<_EfReportSheet> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Asılsız ve kötü niyetli şikayetler turnuvadan kalıcı yasak sebebidir.',
+                  'Asılsız ve kötü niyetli şikayetler turnuvadan kalıcı yasak sebebidir. İnceleme için ekran görüntüsü (SS) zorunludur.',
                   style: TextStyle(fontSize: 12, color: muted, height: 1.35),
                 ),
               ),
@@ -2114,15 +2146,82 @@ class _EfReportSheetState extends State<_EfReportSheet> {
             ),
           ),
           const SizedBox(height: 10),
+          const Text('Kanıt Ekran Görüntüsü (SS) *Zorunlu', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+          const SizedBox(height: 8),
+          if (_screenshot != null)
+            Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.memory(_screenshot!.bytes, height: 135, width: double.infinity, fit: BoxFit.cover),
+                ),
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: CircleAvatar(
+                    radius: 14,
+                    backgroundColor: Colors.black.withValues(alpha: 0.7),
+                    child: IconButton(
+                      padding: EdgeInsets.zero,
+                      iconSize: 15,
+                      icon: const Icon(Icons.close_rounded, color: Colors.white),
+                      onPressed: () => setState(() => _screenshot = null),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          else
+            OutlinedButton.icon(
+              onPressed: _uploading
+                  ? null
+                  : () async {
+                      final img = await ImagePickerHelper.pickImage();
+                      if (img != null && mounted) setState(() => _screenshot = img);
+                    },
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+              label: const Text('Maç / Sohbet Ekran Görüntüsü Yükle'),
+            ),
+          const SizedBox(height: 12),
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-            onPressed: () => Navigator.pop(context, (reason: _selected, note: _noteCtrl.text.trim())),
-            icon: const Icon(Icons.send_rounded, size: 18),
-            label: const Text('Şikayeti Gönder'),
+            onPressed: (_screenshot == null || _uploading)
+                ? null
+                : () async {
+                    setState(() => _uploading = true);
+                    final url = await ImagePickerHelper.uploadEvidence(_screenshot!, tag: 'report_${widget.matchId}');
+                    if (!context.mounted) return;
+                    setState(() => _uploading = false);
+                    if (url == null) return;
+                    Navigator.pop(context, (reason: _selected, note: _noteCtrl.text.trim(), screenshotUrl: url));
+                  },
+            icon: _uploading
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.send_rounded, size: 18),
+            label: Text(_screenshot == null ? 'Önce Ekran Görüntüsü (SS) Yükle' : 'Şikayeti Gönder'),
           ),
         ]),
       ),
     );
+  }
+}
+
+class _EfEvidencePreview extends StatelessWidget {
+  const _EfEvidencePreview({required this.url});
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget img;
+    if (url.startsWith('data:image/')) {
+      final b64 = url.split(',').last;
+      img = Image.memory(base64Decode(b64), height: 110, width: double.infinity, fit: BoxFit.cover);
+    } else if (url.startsWith('http')) {
+      img = Image.network(url, height: 110, width: double.infinity, fit: BoxFit.cover, cacheWidth: 600);
+    } else {
+      return const SizedBox.shrink();
+    }
+    return ClipRRect(borderRadius: BorderRadius.circular(12), child: img);
   }
 }
 

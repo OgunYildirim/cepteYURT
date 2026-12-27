@@ -46,7 +46,7 @@ create policy dorm_change_insert on public.dorm_change_requests
       join public.dormitories rd on rd.id = requested_dorm_id
       where p.id = (select auth.uid())
         and rd.id <> p.dormitory_id
-        and cd.type = rd.type
+        and cd.dorm_type = rd.dorm_type
     )
   );
 
@@ -114,8 +114,8 @@ set search_path = public
 as $$
 declare
   v_req record;
-  v_cur_type dorm_type;
-  v_req_type dorm_type;
+  v_cur_type text;
+  v_req_type text;
   v_req_name text;
 begin
   if not public.is_admin() then
@@ -134,12 +134,12 @@ begin
     raise exception 'Bu talep zaten sonuçlandırılmış';
   end if;
 
-  select name, type into v_req_name, v_req_type
+  select name, dorm_type::text into v_req_name, v_req_type
   from public.dormitories
   where id = v_req.requested_dorm_id;
 
   if p_approve then
-    select d.type into v_cur_type
+    select d.dorm_type::text into v_cur_type
     from public.profiles p
     left join public.dormitories d on d.id = p.dormitory_id
     where p.id = v_req.user_id;

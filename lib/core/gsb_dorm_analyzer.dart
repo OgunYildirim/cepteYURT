@@ -97,6 +97,9 @@ class GsbDormAnalyzer {
     'beydagi a': ['beydagi a blok', 'beydagi a'],
     'beydagi b': ['beydagi b blok', 'beydagi b'],
     'battalgazi': ['battalgazi erkek', 'battalgazi ogrenci yurdu', 'battalgazi yurdu'],
+    'tugva': ['tugva erkek', 'tugva 15 temmuz', 'okcular tepesi', 'tugva yurdu'],
+    'ayse kurel': ['ayse kurel', 'ayse kurel erkek'],
+    'sultanlar sarayi': ['sultanlar sarayi', 'sultanlar sarayi kiz'],
   };
 
   /// Türkçe karakterleri duyarsızlaştırarak küçük harf ASCII biçimine çevirir.
@@ -375,7 +378,7 @@ class GsbDormAnalyzer {
         final gap = second == null ? double.infinity : (second.distanceMeters! - nearestDist);
         final distText = nearestDist.round();
 
-        if (nearestDist <= 250 && gap >= 150) {
+        if (nearestDist <= 250 && gap >= 250) {
           return DormDetectionResult(
             dormitoryId: nearest.dorm.id,
             dormitoryName: nearest.dorm.name,
@@ -389,10 +392,10 @@ class GsbDormAnalyzer {
 
         if (nearestDist <= 1500) {
           final closeOnes = ranked
-              .where((c) => c.distanceMeters! <= nearestDist + 250)
+              .where((c) => c.distanceMeters! <= nearestDist + 350)
               .take(3)
               .toList();
-          final reason = gap < 150 && second != null
+          final reason = gap < 250 && second != null
               ? 'Konumunuz birden fazla yakın yurda eşit mesafede ("${nearest.dorm.name}" ~$distText m, "${second.dorm.name}" ~${second.distanceMeters!.round()} m). Lütfen yurdunuzu onaylayın.'
               : 'En yakın yurt "${nearest.dorm.name}" (~$distText m) olarak önerildi. Lütfen yurdunuzu onaylayın.';
           return DormDetectionResult(

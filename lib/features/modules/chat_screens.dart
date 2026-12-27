@@ -241,6 +241,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _send() async {
+    final me = ref.read(meProvider);
+    if (!guardTrustAction(context, me.trustScore, actionLabel: 'Mesaj gönderme')) return;
     final t = _c.text.trim();
     if (t.isEmpty) return;
     _c.clear();

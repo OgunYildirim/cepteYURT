@@ -483,6 +483,14 @@ final myDormChangeRequestsProvider = FutureProvider.autoDispose<List<DormChangeR
 final adminDormChangeRequestsProvider = FutureProvider.autoDispose<List<DormChangeRequest>>(
     (ref) => ref.watch(coreRepoProvider).adminDormChangeRequests());
 
+final myTrustScoreLogsProvider = FutureProvider.autoDispose<List<TrustScoreLog>>((ref) {
+  ref.watch(userIdProvider);
+  return ref.watch(coreRepoProvider).trustScoreLogs();
+});
+
+final userTrustScoreLogsProvider = FutureProvider.autoDispose.family<List<TrustScoreLog>, String>(
+    (ref, userId) => ref.watch(coreRepoProvider).trustScoreLogs(userId: userId));
+
 /// Anahtar: virgülle birleştirilmiş kullanıcı kimlikleri (bkz. [idsKey]).
 final profilesByIdsProvider = FutureProvider.autoDispose.family<Map<String, PublicProfile>, String>(
     (ref, key) => ref.watch(coreRepoProvider).profilesByIds(key.isEmpty ? <String>[] : key.split(',')));

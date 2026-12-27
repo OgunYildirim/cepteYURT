@@ -213,6 +213,8 @@ class _MealCard extends ConsumerWidget {
                         onPressed: !canVote
                             ? null
                             : () async {
+                                final me = ref.read(meProvider);
+                                if (!guardTrustAction(context, me.trustScore, actionLabel: 'Yemek puanlama')) return;
                                 final prev = x.myRating;
                                 if (prev == s) return;
                                 final msg = prev == null ? 'Oyun kaydedildi' : 'Puanın $s yıldız olarak güncellendi';
@@ -394,6 +396,8 @@ class _MealCommentsSectionState extends ConsumerState<_MealCommentsSection> {
                   onPressed: _sending
                       ? null
                       : () async {
+                          final me = ref.read(meProvider);
+                          if (!guardTrustAction(context, me.trustScore, actionLabel: 'Yemek yorumu yazma')) return;
                           final txt = _ctrl.text.trim();
                           if (txt.length < 2) {
                             return toast(context, 'Yorum en az 2 karakter olmalıdır.', error: true);

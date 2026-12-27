@@ -7,6 +7,7 @@ import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../auth/profile_setup_screen.dart';
 import '../profile/appearance_screen.dart';
+import '../profile/blocked_users_screen.dart';
 import '../modules/chat_screens.dart';
 import '../modules/contact_screen.dart';
 import '../modules/duty_pharmacies_screen.dart';
@@ -239,6 +240,11 @@ class StudentDrawer extends ConsumerWidget {
                   icon: Icons.edit_outlined,
                   label: AppI18n.t(context, 'Profili Düzenle', 'Edit Profile'),
                   onTap: () => _open(context, const ProfileSetupScreen(edit: true)),
+                ),
+                _DrawerItem(
+                  icon: Icons.block_rounded,
+                  label: AppI18n.t(context, 'Engellenen Kullanıcılar', 'Blocked Users'),
+                  onTap: () => _open(context, const BlockedUsersScreen()),
                 ),
                 _DrawerItem(
                   icon: Icons.palette_outlined,

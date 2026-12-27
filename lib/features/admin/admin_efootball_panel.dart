@@ -1,10 +1,14 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
+import '../../models/models.dart';
 import '../modules/efootball_store.dart';
+import 'admin_trust_score_sheet.dart';
 
 /// Admin paneli içindeki eFootball Turnuva Yönetim ekranı.
 /// Ayarlar, katılımcılar, zıt sonuçlar (itirazlar) ve şikayetleri ayrı sekmelerde sunar.
@@ -53,6 +57,27 @@ class _AdminEfootballScreenState extends ConsumerState<AdminEfootballScreen> {
     _prize2Ctrl.dispose();
     _prize3Ctrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _openTrustPenaltyForPlayer({
+    required String userId,
+    required String userName,
+    required String sourceType,
+    required String sourceId,
+    required String defaultReason,
+  }) async {
+    final profiles = ref.read(adminProfilesProvider).value ?? const <Profile>[];
+    final currentScore = profiles.where((p) => p.id == userId).map((p) => p.trustScore).firstOrNull ?? 100;
+    await showAdminTrustScoreSheet(
+      context,
+      ref,
+      userId: userId,
+      userName: userName,
+      currentScore: currentScore,
+      sourceType: sourceType,
+      sourceId: sourceId,
+      defaultReason: defaultReason,
+    );
   }
 
   void _toast(String msg, {bool isError = false}) {
@@ -518,6 +543,7 @@ class _AdminEfootballScreenState extends ConsumerState<AdminEfootballScreen> {
                   gamerTag: home?.gamerTag ?? '—',
                   vote: voteText(homeVote),
                   hasEvidence: m.homeId != null && m.evidence.contains(m.homeId),
+                  evidenceUrl: m.homeId != null ? m.evidenceUrls[m.homeId] : null,
                 ),
                 const Divider(height: 16),
                 _PlayerVoteRow(
@@ -526,6 +552,7 @@ class _AdminEfootballScreenState extends ConsumerState<AdminEfootballScreen> {
                   gamerTag: away?.gamerTag ?? '—',
                   vote: voteText(awayVote),
                   hasEvidence: m.awayId != null && m.evidence.contains(m.awayId),
+                  evidenceUrl: m.awayId != null ? m.evidenceUrls[m.awayId] : null,
                 ),
                 const SizedBox(height: 12),
                 Wrap(
@@ -556,6 +583,30 @@ class _AdminEfootballScreenState extends ConsumerState<AdminEfootballScreen> {
                       },
                       child: const Text('İkisi de Elendi'),
                     ),
+                    if (m.homeId != null)
+                      OutlinedButton.icon(
+                        onPressed: () => _openTrustPenaltyForPlayer(
+                          userId: m.homeId!,
+                          userName: home?.name ?? 'Ev Sahibi',
+                          sourceType: 'efootball_dispute',
+                          sourceId: m.id,
+                          defaultReason: 'eFootball zıt sonuç ihlali (Maç #${m.index + 1})',
+                        ),
+                        icon: const Icon(Icons.gavel_rounded, size: 16),
+                        label: Text('Puan: ${home?.name ?? 'Ev Sahibi'}'),
+                      ),
+                    if (m.awayId != null)
+                      OutlinedButton.icon(
+                        onPressed: () => _openTrustPenaltyForPlayer(
+                          userId: m.awayId!,
+                          userName: away?.name ?? 'Misafir',
+                          sourceType: 'efootball_dispute',
+                          sourceId: m.id,
+                          defaultReason: 'eFootball zıt sonuç ihlali (Maç #${m.index + 1})',
+                        ),
+                        icon: const Icon(Icons.gavel_rounded, size: 16),
+                        label: Text('Puan: ${away?.name ?? 'Misafir'}'),
+                      ),
                   ],
                 ),
               ],
@@ -641,6 +692,13 @@ class _AdminEfootballScreenState extends ConsumerState<AdminEfootballScreen> {
                     style: const TextStyle(fontSize: 13),
                   ),
                 ),
+                if (m.reportEvidenceUrls[item.reporterId] != null) ...[
+                  const SizedBox(height: 10),
+                  _AdminEvidenceThumb(
+                    label: 'Şikayet Kanıtı (SS)',
+                    url: m.reportEvidenceUrls[item.reporterId]!,
+                  ),
+                ],
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
@@ -670,6 +728,29 @@ class _AdminEfootballScreenState extends ConsumerState<AdminEfootballScreen> {
                       },
                       icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
                       label: const Text('Şikayeti Kapat'),
+                    ),
+                    if (item.targetId.isNotEmpty)
+                      OutlinedButton.icon(
+                        onPressed: () => _openTrustPenaltyForPlayer(
+                          userId: item.targetId,
+                          userName: target?.name ?? 'Şikayet Edilen',
+                          sourceType: 'efootball_report',
+                          sourceId: m.id,
+                          defaultReason: 'eFootball şikayet ihlali: ${item.detail}',
+                        ),
+                        icon: const Icon(Icons.gavel_rounded, size: 16),
+                        label: const Text('Puan: Şikayet Edilen'),
+                      ),
+                    OutlinedButton.icon(
+                      onPressed: () => _openTrustPenaltyForPlayer(
+                        userId: item.reporterId,
+                        userName: reporter?.name ?? 'Şikayet Eden',
+                        sourceType: 'efootball_false_report',
+                        sourceId: m.id,
+                        defaultReason: 'Asılsız / kötü niyetli turnuva şikayeti (Maç #${m.index + 1})',
+                      ),
+                      icon: const Icon(Icons.warning_amber_rounded, size: 16),
+                      label: const Text('Puan: Asılsız Şikayetçi'),
                     ),
                   ],
                 ),
@@ -728,6 +809,7 @@ class _PlayerVoteRow extends StatelessWidget {
     required this.gamerTag,
     required this.vote,
     required this.hasEvidence,
+    this.evidenceUrl,
   });
 
   final String role;
@@ -735,41 +817,125 @@ class _PlayerVoteRow extends StatelessWidget {
   final String gamerTag;
   final String vote;
   final bool hasEvidence;
+  final String? evidenceUrl;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '$role: $name (@$gamerTag)',
-                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$role: $name (@$gamerTag)',
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                  ),
+                  const SizedBox(height: 2),
+                  Text('Bildirim: $vote', style: const TextStyle(fontSize: 12.5)),
+                ],
               ),
-              const SizedBox(height: 2),
-              Text('Bildirim: $vote', style: const TextStyle(fontSize: 12.5)),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: (hasEvidence ? AppColors.primary : AppColors.apricot).withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                hasEvidence ? 'SS Yüklendi' : 'SS Yok',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: hasEvidence ? AppColors.primary : AppColors.apricot,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (evidenceUrl != null) ...[
+          const SizedBox(height: 8),
+          _AdminEvidenceThumb(label: '$role SS Kanıtı', url: evidenceUrl!),
+        ],
+      ],
+    );
+  }
+}
+
+class _AdminEvidenceThumb extends StatelessWidget {
+  const _AdminEvidenceThumb({required this.label, required this.url});
+
+  final String label;
+  final String url;
+
+  Widget _buildImage({double? height, BoxFit fit = BoxFit.cover}) {
+    if (url.startsWith('data:image/')) {
+      return Image.memory(base64Decode(url.split(',').last), height: height, width: double.infinity, fit: fit);
+    }
+    if (url.startsWith('http')) {
+      return Image.network(url, height: height, width: double.infinity, fit: fit, cacheWidth: height == null ? null : 600);
+    }
+    return Container(
+      height: height ?? 90,
+      alignment: Alignment.center,
+      child: Text(url, style: const TextStyle(fontSize: 11.5)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => showDialog<void>(
+        context: context,
+        builder: (d) => Dialog(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppBar(
+                title: Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                automaticallyImplyLeading: false,
+                actions: [IconButton(onPressed: () => Navigator.pop(d), icon: const Icon(Icons.close))],
+              ),
+              InteractiveViewer(
+                minScale: 1,
+                maxScale: 4,
+                child: _buildImage(fit: BoxFit.contain),
+              ),
             ],
           ),
         ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: (hasEvidence ? AppColors.primary : AppColors.apricot).withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(
-            hasEvidence ? 'SS Yüklendi' : 'SS Yok',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: hasEvidence ? AppColors.primary : AppColors.apricot,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Stack(
+          alignment: Alignment.bottomRight,
+          children: [
+            _buildImage(height: 110),
+            Container(
+              margin: const EdgeInsets.all(6),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.65),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.zoom_in_rounded, size: 14, color: Colors.white),
+                  SizedBox(width: 4),
+                  Text('Büyüt', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                ],
+              ),
             ),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

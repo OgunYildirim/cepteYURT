@@ -458,6 +458,8 @@ class _MezatFormScreenState extends ConsumerState<MezatFormScreen> {
     if (desc.length < 5) return toast(context, 'Açıklama en az 5 karakter olmalıdır.', error: true);
     if (price == null || price < 0) return toast(context, 'Geçerli bir fiyat girin.', error: true);
 
+    final me = ref.read(meProvider);
+    if (!guardTrustAction(context, me.trustScore, actionLabel: 'Mezat ilanı açma')) return;
     setState(() => _busy = true);
     final ok = await run(
       context,

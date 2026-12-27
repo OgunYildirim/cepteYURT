@@ -103,6 +103,7 @@ class MotasArrival {
     required this.minutesText,
     required this.plateNumber,
     this.remainingStops,
+    this.speed,
   });
 
   final String routeCode;
@@ -110,6 +111,7 @@ class MotasArrival {
   final String minutesText;
   final String plateNumber;
   final String? remainingStops;
+  final num? speed;
 
   factory MotasArrival.fromJson(Map<String, dynamic> json) {
     final eta = json['remaining_time_minutes'] ??
@@ -124,6 +126,7 @@ class MotasArrival {
       minutesText: eta.toString(),
       plateNumber: (json['plate_number'] ?? '').toString(),
       remainingStops: json['remaining_stops']?.toString(),
+      speed: json['speed'] as num?,
     );
   }
 }

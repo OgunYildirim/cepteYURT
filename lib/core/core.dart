@@ -446,6 +446,37 @@ class AsyncView<T> extends StatelessWidget {
       );
 }
 
+bool isTrustRestricted(int trustScore) => trustScore <= 50;
+
+/// Güven skoru <= 50 olan kullanıcıyı **Okuyucu Modu** konusunda bilgilendirir ve yazma/katılım işlemini durdurur.
+bool guardTrustAction(
+  BuildContext context,
+  int trustScore, {
+  String? actionLabel,
+  String? latestReason,
+}) {
+  if (!isTrustRestricted(trustScore)) return true;
+  final action = (actionLabel != null && actionLabel.isNotEmpty) ? actionLabel : 'Bu işlem';
+  final reasonNote = (latestReason != null && latestReason.trim().isNotEmpty)
+      ? '\n\nSon ihlal notu: ${latestReason.trim()}'
+      : '';
+  showDialog<void>(
+    context: context,
+    builder: (d) => AlertDialog(
+      icon: const Icon(Icons.gpp_bad_rounded, color: AppColors.danger, size: 36),
+      title: const Text('Okuyucu Modu Aktif', style: TextStyle(fontWeight: FontWeight.w800)),
+      content: Text(
+        'Güven skorun $trustScore/100 (50 ve altı) olduğu için "$action" geçici olarak kısıtlandı.\n\n'
+        'Yurt duyurularını, menüleri ve içerikleri yalnızca okuyucu modunda görüntüleyebilirsin; yorum yapma, puanlama, ilan açma, mesaj gönderme ve turnuva başvurusu kapalıdır.$reasonNote',
+      ),
+      actions: [
+        FilledButton(onPressed: () => Navigator.pop(d), child: const Text('Anladım')),
+      ],
+    ),
+  );
+  return false;
+}
+
 class EmptyState extends StatelessWidget {
   const EmptyState({super.key, required this.message, this.icon = Icons.inbox_outlined, this.action});
   final String message;

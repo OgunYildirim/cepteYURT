@@ -283,8 +283,14 @@ class CoreRepo {
   // ---- Yurtlar
   Future<List<Dormitory>> dorms() async {
     if (isDemo) return List<Dormitory>.from(demo!.dorms);
-    final r = await c.from('dormitories').select().eq('is_active', true).order('name');
-    return _rows(r).map(Dormitory.fromJson).toList();
+    try {
+      final r = await c.from('dormitories').select().eq('is_active', true).order('name');
+      final list = _rows(r).map(Dormitory.fromJson).toList();
+      if (list.isNotEmpty) return list;
+    } catch (_) {
+      // İlk kayıtta (anonim oturum) RLS henüz açılmadıysa yerel yurt listesini kullan.
+    }
+    return List<Dormitory>.from(DemoBackend.instance.dorms);
   }
 
   Future<List<DormBlock>> blocks(String dormId) async {
@@ -518,6 +524,7 @@ class CoreRepo {
           roomNo: u.roomNo,
           pinned: u.pinned,
           leaveQuota: u.leaveQuota,
+          trustScore: u.trustScore,
           curfewReminder: u.curfewReminder,
           prefs: u.prefs,
           isVerified: u.isVerified,
@@ -536,6 +543,59 @@ class CoreRepo {
       'is_blocked': isBlocked,
       'dormitory_id': ?dormitoryId,
     }).eq('id', userId);
+  }
+
+  Future<List<TrustScoreLog>> trustScoreLogs({String? userId}) async {
+    final targetId = userId ?? uid;
+    if (isDemo) {
+      return demo!.trustScoreLogs.where((l) => l.userId == targetId).toList();
+    }
+    try {
+      final r = await c
+          .from('trust_score_logs')
+          .select()
+          .eq('user_id', targetId)
+          .order('created_at', ascending: false)
+          .limit(30);
+      return _rows(r).map(TrustScoreLog.fromJson).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<int> adminAdjustTrustScore({
+    required String userId,
+    required int delta,
+    required String reason,
+    String sourceType = 'manual',
+    String? sourceId,
+  }) async {
+    if (isDemo) {
+      return demo!.adjustTrustScore(
+        userId: userId,
+        delta: delta,
+        reason: reason,
+        sourceType: sourceType,
+        sourceId: sourceId,
+        adminId: uid,
+      );
+    }
+    final res = await c.rpc('admin_adjust_trust_score', params: {
+      'p_user_id': userId,
+      'p_delta': delta,
+      'p_reason': reason.trim(),
+      'p_source_type': sourceType,
+      'p_source_id': sourceId,
+    });
+    return (res as num).toInt();
+  }
+
+  Future<int> adminRevertTrustScoreLog(String logId) async {
+    if (isDemo) {
+      return demo!.revertTrustScoreLog(logId, adminId: uid);
+    }
+    final res = await c.rpc('admin_revert_trust_score_log', params: {'p_log_id': logId});
+    return (res as num).toInt();
   }
 
   // ---- Duyurular
@@ -2538,14 +2598,16 @@ class CommunityRepo {
     await c.from('user_blocks').delete().eq('blocker_id', uid).eq('blocked_id', targetUserId);
   }
 
-  Future<void> report(String targetType, String targetId, String reason) async {
+  Future<void> report(String targetType, String targetId, String reason, {PickedImage? screenshot}) async {
     if (isDemo) {
+      final ssUrl = screenshot != null ? 'demo://report_${_uuid.v4()}.${screenshot.ext}' : null;
       demo!.reports.insert(0, {
         'id': 'rep-${_uuid.v4()}',
         'reporter_id': uid,
         'target_type': targetType,
         'target_id': targetId,
         'reason': reason,
+        'screenshot_url': ssUrl,
         'status': 'open',
         'created_at': DateTime.now(),
       });
@@ -2561,13 +2623,26 @@ class CommunityRepo {
             reason: reason,
             status: 'open',
             createdAt: DateTime.now(),
+            screenshotUrl: ssUrl,
           ),
           removeTarget: true,
         );
       }
       return;
     }
-    await c.from('reports').insert({'reporter_id': uid, 'target_type': targetType, 'target_id': targetId, 'reason': reason});
+    String? screenshotUrl;
+    if (screenshot != null) {
+      final path = '$uid/report_${_uuid.v4()}.${screenshot.ext}';
+      await c.storage.from('post-images').uploadBinary(path, screenshot.bytes);
+      screenshotUrl = c.storage.from('post-images').getPublicUrl(path);
+    }
+    await c.from('reports').insert({
+      'reporter_id': uid,
+      'target_type': targetType,
+      'target_id': targetId,
+      'reason': reason,
+      'screenshot_url': ?screenshotUrl,
+    });
   }
 
   Future<List<ModerationReport>> moderationReports() async {

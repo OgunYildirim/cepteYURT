@@ -116,8 +116,10 @@ class EfMatch {
 
   Map<String, String> votes = {};
   Set<String> evidence = {};
+  Map<String, String> evidenceUrls = {};
   Set<String> reports = {};
   Map<String, String> reportDetails = {};
+  Map<String, String> reportEvidenceUrls = {};
   bool dispute = false;
   String? winnerId;
   String resultNote = '';
@@ -147,8 +149,10 @@ class EfMatch {
         'rematchCount': rematchCount,
         'votes': votes,
         'evidence': evidence.toList(),
+        'evidenceUrls': evidenceUrls,
         'reports': reports.toList(),
         'reportDetails': reportDetails,
+        'reportEvidenceUrls': reportEvidenceUrls,
         'dispute': dispute,
         'winnerId': winnerId,
         'resultNote': resultNote,
@@ -177,8 +181,10 @@ class EfMatch {
     m.rematchCount = (j['rematchCount'] as num?)?.toInt() ?? 0;
     m.votes = Map<String, String>.from((j['votes'] as Map?) ?? const {});
     m.evidence = {...((j['evidence'] as List?) ?? const []).cast<String>()};
+    m.evidenceUrls = Map<String, String>.from((j['evidenceUrls'] as Map?) ?? const {});
     m.reports = {...((j['reports'] as List?) ?? const []).cast<String>()};
     m.reportDetails = Map<String, String>.from((j['reportDetails'] as Map?) ?? const {});
+    m.reportEvidenceUrls = Map<String, String>.from((j['reportEvidenceUrls'] as Map?) ?? const {});
     m.dispute = j['dispute'] == true;
     m.winnerId = j['winnerId'] as String?;
     m.resultNote = (j['resultNote'] as String?) ?? '';
@@ -506,6 +512,7 @@ class EfTournament {
     final t = now ?? DateTime.now();
     tick(t);
     if (m.decided) return 'Maç sonuçlandı.';
+    if (m.dispute || m.votes.isNotEmpty) return 'Oylama veya itiraz başladıktan sonra tekrar maç istenemez.';
     if (m.agreedAt == null || m.roomCode.isEmpty) return 'Tekrar maç yalnızca oda kurulduktan sonra istenebilir.';
     if (m.rematchCount >= 1) return 'Her maçta en fazla 1 kez tekrar maç yapılabilir.';
     if (m.rematchRequestedBy != null) return 'Zaten bekleyen bir tekrar maç isteği var.';
@@ -566,20 +573,26 @@ class EfTournament {
     return null;
   }
 
-  String? uploadEvidence(String matchId, String uid) {
+  String? uploadEvidence(String matchId, String uid, {String? screenshotUrl}) {
     final m = _mine(matchId, uid);
     if (m == null) return 'Bu maça erişimin yok.';
     if (!m.dispute) return 'Yalnızca itiraz durumunda ekran görüntüsü istenir.';
     m.evidence.add(uid);
+    if (screenshotUrl != null && screenshotUrl.trim().isNotEmpty) {
+      m.evidenceUrls[uid] = screenshotUrl.trim();
+    }
     return null;
   }
 
-  String? report(String matchId, String uid, {String reason = '', String note = ''}) {
+  String? report(String matchId, String uid, {String reason = '', String note = '', String? screenshotUrl}) {
     final m = _mine(matchId, uid);
     if (m == null) return 'Bu maça erişimin yok.';
     if (!m.reports.add(uid)) return 'Bu maç için zaten şikayet ettin.';
     final summary = [if (reason.trim().isNotEmpty) reason.trim(), if (note.trim().isNotEmpty) note.trim()].join(' — ');
     if (summary.isNotEmpty) m.reportDetails[uid] = summary;
+    if (screenshotUrl != null && screenshotUrl.trim().isNotEmpty) {
+      m.reportEvidenceUrls[uid] = screenshotUrl.trim();
+    }
     return null;
   }
 
@@ -588,6 +601,7 @@ class EfTournament {
     if (m == null) return 'Maç bulunamadı.';
     m.reports.remove(reporterId);
     m.reportDetails.remove(reporterId);
+    m.reportEvidenceUrls.remove(reporterId);
     return null;
   }
 
@@ -1158,10 +1172,11 @@ class EfootballNotifier extends Notifier<EfTournament> {
     return err;
   }
 
-  String? uploadEvidence(String matchId, String uid) => _apply((t) => t.uploadEvidence(matchId, uid));
+  String? uploadEvidence(String matchId, String uid, {String? screenshotUrl}) =>
+      _apply((t) => t.uploadEvidence(matchId, uid, screenshotUrl: screenshotUrl));
 
-  String? report(String matchId, String uid, {String reason = '', String note = ''}) {
-    final err = _apply((t) => t.report(matchId, uid, reason: reason, note: note));
+  String? report(String matchId, String uid, {String reason = '', String note = '', String? screenshotUrl}) {
+    final err = _apply((t) => t.report(matchId, uid, reason: reason, note: note, screenshotUrl: screenshotUrl));
     if (err == null) {
       final m = state.matchById(matchId);
       final summary = reason.trim().isNotEmpty ? reason.trim() : 'Maç içi kural ihlali bildirimi';

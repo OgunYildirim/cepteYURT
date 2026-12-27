@@ -372,6 +372,48 @@ class DemoBackend {
         laundryCount: 17,
         dryerCount: 8,
       ),
+      Dormitory(
+        id: 'dorm-8',
+        name: 'TÜGVA Erkek Öğrenci Yurdu',
+        type: 'erkek',
+        address: 'Orduzu Mah. Yıkılhan Sok. No: 7/A (15 Temmuz Okçular Tepesi)',
+        district: 'Battalgazi / Malatya',
+        postalCode: '44210',
+        lat: 38.35157,
+        lng: 38.36439,
+        phone: '0552 859 00 14',
+        nearestStop: 'Seyrantepe / Orduzu Durağı',
+        laundryCount: 14,
+        dryerCount: 6,
+      ),
+      Dormitory(
+        id: 'dorm-9',
+        name: 'Ayşe Kurel Erkek Öğrenci Yurdu',
+        type: 'erkek',
+        address: 'Üniversite Mah. Karbeyaz Sok. No: 101',
+        district: 'Battalgazi / Malatya',
+        postalCode: '44210',
+        lat: 38.3367,
+        lng: 38.4222,
+        phone: '0422 341 19 38',
+        nearestStop: 'Üniversite / Karbeyaz Sok. Durağı',
+        laundryCount: 12,
+        dryerCount: 6,
+      ),
+      Dormitory(
+        id: 'dorm-10',
+        name: 'Sultanlar Sarayı Kız Öğrenci Yurdu',
+        type: 'kiz',
+        address: 'Göztepe Mah. Fevzi Çakmak Cad. No: 1/1',
+        district: 'Battalgazi / Malatya',
+        postalCode: '44210',
+        lat: 38.355708,
+        lng: 38.334330,
+        phone: '0422 311 09 09',
+        nearestStop: 'Göztepe / Fevzi Çakmak Cad. Durağı',
+        laundryCount: 14,
+        dryerCount: 6,
+      ),
     ];
 
     blocksByDorm = {
@@ -1147,6 +1189,149 @@ class DemoBackend {
     notifyMessages();
   }
 
+  final List<TrustScoreLog> trustScoreLogs = [];
+
+  int adjustTrustScore({
+    required String userId,
+    required int delta,
+    required String reason,
+    String sourceType = 'manual',
+    String? sourceId,
+    String? adminId,
+  }) {
+    if (delta == 0) throw Exception('Puan değişimi sıfır olamaz.');
+    final cleanReason = reason.trim();
+    if (cleanReason.length < 3) throw Exception('Lütfen en az 3 karakterlik sebep girin.');
+
+    int oldScore = 100;
+    final idx = managedUsers.indexWhere((u) => u.id == userId);
+    if (idx != -1) {
+      oldScore = managedUsers[idx].trustScore;
+    } else if (currentProfile.id == userId) {
+      oldScore = currentProfile.trustScore;
+    } else {
+      throw Exception('Kullanıcı bulunamadı.');
+    }
+
+    final newScore = (oldScore + delta).clamp(0, 100);
+    if (idx != -1) {
+      final u = managedUsers[idx];
+      managedUsers[idx] = Profile(
+        id: u.id,
+        email: u.email,
+        username: u.username,
+        eduEmail: u.eduEmail,
+        isEduVerified: u.isEduVerified,
+        role: u.role,
+        fullName: u.fullName,
+        department: u.department,
+        classYear: u.classYear,
+        dormitoryId: u.dormitoryId,
+        blockId: u.blockId,
+        roomType: u.roomType,
+        roomNo: u.roomNo,
+        pinned: u.pinned,
+        leaveQuota: u.leaveQuota,
+        trustScore: newScore,
+        curfewReminder: u.curfewReminder,
+        prefs: u.prefs,
+        isVerified: u.isVerified,
+        isBlocked: u.isBlocked,
+        registeredViaGsb: u.registeredViaGsb,
+        registeredInMalatya: u.registeredInMalatya,
+        registeredWifiSsid: u.registeredWifiSsid,
+        registeredLat: u.registeredLat,
+        registeredLng: u.registeredLng,
+      );
+    }
+    if (currentProfile.id == userId) {
+      final u = currentProfile;
+      currentProfile = Profile(
+        id: u.id,
+        email: u.email,
+        username: u.username,
+        eduEmail: u.eduEmail,
+        isEduVerified: u.isEduVerified,
+        role: u.role,
+        fullName: u.fullName,
+        department: u.department,
+        classYear: u.classYear,
+        dormitoryId: u.dormitoryId,
+        blockId: u.blockId,
+        roomType: u.roomType,
+        roomNo: u.roomNo,
+        pinned: u.pinned,
+        leaveQuota: u.leaveQuota,
+        trustScore: newScore,
+        curfewReminder: u.curfewReminder,
+        prefs: u.prefs,
+        isVerified: u.isVerified,
+        isBlocked: u.isBlocked,
+        registeredViaGsb: u.registeredViaGsb,
+        registeredInMalatya: u.registeredInMalatya,
+        registeredWifiSsid: u.registeredWifiSsid,
+        registeredLat: u.registeredLat,
+        registeredLng: u.registeredLng,
+      );
+    }
+
+    trustScoreLogs.insert(
+      0,
+      TrustScoreLog(
+        id: 'ts-${DateTime.now().microsecondsSinceEpoch}',
+        userId: userId,
+        adminId: adminId,
+        delta: delta,
+        oldScore: oldScore,
+        newScore: newScore,
+        reason: cleanReason,
+        sourceType: sourceType,
+        sourceId: sourceId,
+        createdAt: DateTime.now(),
+      ),
+    );
+    notifications.insert(
+      0,
+      AppNotification(
+        id: 'n-ts-${DateTime.now().microsecondsSinceEpoch}',
+        type: 'trust_score',
+        title: newScore < oldScore ? 'Güven Skoru Düşürüldü' : 'Güven Skoru Güncellendi',
+        body: 'Güven skorun $newScore/100 oldu. Sebep: $cleanReason',
+        isRead: false,
+        createdAt: DateTime.now(),
+      ),
+    );
+    return newScore;
+  }
+
+  int revertTrustScoreLog(String logId, {String? adminId}) {
+    final idx = trustScoreLogs.indexWhere((l) => l.id == logId);
+    if (idx == -1) throw Exception('Kayıt bulunamadı.');
+    final log = trustScoreLogs[idx];
+    if (log.reverted) throw Exception('Bu işlem zaten geri alındı.');
+    trustScoreLogs[idx] = TrustScoreLog(
+      id: log.id,
+      userId: log.userId,
+      adminId: log.adminId,
+      delta: log.delta,
+      oldScore: log.oldScore,
+      newScore: log.newScore,
+      reason: log.reason,
+      sourceType: log.sourceType,
+      sourceId: log.sourceId,
+      reverted: true,
+      createdAt: log.createdAt,
+    );
+    return adjustTrustScore(
+      userId: log.userId,
+      delta: -log.delta,
+      reason: 'Hata düzeltme / Geri alma: ${log.reason}',
+      sourceType: 'revert',
+      sourceId: log.id,
+      adminId: adminId,
+    );
+  }
+
   bool isBlockedBetween(String a, String b) =>
       (blockedByUser[a]?.contains(b) ?? false) || (blockedByUser[b]?.contains(a) ?? false);
 
@@ -1199,10 +1384,12 @@ class ModerationReport {
     required this.reason,
     required this.status,
     required this.createdAt,
+    this.screenshotUrl,
   });
 
   final String id, targetType, targetId, reason, status;
   final DateTime createdAt;
+  final String? screenshotUrl;
 
   String get targetLabel => switch (targetType) {
         'swap_listing' => 'Becayiş İlanı',
@@ -1215,12 +1402,13 @@ class ModerationReport {
         _ => targetType,
       };
 
-  factory ModerationReport.fromJson(Json j) => ModerationReport(
+      factory ModerationReport.fromJson(Json j) => ModerationReport(
         id: j['id'],
         targetType: j['target_type'],
         targetId: j['target_id'],
         reason: j['reason'],
         status: j['status'],
         createdAt: j['created_at'] is DateTime ? j['created_at'] as DateTime : DateTime.parse(j['created_at'] as String).toLocal(),
+        screenshotUrl: j['screenshot_url'] as String?,
       );
 }

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:malatya_yurt/core/core.dart';
 import 'package:malatya_yurt/core/notification_service.dart';
 import 'package:malatya_yurt/data/demo_backend.dart';
 import 'package:malatya_yurt/data/repos.dart';
@@ -123,5 +124,35 @@ void main() {
     expect(db.currentProfile.dormitoryId, sameTypeDorm.id);
     final after = await core.myDormChangeRequests();
     expect(after.first.isApproved, true);
+  });
+
+  test('Liyakat puanı admin kararıyla dinamik düşer, <=50 okuyucu moduna geçer ve hata geri alınabilir', () async {
+    final db = DemoBackend.instance;
+    final core = CoreRepo(null, db);
+    final uid = db.currentProfile.id;
+
+    expect(db.currentProfile.trustScore, 100);
+    expect(isTrustRestricted(db.currentProfile.trustScore), isFalse);
+
+    // Admin kararıyla -50 düşüş -> 50 (Okuyucu Modu)
+    final s1 = await core.adminAdjustTrustScore(
+      userId: uid,
+      delta: -50,
+      reason: 'Asılsız eFootball şikayeti',
+      sourceType: 'efootball_false_report',
+    );
+    expect(s1, 50);
+    expect(db.currentProfile.trustScore, 50);
+    expect(isTrustRestricted(db.currentProfile.trustScore), isTrue);
+
+    final logs = await core.trustScoreLogs(userId: uid);
+    expect(logs.first.delta, -50);
+    expect(logs.first.reason, 'Asılsız eFootball şikayeti');
+
+    // Admin yanlış kararı geri alınca puan tekrar 100'e döner
+    final s2 = await core.adminRevertTrustScoreLog(logs.first.id);
+    expect(s2, 100);
+    expect(db.currentProfile.trustScore, 100);
+    expect(isTrustRestricted(db.currentProfile.trustScore), isFalse);
   });
 }

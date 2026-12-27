@@ -210,21 +210,28 @@ void main() {
     await tester.tap(find.text('İlk Kayıt'));
     await tester.pumpAndSettle();
     expect(find.text('GSB Wi-Fi ve Malatya Doğrulandı'), findsOneWidget);
-    expect(find.textContaining('Konumundan otomatik tespit edildi — değiştirilemez.'), findsOneWidget);
+    expect(find.text('Kaldığın yurdu seç'), findsOneWidget);
     expect(find.textContaining('T.C. Kimlik Numarası'), findsNothing);
     expect(find.textContaining('T.C. ve GSB şifreniz'), findsNothing);
     _expectNoDemoLabels();
 
+    final dormField = find.text('Kaldığın yurdu seç');
+    await tester.ensureVisible(dormField);
+    await tester.tap(dormField);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Beydağı A Blok Erkek Öğrenci Yurdu').last);
+    await tester.pumpAndSettle();
+
     final fields = find.byType(TextField);
     // Konum + GSB Wi-Fi doğrulandığı için doğrudan hesap alanları doldurulup kayıt olunabilir
+    await tester.ensureVisible(fields.at(0));
+    await tester.enterText(fields.at(0), 'Yeni Öğrenci');
     await tester.ensureVisible(fields.at(1));
-    await tester.enterText(fields.at(1), 'Yeni Öğrenci');
+    await tester.enterText(fields.at(1), 'yeni.ogrenci@gmail.com');
     await tester.ensureVisible(fields.at(2));
-    await tester.enterText(fields.at(2), 'yeni.ogrenci@gmail.com');
+    await tester.enterText(fields.at(2), '123456');
     await tester.ensureVisible(fields.at(3));
     await tester.enterText(fields.at(3), '123456');
-    await tester.ensureVisible(fields.at(4));
-    await tester.enterText(fields.at(4), '123456');
     final registerBtn = find.widgetWithText(FilledButton, 'Kayıt Ol ve Kod Gönder');
     ScaffoldMessenger.of(tester.element(registerBtn)).clearSnackBars();
     await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -300));

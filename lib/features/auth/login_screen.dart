@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/app_i18n.dart';
 import '../../core/aura_header.dart';
 import '../../core/core.dart';
-import '../../core/gsb_dorm_analyzer.dart';
 import '../../core/gsb_wifi_service.dart';
 import '../../data/demo_backend.dart';
 import '../../data/providers.dart';
@@ -272,6 +271,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
       _formNotice = null;
       _code.clear();
       _passwordConfirm.clear();
+      _password.clear();
+      _fullName.clear();
+      _email.clear();
+      _detectedDormName = null;
     });
     if (_recover.value > 0) _recover.value = 0;
     _breathe();
@@ -331,6 +334,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
     );
   }
 
+  void _clearAuthFields() {
+    _fullName.clear();
+    _email.clear();
+    _password.clear();
+    _passwordConfirm.clear();
+    _tc.clear();
+    _gsbPassword.clear();
+    _code.clear();
+    _detectedDormName = null;
+    _gsbStatusLine = null;
+    _otpError = null;
+    _formNotice = null;
+  }
+
   Future<void> _submitLogin() async {
     final emailErr = _validateEmail(context, allowUsername: !_useLoginOtp);
     if (emailErr != null) return _setNotice(emailErr);
@@ -356,15 +373,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
         if (e == 'admin@cepteyurt.com' || !e.contains('@')) {
           if (!AppConfig.isConfigured) {
             final role = DemoBackend.instance.signInStaffDemo(identifier: e, password: pwd);
-            if (mounted) _enterLocalSession(role);
+            if (mounted) {
+              _clearAuthFields();
+              _enterLocalSession(role);
+            }
           } else {
             await ref.read(coreRepoProvider).staffSignIn(e, pwd);
+            if (mounted) _clearAuthFields();
           }
           return;
         }
         if (!AppConfig.isConfigured) {
           DemoBackend.instance.signInStudentDemo(email: e, password: pwd);
-          if (mounted) _enterLocalSession(UserRole.student);
+          if (mounted) {
+            _clearAuthFields();
+            _enterLocalSession(UserRole.student);
+          }
         } else {
           final repo = ref.read(coreRepoProvider);
           final pendingOtp = ref.read(pendingLoginOtpProvider.notifier);
@@ -453,24 +477,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
         _formNotice = null;
       });
       try {
-        final dormsList = ref.read(dormsProvider).value ?? const <Dormitory>[];
-        final analysis = dormsList.isEmpty
-            ? null
-            : GsbDormAnalyzer.analyze(
-                dorms: dormsList,
-                portalLastActionsDorm: wifi.portalLastActionsDorm,
-                portalText: wifi.portalText,
-                ssid: wifi.ssid,
-                bssid: wifi.bssid,
-                gatewayIp: wifi.gatewayIp,
-                localIp: wifi.localIp,
-                lat: wifi.lat,
-                lng: wifi.lng,
-              );
-        final dormFromAnalysis = (analysis?.dormitoryId != null)
-            ? dormsList.where((d) => d.id == analysis!.dormitoryId).map((d) => d.name).firstOrNull
-            : null;
-        final dormName = dormFromAnalysis ?? _detectedDormName ?? wifi.portalLastActionsDorm ?? wifi.portalDormName;
+        final dormName = _detectedDormName?.trim();
+        if (dormName == null || dormName.isEmpty) {
+          setState(() => _busy = false);
+          return _setNotice(
+            AppI18n.t(context, 'Lütfen kaldığın yurdu seç.', 'Please select your dormitory.'),
+          );
+        }
         final e = _email.text.trim().toLowerCase();
         final ssid = wifi.ssid ?? 'GSBWIFI';
         if (!AppConfig.isConfigured) {
@@ -564,7 +577,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
 
   Future<void> _finishBloomVerification(DateTime startedAt) async {
     if (!_isLiveBinding) {
-      if (mounted) setState(() => _verifiedSuccess = true);
+      if (mounted) {
+        setState(() {
+          _verifiedSuccess = true;
+          _clearAuthFields();
+        });
+      }
       return;
     }
     const minSpin = Duration(milliseconds: 1900);
@@ -573,7 +591,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
       await Future<void>.delayed(minSpin - elapsed);
     }
     if (!mounted) return;
-    setState(() => _verifiedSuccess = true);
+    setState(() {
+      _verifiedSuccess = true;
+      _clearAuthFields();
+    });
     await Future<void>.delayed(const Duration(milliseconds: 1350));
   }
 
@@ -591,31 +612,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
           message: AppI18n.t(context, 'GSB Wi-Fi bağlantısı kontrol ediliyor...', 'Checking GSB Wi-Fi connection...'),
         );
 
-    final dormsList = ref.watch(dormsProvider).value ?? const <Dormitory>[];
-    final analysis = (isRegister && dormsList.isNotEmpty)
-        ? GsbDormAnalyzer.analyze(
-            dorms: dormsList,
-            portalLastActionsDorm: wifi.portalLastActionsDorm,
-            portalText: wifi.portalText,
-            ssid: wifi.ssid,
-            bssid: wifi.bssid,
-            gatewayIp: wifi.gatewayIp,
-            localIp: wifi.localIp,
-            lat: wifi.lat,
-            lng: wifi.lng,
-          )
-        : null;
-    final dormFromLocation = (analysis?.dormitoryId != null)
-        ? dormsList.where((d) => d.id == analysis!.dormitoryId).map((d) => d.name).firstOrNull
-        : null;
-
-    final liveDorm = (dormFromLocation?.trim().isNotEmpty == true)
-        ? dormFromLocation!.trim()
-        : ((_detectedDormName?.trim().isNotEmpty == true)
-            ? _detectedDormName!.trim()
-            : (wifi.portalLastActionsDorm?.trim().isNotEmpty == true
-                ? wifi.portalLastActionsDorm!.trim()
-                : (wifi.portalDormName?.trim().isNotEmpty == true ? wifi.portalDormName!.trim() : null)));
+    final liveDorm = (_detectedDormName?.trim().isNotEmpty == true) ? _detectedDormName!.trim() : null;
     final successColor = isDark ? const Color(0xFF5FC29A) : AppColors.success;
     final errorColor = isDark ? const Color(0xFFE08585) : AppColors.danger;
 
@@ -982,26 +979,41 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with TickerProviderSt
                                           },
                                         ),
                                         const SizedBox(height: 12),
-                                        TextFormField(
-                                          key: ValueKey('reg-dorm-${liveDorm ?? "pending"}'),
-                                          initialValue: liveDorm ??
-                                              AppI18n.t(context, 'Konum doğrulaması sonrası otomatik alınacak', 'Auto-detected from location'),
-                                          readOnly: true,
-                                          enabled: false,
-                                          style: TextStyle(
-                                            fontSize: 13.5,
-                                            fontWeight: liveDorm != null ? FontWeight.w700 : FontWeight.w500,
-                                            color: liveDorm != null ? scheme.onSurface : muted,
-                                          ),
-                                          decoration: _cleanUnderline(
-                                            context,
-                                            label: AppI18n.t(context, 'Kaldığı Yurt (Konumdan otomatik)', 'Dormitory (auto from location)'),
-                                            icon: Icons.lock_outline_rounded,
-                                            accent: liveDorm != null ? successColor : muted,
-                                            helper: liveDorm != null
-                                                ? AppI18n.t(context, 'Konumundan otomatik tespit edildi — değiştirilemez.', 'Detected from your location — locked.')
-                                                : AppI18n.t(context, 'GSB Wi-Fi ve Malatya konumu onaylanınca otomatik belirlenir.', 'Auto-detected once GSB Wi-Fi & location are verified.'),
-                                          ),
+                                        Builder(
+                                          builder: (context) {
+                                            final dorms = ref.watch(dormsProvider).value ?? const <Dormitory>[];
+                                            return InkWell(
+                                              borderRadius: BorderRadius.circular(12),
+                                              onTap: () => _openDormPicker(context, dorms, liveDorm),
+                                              child: InputDecorator(
+                                                decoration: _cleanUnderline(
+                                                  context,
+                                                  label: AppI18n.t(context, 'Kaldığı Yurt', 'Dormitory'),
+                                                  icon: Icons.apartment_rounded,
+                                                  accent: liveDorm != null ? successColor : null,
+                                                  suffix: Icon(
+                                                    Icons.keyboard_arrow_down_rounded,
+                                                    color: liveDorm != null ? successColor : muted,
+                                                  ),
+                                                  helper: AppI18n.t(
+                                                    context,
+                                                    'Kaldığın yurdu seç (kayıt sonrası yalnızca talep ile değiştirilebilir).',
+                                                    'Select your dormitory (changeable via request after signup).',
+                                                  ),
+                                                ),
+                                                child: Text(
+                                                  liveDorm ?? AppI18n.t(context, 'Kaldığın yurdu seç', 'Select your dormitory'),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 13.5,
+                                                    fontWeight: liveDorm != null ? FontWeight.w700 : FontWeight.w500,
+                                                    color: liveDorm != null ? scheme.onSurface : muted,
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                          },
                                         ),
                                         const SizedBox(height: 14),
                                         Text(
@@ -1970,6 +1982,258 @@ class _SixBoxOtpCard extends StatelessWidget {
             style: TextStyle(fontSize: 11.5, color: muted, height: 1.35),
           ),
         ]),
+      ),
+    );
+  }
+}
+
+extension _DormPickerHelper on _LoginScreenState {
+  Future<void> _openDormPicker(BuildContext context, List<Dormitory> dorms, String? selectedName) async {
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _DormPickerSheet(dorms: dorms, selectedName: selectedName),
+    );
+    if (chosen != null && mounted) {
+      // ignore: invalid_use_of_protected_member
+      setState(() => _detectedDormName = chosen);
+    }
+  }
+}
+
+class _DormPickerSheet extends StatefulWidget {
+  const _DormPickerSheet({required this.dorms, required this.selectedName});
+
+  final List<Dormitory> dorms;
+  final String? selectedName;
+
+  @override
+  State<_DormPickerSheet> createState() => _DormPickerSheetState();
+}
+
+class _DormPickerSheetState extends State<_DormPickerSheet> {
+  String _filter = 'all'; // all | erkek | kiz
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final muted = mutedTextColor(context);
+    final border = subtleBorderColor(context);
+    final filtered = widget.dorms.where((d) {
+      if (_filter == 'all') return true;
+      return d.type.toLowerCase() == _filter;
+    }).toList();
+
+    return Container(
+      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.78),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        border: Border(top: BorderSide(color: border)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 42,
+              height: 4,
+              decoration: BoxDecoration(color: border, borderRadius: BorderRadius.circular(99)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: scheme.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: Icon(Icons.apartment_rounded, color: scheme.primary, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          AppI18n.t(context, 'Kaldığın Yurdu Seç', 'Select Your Dormitory'),
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                        ),
+                        Text(
+                          AppI18n.t(
+                            context,
+                            'Malatya yurtlarından kendi yurdunu seç',
+                            'Choose your dormitory in Malatya',
+                          ),
+                          style: TextStyle(fontSize: 12, color: muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: Icon(Icons.close_rounded, color: muted),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+              child: Row(
+                children: [
+                  _FilterTab(
+                    label: AppI18n.t(context, 'Tümü', 'All'),
+                    selected: _filter == 'all',
+                    color: scheme.primary,
+                    onTap: () => setState(() => _filter = 'all'),
+                  ),
+                  const SizedBox(width: 8),
+                  _FilterTab(
+                    label: AppI18n.t(context, 'Erkek Yurtları', 'Male Dorms'),
+                    selected: _filter == 'erkek',
+                    color: AppColors.primary,
+                    onTap: () => setState(() => _filter = 'erkek'),
+                  ),
+                  const SizedBox(width: 8),
+                  _FilterTab(
+                    label: AppI18n.t(context, 'Kız Yurtları', 'Female Dorms'),
+                    selected: _filter == 'kiz',
+                    color: AppColors.apricot,
+                    onTap: () => setState(() => _filter = 'kiz'),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+                itemCount: filtered.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final d = filtered[index];
+                  final isSelected = widget.selectedName == d.name.trim();
+                  final isMale = d.type.toLowerCase() == 'erkek';
+                  final badgeColor = isMale ? AppColors.primary : AppColors.apricot;
+                  return Material(
+                    color: isSelected
+                        ? scheme.primary.withValues(alpha: 0.10)
+                        : scheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(16),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => Navigator.pop(context, d.name.trim()),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: isSelected ? scheme.primary : border,
+                            width: isSelected ? 1.5 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: badgeColor.withValues(alpha: 0.13),
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: Icon(
+                                isMale ? Icons.male_rounded : Icons.female_rounded,
+                                color: badgeColor,
+                                size: 21,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    d.name,
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: isSelected ? FontWeight.w800 : FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    d.address,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 11.5, color: muted),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            if (isSelected)
+                              Icon(Icons.check_circle_rounded, color: scheme.primary, size: 22)
+                            else
+                              Pill(
+                                isMale ? 'Erkek' : 'Kız',
+                                color: badgeColor,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FilterTab extends StatelessWidget {
+  const _FilterTab({
+    required this.label,
+    required this.selected,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final border = subtleBorderColor(context);
+    final muted = mutedTextColor(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(99),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? color.withValues(alpha: 0.14) : Colors.transparent,
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(color: selected ? color : border),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            color: selected ? color : muted,
+          ),
+        ),
       ),
     );
   }

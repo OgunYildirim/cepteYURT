@@ -932,3 +932,40 @@ class DormChangeRequest {
         resolvedAt: j['resolved_at'] == null ? null : _dt(j['resolved_at']),
       );
 }
+
+// --------------------------------------------------------------- Güven Skoru Geçmişi
+class TrustScoreLog {
+  TrustScoreLog({
+    required this.id,
+    required this.userId,
+    required this.delta,
+    required this.oldScore,
+    required this.newScore,
+    required this.reason,
+    required this.sourceType,
+    required this.createdAt,
+    this.adminId,
+    this.sourceId,
+    this.reverted = false,
+  });
+
+  final String id, userId, reason, sourceType;
+  final String? adminId, sourceId;
+  final int delta, oldScore, newScore;
+  final bool reverted;
+  final DateTime createdAt;
+
+  factory TrustScoreLog.fromJson(Map<String, dynamic> j) => TrustScoreLog(
+        id: j['id'].toString(),
+        userId: j['user_id'].toString(),
+        adminId: j['admin_id']?.toString(),
+        delta: _int(j['delta']),
+        oldScore: _int(j['old_score']),
+        newScore: _int(j['new_score']),
+        reason: (j['reason'] ?? '').toString(),
+        sourceType: (j['source_type'] ?? 'manual').toString(),
+        sourceId: j['source_id']?.toString(),
+        reverted: j['reverted'] == true,
+        createdAt: _dt(j['created_at']),
+      );
+}

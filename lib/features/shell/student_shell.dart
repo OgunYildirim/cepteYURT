@@ -246,40 +246,82 @@ class _StudentShellState extends ConsumerState<StudentShell> {
       ProfileScreen(onOpenMenu: openDrawer),
     ];
 
+    final me = ref.watch(meProvider);
     final scheme = Theme.of(context).colorScheme;
     final border = subtleBorderColor(context);
 
     return Scaffold(
       key: _scaffoldKey,
       drawer: StudentDrawer(selectedIndex: _index, onSelectTab: goTo),
-      body: Stack(
+      body: Column(
         children: [
-          IndexedStack(index: _index, children: pages),
-          if (supportsInlineMotasWebView)
-            ValueListenableBuilder<int>(
-              valueListenable: TransportPreloadService.instance.prewarmVersion,
-              builder: (_, _, _) {
-                final preload = TransportPreloadService.instance;
-                final stop = preload.nearestStop;
-                if (!preload.isOnline || stop == null) {
-                  return const SizedBox.shrink();
-                }
-                return MotasLiveGpsCard(
-                  key: ValueKey('shell-prewarm-${stop.id}'),
-                  routeCode: '80',
-                  stopId: stop.id,
-                  stopName: stop.cleanName,
-                  onOpenExternal: (_) {},
-                  onLiveData: (arrivals, vehiclesByVariant) {
-                    preload.saveLiveData(
-                      stopId: stop.id,
-                      arrivals: arrivals,
-                      vehiclesByVariant: vehiclesByVariant,
-                    );
-                  },
-                );
-              },
+          if (isTrustRestricted(me.trustScore))
+            Material(
+              color: AppColors.danger,
+              child: InkWell(
+                onTap: () {
+                  final logs = ref.read(myTrustScoreLogsProvider).value ?? const [];
+                  final latest = logs.where((l) => l.delta < 0 && !l.reverted).firstOrNull;
+                  guardTrustAction(
+                    context,
+                    me.trustScore,
+                    actionLabel: 'Yorum, ilan ve mesaj işlemleri',
+                    latestReason: latest?.reason,
+                  );
+                },
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.gpp_bad_rounded, color: Colors.white, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Okuyucu Modu Aktif (Güven Skoru: ${me.trustScore}/100) — Sebebini görmek için dokun',
+                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, color: Colors.white, size: 18),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
+          Expanded(
+            child: Stack(
+              children: [
+                IndexedStack(index: _index, children: pages),
+                if (supportsInlineMotasWebView)
+                  ValueListenableBuilder<int>(
+                    valueListenable: TransportPreloadService.instance.prewarmVersion,
+                    builder: (_, _, _) {
+                      final preload = TransportPreloadService.instance;
+                      final stop = preload.nearestStop;
+                      if (!preload.isOnline || stop == null) {
+                        return const SizedBox.shrink();
+                      }
+                      return MotasLiveGpsCard(
+                        key: ValueKey('shell-prewarm-${stop.id}'),
+                        routeCode: '80',
+                        stopId: stop.id,
+                        stopName: stop.cleanName,
+                        onOpenExternal: (_) {},
+                        onLiveData: (arrivals, vehiclesByVariant) {
+                          preload.saveLiveData(
+                            stopId: stop.id,
+                            arrivals: arrivals,
+                            vehiclesByVariant: vehiclesByVariant,
+                          );
+                        },
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
         ],
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,

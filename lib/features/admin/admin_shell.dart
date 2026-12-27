@@ -9,6 +9,7 @@ import '../modules/competitions_store.dart';
 import '../modules/contact_screen.dart';
 import '../modules/notifications_screen.dart';
 import 'admin_content_tab.dart';
+import 'admin_trust_score_sheet.dart';
 
 /// Sistem Yöneticisi (Admin) Paneli — Öğrenci platformu yönetimi.
 /// 5 sekme: Genel Bakış, Yurtlar, İçerik, Kullanıcılar, Gelen Talepler.
@@ -548,9 +549,28 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
                           const Icon(Icons.verified_rounded, size: 15, color: AppColors.primary),
                         ],
                       ]),
-                      subtitle: Text('${u.username?.isNotEmpty == true ? '@${u.username} • ' : ''}${u.email}\n${dormMap[u.dormitoryId] ?? 'Yurt atanmamış'}${u.registeredViaGsb ? ' • GSB' : ''}${u.isBlocked ? ' • ENGELLİ' : ''}'),
+                      subtitle: Text('${u.username?.isNotEmpty == true ? '@${u.username} • ' : ''}${u.email}\n${dormMap[u.dormitoryId] ?? 'Yurt atanmamış'} • Güven: ${u.trustScore}/100${u.registeredViaGsb ? ' • GSB' : ''}${u.isBlocked ? ' • ENGELLİ' : ''}'),
                       isThreeLine: true,
-                      trailing: IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () => _editUserDialog(context, u, dorms)),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Liyakat Puanı Yönetimi',
+                            icon: Icon(
+                              Icons.verified_user_outlined,
+                              color: u.trustScore <= 50 ? AppColors.danger : AppColors.primary,
+                            ),
+                            onPressed: () => showAdminTrustScoreSheet(
+                              context,
+                              ref,
+                              userId: u.id,
+                              userName: u.fullName ?? u.email,
+                              currentScore: u.trustScore,
+                            ),
+                          ),
+                          IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () => _editUserDialog(context, u, dorms)),
+                        ],
+                      ),
                     ),
                   ),
                 );

@@ -281,25 +281,10 @@ class ProfileScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 3),
                     ],
-                    Row(children: [
-                      Expanded(
-                        child: Text(
-                          [dorm?.name ?? '', if (me.roomNo != null) 'Oda ${me.roomNo}'].where((s) => s.isNotEmpty).join(' • '),
-                          style: TextStyle(color: muted, fontSize: 12.5),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          minimumSize: const Size(0, 30),
-                        ),
-                        onPressed: () => showDormChangeRequestSheet(context, ref),
-                        icon: const Icon(Icons.swap_horiz_rounded, size: 15),
-                        label: const Text('Talep Et', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                      ),
-                    ]),
+                    Text(
+                      [dorm?.name ?? '', if (me.roomNo != null) 'Oda ${me.roomNo}'].where((s) => s.isNotEmpty).join(' • '),
+                      style: TextStyle(color: muted, fontSize: 12.5),
+                    ),
                   ]),
                 ),
               ),

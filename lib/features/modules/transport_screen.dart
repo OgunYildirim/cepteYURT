@@ -133,12 +133,13 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     } else {
       _selectedRoute = _preferTrambusRoute(_allRoutes);
     }
-    if (preload.defaultSchedule != null) {
-      _activeSchedule = preload.defaultSchedule;
+    final schedule = preload.defaultSchedule ?? MotasRouteParser.fallbackScheduleForRouteName('80');
+    if (schedule != null) {
+      _activeSchedule = schedule;
       if (_myLocation != null) {
-        final depStops = preload.defaultSchedule!.stops;
-        final nearest = TransportPreloadService.findNearestStop(_myLocation!, depStops);
+        final nearest = TransportPreloadService.findNearestAcrossDirections(_myLocation!, schedule);
         if (nearest != null) {
+          _isReturnDirection = nearest.isReturn;
           _selectedStop = nearest.stop;
           _selectedStopIndex = nearest.index;
           if (preload.prewarmedStopId == nearest.stop.id && preload.liveUpdatedAt != null) {
@@ -151,6 +152,13 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
           }
         }
       }
+    } else if (preload.nearestStop != null && preload.prewarmedStopId == preload.nearestStop!.id && preload.liveUpdatedAt != null) {
+      _isReturnDirection = preload.nearestIsReturn;
+      _selectedStop = preload.nearestStop;
+      _liveArrivals = preload.liveArrivals;
+      _liveVehiclesByVariant = preload.liveVehiclesByVariant;
+      _liveUpdatedAt = preload.liveUpdatedAt;
+      _refreshingLive = false;
     }
     _isOnline = preload.isOnline;
     if (!_isOnline) _startConnectivityRecovery();
@@ -904,6 +912,7 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
                 _InteractiveRouteMapCard(
                   stops: stops,
                   selectedIndex: _selectedStopIndex,
+                  isReturn: _isReturnDirection,
                   loading: _loadingRoute,
                   userLocation: _myLocation,
                   locating: _locating,
@@ -1268,6 +1277,7 @@ class _InteractiveRouteMapCard extends StatefulWidget {
   const _InteractiveRouteMapCard({
     required this.stops,
     required this.selectedIndex,
+    required this.isReturn,
     required this.loading,
     required this.userLocation,
     required this.locating,
@@ -1277,6 +1287,7 @@ class _InteractiveRouteMapCard extends StatefulWidget {
 
   final List<MotasStop> stops;
   final int selectedIndex;
+  final bool isReturn;
   final bool loading;
   final LatLng? userLocation;
   final bool locating;
@@ -1311,7 +1322,11 @@ class _InteractiveRouteMapCardState extends State<_InteractiveRouteMapCard> {
           : (widget.stops.length ~/ 2);
       final target = LatLng(widget.stops[idx].lat, widget.stops[idx].lng);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _mapController.move(target, oldWidget.stops != widget.stops ? 13.0 : _mapController.camera.zoom);
+        if (!mounted) return;
+        final nextZoom = widget.selectedIndex >= 0
+            ? math.max(_mapController.camera.zoom, 16.5)
+            : (oldWidget.stops != widget.stops ? 14.5 : _mapController.camera.zoom);
+        _mapController.move(target, nextZoom);
       });
     }
   }
@@ -1339,18 +1354,26 @@ class _InteractiveRouteMapCardState extends State<_InteractiveRouteMapCard> {
     final routeColor = isDark ? const Color(0xFF39B98A) : const Color(0xFF158E63);
     final polyPoints = [for (final s in widget.stops) LatLng(s.lat, s.lng)];
 
+    final selectedStop = (widget.selectedIndex >= 0 && widget.selectedIndex < widget.stops.length)
+        ? widget.stops[widget.selectedIndex]
+        : null;
+    final selectedLatLng = selectedStop != null ? LatLng(selectedStop.lat, selectedStop.lng) : null;
+    final walkMeters = (widget.userLocation != null && selectedLatLng != null)
+        ? const Distance().as(LengthUnit.Meter, widget.userLocation!, selectedLatLng).round()
+        : null;
+
     return Card(
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
-        height: 255,
+        height: 270,
         child: Stack(children: [
           FlutterMap(
             mapController: _mapController,
             options: MapOptions(
               initialCenter: _initialCenter(),
-              initialZoom: widget.stops.isNotEmpty ? 13.0 : 12.2,
+              initialZoom: selectedStop != null ? 16.5 : (widget.stops.isNotEmpty ? 14.5 : 12.2),
               minZoom: 10.5,
-              maxZoom: 18.0,
+              maxZoom: 19.0,
               onTap: (_, latLng) {
                 final idx = _nearestStopIndex(latLng);
                 if (idx != null) widget.onTapStop(idx);
@@ -1360,6 +1383,7 @@ class _InteractiveRouteMapCardState extends State<_InteractiveRouteMapCard> {
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'tr.gov.cepteyurt',
+                retinaMode: RetinaMode.isHighDensity(context),
               ),
               if (polyPoints.length >= 2)
                 PolylineLayer(
@@ -1369,6 +1393,13 @@ class _InteractiveRouteMapCardState extends State<_InteractiveRouteMapCard> {
                       color: routeColor,
                       strokeWidth: 4.5,
                     ),
+                    if (widget.userLocation != null && selectedLatLng != null)
+                      Polyline(
+                        points: [widget.userLocation!, selectedLatLng],
+                        color: AppColors.info,
+                        strokeWidth: 3.0,
+                        pattern: StrokePattern.dashed(segments: const [8, 6]),
+                      ),
                   ],
                 ),
               if (widget.stops.isNotEmpty || widget.userLocation != null)
@@ -1431,6 +1462,41 @@ class _InteractiveRouteMapCardState extends State<_InteractiveRouteMapCard> {
                 ),
             ],
           ),
+          if (selectedStop != null)
+            Positioned(
+              left: 10,
+              top: 10,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: scheme.surface.withValues(alpha: 0.94),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: subtleBorderColor(context)),
+                  boxShadow: [
+                    BoxShadow(color: Colors.black.withValues(alpha: 0.10), blurRadius: 6),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      widget.isReturn ? Icons.u_turn_left_rounded : Icons.arrow_forward_rounded,
+                      size: 14,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      widget.isReturn
+                          ? AppI18n.t(context, 'Dönüş', 'Return')
+                          : AppI18n.t(context, 'Gidiş', 'Outbound'),
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: scheme.primary),
+                    ),
+                    if (walkMeters != null)
+                      Text(' • ~$walkMeters m', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: scheme.onSurface)),
+                  ],
+                ),
+              ),
+            ),
           Positioned(
             right: 10,
             bottom: 10,
@@ -1860,9 +1926,10 @@ String _liveDetail(BuildContext context, MotasArrival? arrival, List<MotasVehicl
       : (arrival.remainingStops!.trim() == '0'
           ? AppI18n.t(context, 'Durağa yaklaştı', 'Approaching stop')
           : AppI18n.t(context, '${arrival.remainingStops} durak kaldı', '${arrival.remainingStops} stops left'));
+  final speedValue = same?.speed ?? (!isPlanned ? arrival.speed : null);
   return [
     if (!isPlanned && arrival.plateNumber.isNotEmpty) arrival.plateNumber,
-    if (same != null) speed(same),
+    if (speedValue != null) AppI18n.t(context, '$speedValue km/s', '$speedValue km/h'),
     ?stopsText,
   ].join(' • ');
 }

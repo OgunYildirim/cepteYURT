@@ -19,7 +19,15 @@ Future<void> showDormChangeRequestSheet(BuildContext context, WidgetRef ref) asy
       .where((d) => d.id != me.dormitoryId && (curDorm == null || d.type == curDorm.type))
       .toList();
 
-  final existingReqs = await ref.read(coreRepoProvider).myDormChangeRequests();
+  List<DormChangeRequest> existingReqs = const [];
+  try {
+    existingReqs = await ref.read(coreRepoProvider).myDormChangeRequests();
+  } catch (e) {
+    if (context.mounted) {
+      toast(context, errorMessage(e), error: true);
+    }
+    return;
+  }
   final pending = existingReqs.where((r) => r.isPending).firstOrNull;
   if (!context.mounted) return;
 
@@ -117,7 +125,7 @@ Future<void> showDormChangeRequestSheet(BuildContext context, WidgetRef ref) asy
                   maxLength: 300,
                   decoration: const InputDecoration(
                     labelText: 'Değişiklik Sebebi',
-                    hintText: 'Örn. Nakil oldum / Kayıt sırasında yanlış yurt algılandı...',
+                    hintText: 'Örn. Nakil oldum / Yanlış yurt seçmişim...',
                     alignLabelWithHint: true,
                   ),
                 ),
@@ -436,9 +444,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                       decoration: InputDecoration(
                         labelText: 'Kaldığın yurt (değiştirilemez)',
                         prefixIcon: const Icon(Icons.lock_outline_rounded, color: AppColors.success),
-                        helperText: widget.edit
-                            ? 'Kayıt sırasında konumundan belirlendi — değiştirilemez.'
-                            : 'Konumundan otomatik belirlendi — değiştirilemez.',
+                        helperText: 'Yurt değişikliği için "Talep Et" butonunu kullan.',
                         disabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                           borderSide: BorderSide(color: AppColors.success.withValues(alpha: 0.45)),

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/app_i18n.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
+import '../../data/repos.dart';
 import '../../models/models.dart';
 import 'chat_screens.dart';
 
@@ -52,23 +54,163 @@ Future<void> openChatByRef(BuildContext context, WidgetRef ref, String kind, Str
 void openChat(BuildContext context, String conversationId, {String? title}) =>
     Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(conversationId: conversationId, title: title)));
 
-/// İlan / kullanıcı şikayeti
+/// İlan / kullanıcı şikayeti (sebep + isteğe bağlı ekran görüntüsü)
 Future<void> reportDialog(BuildContext context, WidgetRef ref, String targetType, String targetId) async {
   final c = TextEditingController();
-  final reason = await showDialog<String>(
+  PickedImage? screenshot;
+  bool busy = false;
+
+  await showModalBottomSheet<void>(
     context: context,
-    builder: (d) => AlertDialog(
-      title: const Text('Şikayet et'),
-      content: TextField(controller: c, maxLines: 3, decoration: const InputDecoration(hintText: 'Sebebi kısaca yazın')),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(d), child: const Text('Vazgeç')),
-        FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(80, 40)), onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Gönder')),
-      ],
+    isScrollControlled: true,
+    showDragHandle: true,
+    useSafeArea: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setSt) {
+        final bottom = MediaQuery.of(ctx).viewInsets.bottom;
+        final scheme = Theme.of(ctx).colorScheme;
+        final muted = mutedTextColor(ctx);
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottom),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: [
+                  const Icon(Icons.flag_rounded, color: AppColors.danger, size: 22),
+                  const SizedBox(width: 8),
+                  Text(
+                    AppI18n.t(ctx, 'Şikayet Et', 'Report'),
+                    style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ]),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: c,
+                  maxLines: 3,
+                  minLines: 2,
+                  maxLength: 300,
+                  decoration: InputDecoration(
+                    labelText: AppI18n.t(ctx, 'Şikayet Sebebi', 'Reason'),
+                    hintText: AppI18n.t(ctx, 'Sebebi kısaca yazın...', 'Briefly describe the reason...'),
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (screenshot != null) ...[
+                  Stack(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Image.memory(
+                          screenshot!.bytes,
+                          height: 140,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        child: CircleAvatar(
+                          radius: 15,
+                          backgroundColor: Colors.black.withValues(alpha: 0.65),
+                          child: IconButton(
+                            padding: EdgeInsets.zero,
+                            iconSize: 16,
+                            icon: const Icon(Icons.close_rounded, color: Colors.white),
+                            onPressed: () => setSt(() => screenshot = null),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                ] else
+                  OutlinedButton.icon(
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            final picked = await pickImages(max: 1);
+                            if (picked.isNotEmpty) {
+                              setSt(() => screenshot = picked.first);
+                            }
+                          },
+                    icon: const Icon(Icons.add_photo_alternate_outlined, size: 19),
+                    label: Text(AppI18n.t(ctx, 'Ekran Görüntüsü (SS) Ekle (İsteğe Bağlı)', 'Add Screenshot (Optional)')),
+                  ),
+                const SizedBox(height: 6),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.info_outline_rounded, size: 15, color: scheme.primary),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        AppI18n.t(
+                          ctx,
+                          'Şikayetinizin daha hızlı sonuçlanabilmesi için ekran görüntüsü (SS) yüklemeniz önerilir.',
+                          'Uploading a screenshot is recommended for faster review.',
+                        ),
+                        style: TextStyle(fontSize: 11.5, color: muted, height: 1.35),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: busy ? null : () => Navigator.pop(ctx),
+                      child: Text(AppI18n.t(ctx, 'Vazgeç', 'Cancel')),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              final reason = c.text.trim();
+                              if (reason.isEmpty) {
+                                toast(ctx, AppI18n.t(ctx, 'Lütfen şikayet sebebini yazın.', 'Please enter a reason.'), error: true);
+                                return;
+                              }
+                              setSt(() => busy = true);
+                              final ok = await run(
+                                ctx,
+                                () => ref.read(communityRepoProvider).report(
+                                      targetType,
+                                      targetId,
+                                      reason,
+                                      screenshot: screenshot,
+                                    ),
+                                success: AppI18n.t(ctx, 'Şikayetin moderatöre iletildi', 'Your report was submitted'),
+                              );
+                              if (!ctx.mounted) return;
+                              setSt(() => busy = false);
+                              if (ok) Navigator.pop(ctx);
+                            },
+                      child: busy
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : Text(AppI18n.t(ctx, 'Gönder', 'Submit')),
+                    ),
+                  ),
+                ]),
+              ],
+            ),
+          ),
+        );
+      },
     ),
   );
   c.dispose();
-  if (reason == null || reason.isEmpty || !context.mounted) return;
-  await run(context, () => ref.read(communityRepoProvider).report(targetType, targetId, reason), success: 'Şikayetin moderatöre iletildi');
 }
 
 /// Kullanıcıyı engelleme onayı ve işlemi

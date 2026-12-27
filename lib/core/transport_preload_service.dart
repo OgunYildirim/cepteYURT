@@ -19,6 +19,7 @@ class TransportPreloadService {
   MotasLiveSchedule? defaultSchedule;
   bool isOnline = true;
   MotasStop? nearestStop;
+  bool nearestIsReturn = false;
   double? nearestDistanceMeters;
   DateTime? lastWarmedAt;
 
@@ -65,6 +66,22 @@ class TransportPreloadService {
     return (index: bestIdx, stop: stops[bestIdx], meters: bestMeters);
   }
 
+  /// Hem gidiş hem dönüş durakları arasında [loc] konumuna en yakın durağı ve yönü döner.
+  static ({bool isReturn, int index, MotasStop stop, double meters})? findNearestAcrossDirections(
+    LatLng loc,
+    MotasLiveSchedule schedule,
+  ) {
+    final depNearest = findNearestStop(loc, schedule.stops);
+    final retNearest = findNearestStop(loc, schedule.returnStops);
+    if (depNearest != null && (retNearest == null || depNearest.meters <= retNearest.meters)) {
+      return (isReturn: false, index: depNearest.index, stop: depNearest.stop, meters: depNearest.meters);
+    }
+    if (retNearest != null) {
+      return (isReturn: true, index: retNearest.index, stop: retNearest.stop, meters: retNearest.meters);
+    }
+    return null;
+  }
+
   /// Oturum açıldıktan hemen sonra arka planda konum + en yakın durak + hatları ısıtır.
   Future<void> warmUp({
     double? fallbackLat,
@@ -101,6 +118,19 @@ class TransportPreloadService {
       userLocation = (results[0] as LatLng?) ?? userLocation;
       isOnline = results[1] as bool;
 
+      if (userLocation != null) {
+        final initialSchedule = defaultSchedule ?? MotasRouteParser.fallbackScheduleForRouteName('80');
+        if (initialSchedule != null) {
+          final nearest = findNearestAcrossDirections(userLocation!, initialSchedule);
+          if (nearest != null) {
+            nearestStop = nearest.stop;
+            nearestIsReturn = nearest.isReturn;
+            nearestDistanceMeters = nearest.meters;
+            prewarmVersion.value++;
+          }
+        }
+      }
+
       if (isOnline && !kIsWeb) {
         final fetchedRoutes = await MotasLiveService.fetchAllRoutes();
         if (fetchedRoutes.isNotEmpty) {
@@ -118,21 +148,19 @@ class TransportPreloadService {
       }
 
       if (userLocation != null) {
-        final stops = defaultSchedule?.stops ??
-            MotasRouteParser.fallbackScheduleForRouteName(
-              routes.isNotEmpty
-                  ? '${routes.first.code} ${routes.first.name}'
-                  : '17B',
-            )?.stops ??
-            const <MotasStop>[];
-        final nearest = findNearestStop(userLocation!, stops);
-        if (nearest != null) {
+        final schedule = defaultSchedule ?? MotasRouteParser.fallbackScheduleForRouteName('80');
+        final nearest = schedule != null ? findNearestAcrossDirections(userLocation!, schedule) : null;
+        if (nearest != null && nearest.stop.id != nearestStop?.id) {
           nearestStop = nearest.stop;
+          nearestIsReturn = nearest.isReturn;
           nearestDistanceMeters = nearest.meters;
+          prewarmVersion.value++;
         }
       }
       lastWarmedAt = DateTime.now();
-      prewarmVersion.value++;
+      if (nearestStop != null && prewarmVersion.value == 0) {
+        prewarmVersion.value++;
+      }
     } catch (_) {}
   }
 

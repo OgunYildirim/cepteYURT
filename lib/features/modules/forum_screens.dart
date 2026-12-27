@@ -550,7 +550,9 @@ class _ForumFormScreenState extends ConsumerState<ForumFormScreen> {
     if (title.length < 3) return toast(context, 'Başlık en az 3 karakter olmalıdır.', error: true);
     if (body.length < 5) return toast(context, 'Açıklama en az 5 karakter olmalıdır.', error: true);
 
-    final myDormId = ref.read(meProvider).dormitoryId;
+    final me = ref.read(meProvider);
+    if (!guardTrustAction(context, me.trustScore, actionLabel: 'Yeni forum açma')) return;
+    final myDormId = me.dormitoryId;
     if (_onlyMyDorm && myDormId == null) {
       return toast(context, 'Yurt bilgin bulunamadığı için Tüm Yurtlar seçilmeli.', error: true);
     }
@@ -1084,6 +1086,8 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
                     onPressed: _sending
                         ? null
                         : () async {
+                            final me = ref.read(meProvider);
+                            if (!guardTrustAction(context, me.trustScore, actionLabel: 'Forum yorumu yazma')) return;
                             final txt = _commentCtrl.text.trim();
                             if (txt.length < 2) {
                               return toast(context, 'Yorum en az 2 karakter olmalıdır.', error: true);
