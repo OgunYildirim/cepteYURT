@@ -233,14 +233,16 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
         });
       }
     }
-    await _selectRoute(_selectedRoute);
+    final keepPreloaded = _liveArrivals.isNotEmpty ||
+        (_selectedStop != null && _selectedStop!.id == TransportPreloadService.instance.prewarmedStopId);
+    await _selectRoute(_selectedRoute, preserveLive: keepPreloaded);
   }
 
   void _armLiveRefresh() {
     _liveTimeoutTimer?.cancel();
     _refreshingLive = supportsInlineMotasWebView;
     if (!_refreshingLive) return;
-    _liveTimeoutTimer = Timer(const Duration(seconds: 10), () async {
+    _liveTimeoutTimer = Timer(const Duration(seconds: 3), () async {
       if (!mounted || !_refreshingLive) return;
       final online = await MotasLiveService.checkInternet();
       if (!mounted) return;
@@ -272,9 +274,26 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
       _liveReload++;
       _armLiveRefresh();
     });
+    final stopId = _selectedStop?.id;
+    if (stopId != null && MotasDirectApi.hasArrivalsTemplate) {
+      final direct = await MotasDirectApi.fetchArrivals(stopId);
+      if (mounted && direct != null) {
+        _liveTimeoutTimer?.cancel();
+        TransportPreloadService.instance.saveLiveData(
+          stopId: stopId,
+          arrivals: direct,
+          vehiclesByVariant: _liveVehiclesByVariant,
+        );
+        setState(() {
+          _refreshingLive = false;
+          _liveUpdatedAt = DateTime.now();
+          _liveArrivals = direct;
+        });
+      }
+    }
     await _selectRoute(
       _selectedRoute,
-      selectStopId: _selectedStop?.id,
+      selectStopId: stopId,
       forceRefresh: true,
       preserveLive: true,
     );
@@ -473,6 +492,18 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
       _selectedStopIndex = idx;
       _selectedStop = stop;
     });
+    if (!hasPrewarmed && MotasDirectApi.hasArrivalsTemplate) {
+      unawaited(() async {
+        final direct = await MotasDirectApi.fetchArrivals(stop.id);
+        if (!mounted || _selectedStop?.id != stop.id || direct == null) return;
+        _liveTimeoutTimer?.cancel();
+        setState(() {
+          _refreshingLive = false;
+          _liveUpdatedAt = DateTime.now();
+          _liveArrivals = direct;
+        });
+      }());
+    }
     unawaited(_warmUpApproachingForStop(stop));
   }
 
@@ -948,7 +979,8 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
 
                 // 7. Otomatik Canlı Araç Takibi (Seçili hat & durakla otomatik yüklenir)
                 MotasLiveGpsCard(
-                  key: ValueKey(_liveReload),
+                  key: const ValueKey('transport-live-gps'),
+                  reloadToken: _liveReload,
                   routeCode: _selectedRoute.code,
                   stopId: _selectedStop?.id,
                   stopName: _selectedStop?.cleanName,
@@ -1782,19 +1814,42 @@ class _SelectedStopApproachingCard extends StatelessWidget {
               ]),
             )
           else ...[
-          for (var i = 0; i < approaching.length; i++) ...[
-            _ApproachingLineRow(
-              line: approaching[i],
-              liveArrivals: liveArrivals,
-              liveVehiclesByVariant: liveVehiclesByVariant,
-              weekend: weekend,
-              isToday: isToday,
-              now: now,
-              accent: successColor,
-              onTap: () => onTapLine(approaching[i]),
-            ),
-            if (i != approaching.length - 1 || extraArrivals.isNotEmpty) const SizedBox(height: 8),
-          ],
+          ...(() {
+            final sorted = [...approaching]..sort((a, b) => _approachingSortKey(
+                  a,
+                  liveArrivals,
+                  weekend: weekend,
+                  isToday: isToday,
+                  now: now,
+                ).compareTo(_approachingSortKey(
+                  b,
+                  liveArrivals,
+                  weekend: weekend,
+                  isToday: isToday,
+                  now: now,
+                )));
+            final active = <_ApproachingLine>[];
+            for (final line in sorted) {
+              if (_approachingSortKey(line, liveArrivals, weekend: weekend, isToday: isToday, now: now) < 999999) {
+                active.add(line);
+              }
+            }
+            return [
+              for (var i = 0; i < active.length; i++) ...[
+                _ApproachingLineRow(
+                  line: active[i],
+                  liveArrivals: liveArrivals,
+                  liveVehiclesByVariant: liveVehiclesByVariant,
+                  weekend: weekend,
+                  isToday: isToday,
+                  now: now,
+                  accent: successColor,
+                  onTap: () => onTapLine(active[i]),
+                ),
+                if (i != active.length - 1 || extraArrivals.isNotEmpty || approaching.any((l) => _approachingSortKey(l, liveArrivals, weekend: weekend, isToday: isToday, now: now) >= 999999)) const SizedBox(height: 8),
+              ],
+            ];
+          })(),
           // Tarife listesinde olmayan ama canlı veride gelen hatlar (hat koduna göre tekilleştirilmiş)
           for (var i = 0; i < extraArrivals.length; i++) ...[
             Builder(builder: (context) {
@@ -1878,6 +1933,21 @@ class _SelectedStopApproachingCard extends StatelessWidget {
             }),
             if (i != extraArrivals.length - 1) const SizedBox(height: 8),
           ],
+          for (final line in approaching.where(
+            (l) => _approachingSortKey(l, liveArrivals, weekend: weekend, isToday: isToday, now: now) >= 999999,
+          )) ...[
+            const SizedBox(height: 8),
+            _ApproachingLineRow(
+              line: line,
+              liveArrivals: liveArrivals,
+              liveVehiclesByVariant: liveVehiclesByVariant,
+              weekend: weekend,
+              isToday: isToday,
+              now: now,
+              accent: successColor,
+              onTap: () => onTapLine(line),
+            ),
+          ],
           ],
         ]),
       ),
@@ -1900,6 +1970,58 @@ String? _formatLiveEtaBadge(BuildContext context, String rawMinutes) {
   if (numeric == 0) return AppI18n.t(context, 'Şimdi', 'Now');
   return trimmed.contains('dk') ? trimmed : '$trimmed dk';
 }
+
+@visibleForTesting
+int computeApproachingSortMinutes({
+  required String routeCode,
+  required List<String> times,
+  required int stopIndex,
+  required int totalStops,
+  int? durationMinutes,
+  required List<MotasArrival> liveArrivals,
+  required bool isToday,
+  required DateTime now,
+}) {
+  final code = routeCode.trim().toUpperCase();
+  final matches = liveArrivals
+      .where((a) => a.routeCode.trim().toUpperCase() == code)
+      .toList()
+    ..sort((a, b) => _liveEtaSortKey(a).compareTo(_liveEtaSortKey(b)));
+  if (matches.isNotEmpty) {
+    return _liveEtaSortKey(matches.first);
+  }
+  final dur = durationMinutes ?? 25;
+  final safeIdx = math.max(0, stopIndex);
+  final offsetMin = totalStops > 1 ? ((safeIdx / (totalStops - 1)) * dur).round() : 0;
+  for (final t in times) {
+    final p = t.split(':');
+    if (p.length != 2) continue;
+    final dep = DateTime(now.year, now.month, now.day, int.parse(p[0]), int.parse(p[1]));
+    final arr = dep.add(Duration(minutes: offsetMin));
+    if (!isToday || !arr.isBefore(now)) {
+      return math.max(0, arr.difference(now).inMinutes);
+    }
+  }
+  return 999999;
+}
+
+int _approachingSortKey(
+  _ApproachingLine line,
+  List<MotasArrival> liveArrivals, {
+  required bool weekend,
+  required bool isToday,
+  required DateTime now,
+}) =>
+    computeApproachingSortMinutes(
+      routeCode: line.route.code,
+      times: line.schedule.timesForDirection(weekend: weekend, isReturn: line.isReturn),
+      stopIndex: line.stopIndex,
+      totalStops: line.totalStops,
+      durationMinutes: line.schedule.durationMinutes,
+      liveArrivals: liveArrivals,
+      isToday: isToday,
+      now: now,
+    );
 
 /// Plaka • hız • kalan durak. Hız yalnızca aynı plakalı araçtan alınır.
 String _liveDetail(BuildContext context, MotasArrival? arrival, List<MotasVehicle> vehicles) {

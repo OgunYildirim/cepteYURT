@@ -437,4 +437,13 @@
   - **Konum Kilitli Kayıt & Yurt Talepleri (`0014`, `0015`, `login_screen.dart`, `main.dart`, `profile_screen.dart`, `admin_shell.dart`, `MainActivity.kt`):** TC ve GSB şifresi ile `ProfileSetupScreen` zorunluluğu ve Profil Blok alanı kaldırıldı; `NEARBY_WIFI_DEVICES` izni temizlendi, taze `15 sn / 50 m` GPS ve Beydağı B Kaşifler Sokak (`38.340155, 38.419328`) koordinatı uygulandı; Profil `Talep Et` + Admin `Yurt Talepleri` onay/red akışı eklendi (`20-location-locked-registration-and-dorm-requests.md`).
   - **Meydan, Koyu Mod, MOTAŞ Ön Yükleme & Performans:** `Yetenek` kaldırılarak `Toplu Forum → Mezat → Mekan` sıralaması kuruldu; `Sohbetlerim` rozetleri ve tam koyu mod kontrastı düzeltildi; `StudentShell` gizli `MotasLiveGpsCard` ön ısıtması, `Future.wait` paralel başlangıç, `motas_live_service.dart` istek tekilleştirme, `_AuraSkeletonLoading`, `cacheWidth` ve `280 ms` arama debounce ile **65/65 test geçti** (`21-meydan-dark-mode-and-performance.md`).
 
+### Prompt 96–105 — `2026-12-27 / 2026-12-28`
+> ilk kayıtta yurdu kullanıcı doğrudan seçsin ve temamıza uygun pencere olsun ... TÜGVA, Ayşe Kurel, Sultanlar Sarayı yurtlarını ekle ... kayıt/giriş sonrası form temizlensin ... sol 3 çizgiye Engellenen Kullanıcılar ve tüm şikayetlere SS desteği ekle ... eFootball açıklarını kapatıp SS'i zorunlu yap, liyakat puanı düşürmeyi admin kararına bırakıp <=50'yi okuyucu modu yap ... ulaşımdaki 1 dk gecikmeyi, uzun dönen refresh'i çöz, haritayı netleştirip gidiş/dönüş + bitenleri en alta sırala ve PDD'ye yaz.
+
+- **Etkisi:**
+  - **Kayıt, 10 Yurt & Gizlilik (`0016`, `0017`, `login_screen.dart`):** `_DormPickerSheet` (Tümü/Erkek/Kız filtreli) eklendi; `TÜGVA Erkek`, `Ayşe Kurel Erkek`, `Sultanlar Sarayı Kız` yurtları tüm sisteme işlendi; kayıt/giriş/sekme geçişinde `_clearAuthFields()` eklendi.
+  - **Engellenen Kullanıcılar, SS & Dinamik Liyakat Puanı (`0018`, `0019`, `blocked_users_screen.dart`, `admin_trust_score_sheet.dart`):** Sol Drawer’a `Engellenen Kullanıcılar` eklendi; ortak `reportDialog` opsiyonel SS + eFootball itiraz/şikayet zorunlu SS + rematch açığı kapatması yapıldı; Admin esnek puan düşürme/iade/geri alma ve `<= 50` **Okuyucu Modu** (`guardTrustAction`) devreye alındı (`31cbe44`).
+  - **MOTAŞ Direct HTTP & Harita UX (`motas_live_gps_panel.dart`, `transport_preload_service.dart`, `transport_screen.dart`):** `MotasDirectApi` (~300 ms doğrudan HTTP), 15 sn arka plan tazeleme, `preserveLive` koruması, 3 sn spinner tavanı, `retinaMode` + `16.5` zoom + yürüme çizgisi + `Gidiş/Dönüş • ~X m` rozeti ve dakikaya göre (`Bitti` en altta) sıralama tamamlandı (`22-motas-direct-http-and-map-ux.md`).
+
+
 

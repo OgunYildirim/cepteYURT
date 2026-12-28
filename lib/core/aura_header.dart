@@ -244,14 +244,14 @@ class AuraCard extends StatelessWidget {
     required this.child,
     this.variant = 0,
     this.onTap,
-    this.borderRadius = 16,
+    this.borderRadius,
   });
 
   final Color tint;
   final Widget child;
   final int variant;
   final VoidCallback? onTap;
-  final double borderRadius;
+  final double? borderRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -260,16 +260,21 @@ class AuraCard extends StatelessWidget {
     final border = isDark ? const Color(0xFF26323C) : const Color(0xFFE5EBEF);
     final style = AuraStyle.values[variant % AuraStyle.values.length];
     final waveColor = isDark ? Color.lerp(tint, Colors.black, 0.25)! : tint;
+    final cardShape = Theme.of(context).cardTheme.shape;
+    final themeRad = cardShape is RoundedRectangleBorder
+        ? cardShape.borderRadius.resolve(Directionality.of(context)).topLeft.x
+        : 14.0;
+    final effectiveRadius = borderRadius ?? themeRad;
 
     return Material(
       color: surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(borderRadius),
+        borderRadius: BorderRadius.circular(effectiveRadius),
         side: BorderSide(color: border),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(borderRadius),
+        borderRadius: BorderRadius.circular(effectiveRadius),
         onTap: onTap,
         child: Stack(children: [
           // Üst kısımda Login ekranı tarzı 2 katmanlı mini dalga şeridi; alt gövde temiz beyaz kalır

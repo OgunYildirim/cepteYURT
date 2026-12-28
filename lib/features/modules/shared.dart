@@ -158,6 +158,32 @@ Future<void> reportDialog(BuildContext context, WidgetRef ref, String targetType
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: AppColors.apricot.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.apricot.withValues(alpha: 0.4)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.warning_amber_rounded, size: 16, color: AppColors.apricot),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          AppI18n.t(
+                            ctx,
+                            'Bilgilendirme: Asılsız veya kötü niyetli şikayetler güven skorunu düşürür.',
+                            'Notice: False or abusive reports will lower your trust score.',
+                          ),
+                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.apricot, height: 1.3),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 14),
                 Row(children: [
                   Expanded(
@@ -235,4 +261,80 @@ Future<bool> blockUserDialog(
   );
   if (done) ref.invalidate(blockedUserIdsProvider);
   return done;
+}
+
+/// Meydan ve modül ekranları için kompakt, alt barla çakışmayan aksiyon butonu
+class CompactActionFab extends StatelessWidget {
+  const CompactActionFab({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon = Icons.add_rounded,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.primary,
+      elevation: 3,
+      shadowColor: scheme.primary.withValues(alpha: 0.35),
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onPressed,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 17, color: scheme.onPrimary),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: scheme.onPrimary,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Meydan ilan/içerik oluşturma ekranlarında gösterilen güven skoru uyarısı
+class TrustScoreWarningBanner extends StatelessWidget {
+  const TrustScoreWarningBanner({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.danger.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.danger.withValues(alpha: 0.35)),
+      ),
+      child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(Icons.shield_outlined, color: AppColors.danger, size: 19),
+        SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            'Güven skorunu korumaya dikkat et! Kurallara aykırı paylaşımlar puanını düşürür ve paylaşım yetkini kısıtlar.',
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.35,
+              fontWeight: FontWeight.w700,
+              color: AppColors.danger,
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
 }

@@ -53,7 +53,8 @@ docs/
     │   ├── 15-motas-live-transport-and-gps.md  # MOTAŞ canlı hat, çift yön durak & gizli GPS
     │   ├── 16-mezat-competitions-and-ux-refinements.md # Aura, Splash, Mezat/Sohbet, Yemek & Yurt konumları
 │   │   ├── 18-efootball-tournament-and-admin.md # eFootball Turnuva, FİNAL YOLU, Admin Paneli & UX revizeleri
-    │   └── 19-fcm-push-and-notifications.md    # FCM Push, Edge Function, Bildirim Merkezi & Forum Yanıtları
+    │   ├── 19-fcm-push-and-notifications.md    # FCM Push, Edge Function, Bildirim Merkezi & Forum Yanıtları
+    │   └── 22-motas-direct-http-and-map-ux.md  # MOTAŞ Doğrudan HTTP, 15 sn Poller, Net Harita & ETA Sıralaması
     ├── 04-memur-ve-yonetici-panelleri/
     │   ├── 09-staff-panel.md                   # İzole 3 sekmeli Yurt Memuru Paneli
     │   ├── 10-admin-panel.md                   # İzole 4 sekmeli Sistem Yöneticisi Paneli
@@ -111,3 +112,4 @@ docs/
 | **8 — eFootball Turnuvası, FİNAL YOLU & MOTAŞ Ön Yükleme** | 64 kişilik simetrik `FİNAL YOLU` (`InteractiveViewer`, `★ Sen` altın vurgu, `EŞLEŞMELER` perde geçişi, neon tema), 4 sekmeli Admin eFootball Paneli, `Maçtan çekil`, Forum anonim + Mezat/Yemek/GSB Wi-Fi UX, tema kalıcılığı, MOTAŞ çevrimdışı koruması ve `TransportPreloadService` açılış ön yüklemesi tamamlandı; **60/60 test geçti**. | `05-promptlar/00-kullanici-prompt-gunlugu.md`, `15*.md`, `18*.md` |
 | **9 — FCM Push Bildirimleri & Forum Yanıtları** | `0011..0013` SQL + `send-push` Edge Function + `PushNotificationService` ile uygulama kapalıyken gerçek FCM push bildirimleri (`07:15`/`15:50` yemek cron, forum, mezat/becayiş, turnuva, `📣 Yönetim Duyurusu`), `NotificationsScreen` silme/tümünü okundu işaretleme ve forum yorum yanıtı/güven skoru uyarısı tamamlandı. | `05-promptlar/03-ogrenci-uygulamasi/19-fcm-push-and-notifications.md` |
 | **10 — Konum Kilitli Kayıt, Yurt Talepleri, Meydan & Performans** | TC/GSB şifresiz sade kayıt + konum kilitli yurt, `ProfileSetupScreen` & Profil Blok kaldırılması, Beydağı B Kaşifler Sokak (`38.340155, 38.419328`) + taze `15 sn/50 m` GPS, `0015` Yurt Değişim Talebi (`Talep Et` & Admin `Yurt Talepleri`), Meydan `Toplu Forum → Mezat → Mekan` + tam koyu mod kontrastı, gizli MOTAŞ ön ısıtma ve Flutter performans optimizasyonları tamamlandı; **65/65 test geçti**. | `20*.md`, `21*.md`, `00-kullanici-prompt-gunlugu.md` |
+| **11 — 10 Yurt, Zorunlu SS, Dinamik Liyakat Puanı & MOTAŞ Direct HTTP** | Doğrudan seçilebilir temalı `_DormPickerSheet` + **3 yeni yurt** (`TÜGVA`, `Ayşe Kurel`, `Sultanlar Sarayı` — `0016..0017`), Sol Drawer **Engellenen Kullanıcılar** + tüm şikayetlere opsiyonel/eFootball zorunlu **SS** (`0018`), dinamik Admin Liyakat Puanı + `<= 50` **Okuyucu Modu** + hata geri alma (`0019`), `MotasDirectApi` (~300 ms HTTP + 15 sn poller + 3 sn spinner + net `16.5` harita + ETA sıralaması) tamamlandı. | `22*.md`, `00-kullanici-prompt-gunlugu.md` |

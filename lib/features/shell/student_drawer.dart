@@ -12,7 +12,6 @@ import '../modules/chat_screens.dart';
 import '../modules/contact_screen.dart';
 import '../modules/duty_pharmacies_screen.dart';
 import '../modules/gsb_wifi_connect_screen.dart';
-import '../modules/leave_screen.dart';
 import '../modules/meals_screen.dart';
 import '../modules/notifications_screen.dart';
 
@@ -223,11 +222,6 @@ class StudentDrawer extends ConsumerWidget {
                   icon: Icons.local_pharmacy_outlined,
                   label: AppI18n.t(context, 'Malatya Nöbetçi Eczane', 'Duty Pharmacies'),
                   onTap: () => _open(context, const DutyPharmaciesScreen()),
-                ),
-                _DrawerItem(
-                  icon: Icons.event_available_outlined,
-                  label: AppI18n.t(context, 'İzin Sayacı & Notlarım', 'Leave & Notes'),
-                  onTap: () => _open(context, const LeaveScreen()),
                 ),
                 _DrawerItem(
                   icon: Icons.support_agent_outlined,

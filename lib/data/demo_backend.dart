@@ -23,10 +23,8 @@ class DemoBackend {
   late List<Dormitory> dorms;
   late Map<String, List<DormBlock>> blocksByDorm;
   late Profile studentProfile;
-  late Profile staffProfile;
   late Profile adminProfile;
   late List<Profile> managedUsers;
-  late List<StaffInvite> staffInvites;
   late Map<String, PublicProfile> publicProfiles;
   late List<Announcement> announcements;
   late List<Meal> meals;
@@ -72,7 +70,6 @@ class DemoBackend {
 
   Profile get currentProfile => switch (currentRole) {
         UserRole.student => studentProfile,
-        UserRole.staff => staffProfile,
         UserRole.admin => adminProfile,
       };
 
@@ -221,38 +218,16 @@ class DemoBackend {
 
     if (matchedUser != null) {
       if (matchedUser.isBlocked) {
-        throw Exception('Personel hesabınız engellenmiştir.');
+        throw Exception('Yönetici hesabınız engellenmiştir.');
       }
-      if (matchedUser.role == UserRole.admin) {
-        adminProfile = matchedUser;
-      } else {
-        staffProfile = matchedUser;
-      }
-      currentRole = matchedUser.role;
-      return matchedUser.role;
+      adminProfile = matchedUser;
+      currentRole = UserRole.admin;
+      return UserRole.admin;
     }
 
-    final matchedInvite = staffInvites.where((inv) {
-      return inv.email.toLowerCase() == id || (inv.username?.toLowerCase() == id);
-    }).firstOrNull;
-
-    if (matchedInvite != null) {
-      final p = Profile(
-        id: 'user-${matchedInvite.role.name}-invite',
-        email: matchedInvite.email,
-        username: matchedInvite.username,
-        role: matchedInvite.role,
-        fullName: matchedInvite.fullName ?? matchedInvite.email,
-        dormitoryId: matchedInvite.dormitoryId ?? 'dorm-4',
-        isVerified: true,
-      );
-      if (matchedInvite.role == UserRole.admin) {
-        adminProfile = p;
-      } else {
-        staffProfile = p;
-      }
-      currentRole = matchedInvite.role;
-      return matchedInvite.role;
+    if (id == 'yonetici' || id == 'yonetici@cepteyurt.gov.tr' || id == 'admin' || id == 'admin@cepteyurt.com') {
+      currentRole = UserRole.admin;
+      return UserRole.admin;
     }
 
     throw Exception('Kullanıcı adı veya e-posta hatalı.');
@@ -262,8 +237,6 @@ class DemoBackend {
     switch (currentRole) {
       case UserRole.student:
         studentProfile = p;
-      case UserRole.staff:
-        staffProfile = p;
       case UserRole.admin:
         adminProfile = p;
     }
@@ -450,16 +423,6 @@ class DemoBackend {
       registeredLng: 38.4320,
     );
 
-    staffProfile = Profile(
-      id: 'user-staff-1',
-      email: 'memur.ilhanakinci@kyk.gov.tr',
-      username: 'memur.ilhanakinci',
-      role: UserRole.staff,
-      fullName: 'Ahmet Kaya',
-      dormitoryId: 'dorm-4',
-      isVerified: true,
-    );
-
     adminProfile = Profile(
       id: 'user-admin-1',
       email: 'admin@cepteyurt.com',
@@ -508,43 +471,7 @@ class DemoBackend {
         registeredViaGsb: true,
         registeredWifiSsid: 'GSBWIFI',
       ),
-      staffProfile,
-      Profile(
-        id: 'user-staff-2',
-        email: 'memur.esrefbitlis@kyk.gov.tr',
-        username: 'memur.esrefbitlis',
-        role: UserRole.staff,
-        fullName: 'Elif Yılmaz',
-        dormitoryId: 'dorm-1',
-        isVerified: true,
-      ),
       adminProfile,
-    ];
-
-    staffInvites = [
-      StaffInvite(
-        email: 'memur.ilhanakinci@kyk.gov.tr',
-        username: 'memur.ilhanakinci',
-        role: UserRole.staff,
-        dormitoryId: 'dorm-4',
-        fullName: 'Ahmet Kaya',
-        createdAt: now.subtract(const Duration(days: 14)),
-      ),
-      StaffInvite(
-        email: 'memur.esrefbitlis@kyk.gov.tr',
-        username: 'memur.esrefbitlis',
-        role: UserRole.staff,
-        dormitoryId: 'dorm-1',
-        fullName: 'Elif Yılmaz',
-        createdAt: now.subtract(const Duration(days: 10)),
-      ),
-      StaffInvite(
-        email: 'yonetici@cepteyurt.gov.tr',
-        username: 'yonetici',
-        role: UserRole.admin,
-        fullName: 'Sistem Yöneticisi',
-        createdAt: now.subtract(const Duration(days: 30)),
-      ),
     ];
 
     publicProfiles = {
@@ -934,6 +861,7 @@ class DemoBackend {
         avgRating: 4.8,
         voteCount: 42,
         myRating: 5,
+        createdBy: 'user-student-2',
       ),
       Place(
         id: 'pl-2',
@@ -946,6 +874,7 @@ class DemoBackend {
         transportNote: 'Yurttan yürüyerek 10 dk veya 17B otobüsü',
         studentDiscount: true,
         avgRating: 4.5,
+        createdBy: 'user-student-3',
         voteCount: 67,
       ),
       Place(
@@ -1146,6 +1075,8 @@ class DemoBackend {
   }
 
   void notifyMessages() => _msgCtrl.add(null);
+
+  Stream<void> get messageEvents => _msgCtrl.stream;
 
   Stream<int> watchUnread() async* {
     yield notifications.where((n) => !n.isRead).length;
@@ -1384,12 +1315,14 @@ class ModerationReport {
     required this.reason,
     required this.status,
     required this.createdAt,
+    this.reporterId,
+    this.reportedUserId,
     this.screenshotUrl,
   });
 
   final String id, targetType, targetId, reason, status;
   final DateTime createdAt;
-  final String? screenshotUrl;
+  final String? reporterId, reportedUserId, screenshotUrl;
 
   String get targetLabel => switch (targetType) {
         'swap_listing' => 'Becayiş İlanı',
@@ -1397,18 +1330,33 @@ class ModerationReport {
         'forum_topic' => 'Forum Başlığı',
         'forum_comment' => 'Forum Yorumu',
         'mezat_item' => 'Mezat İlanı',
+        'meal_comment' => 'Yemekhane Yorumu',
         'place' => 'Mekan Önerisi',
         'user' => 'Kullanıcı',
         _ => targetType,
       };
 
-      factory ModerationReport.fromJson(Json j) => ModerationReport(
+  ModerationReport copyWith({String? reportedUserId}) => ModerationReport(
+        id: id,
+        targetType: targetType,
+        targetId: targetId,
+        reason: reason,
+        status: status,
+        createdAt: createdAt,
+        reporterId: reporterId,
+        reportedUserId: reportedUserId ?? this.reportedUserId,
+        screenshotUrl: screenshotUrl,
+      );
+
+  factory ModerationReport.fromJson(Json j) => ModerationReport(
         id: j['id'],
         targetType: j['target_type'],
         targetId: j['target_id'],
         reason: j['reason'],
         status: j['status'],
         createdAt: j['created_at'] is DateTime ? j['created_at'] as DateTime : DateTime.parse(j['created_at'] as String).toLocal(),
+        reporterId: j['reporter_id'] as String?,
+        reportedUserId: j['reported_user_id'] as String?,
         screenshotUrl: j['screenshot_url'] as String?,
       );
 }

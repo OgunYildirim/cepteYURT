@@ -17,7 +17,6 @@ import 'features/auth/motion/opening_splash_overlay.dart';
 import 'features/modules/laundry_screen.dart';
 import 'features/modules/meals_screen.dart';
 import 'features/shell/student_shell.dart';
-import 'features/staff/staff_shell.dart';
 import 'models/models.dart';
 
 Future<void> main() async {
@@ -99,9 +98,8 @@ class CepteYurtApp extends ConsumerWidget {
 
 /// Oturum ve rol durumuna göre 3 tamamen ayrı arayüzden birini açar:
 /// - Giriş yok → Öğrenci giriş/kayıt ekranı (Personel / Yönetici girişi ayrı ekrandadır)
-/// - `UserRole.student` → Profil eksikse Kurulum, tamsa Öğrenci Paneli (`StudentShell`)
-/// - `UserRole.staff` → 3 sekmeli Yurt Memuru Paneli (`StaffShell`)
-/// - `UserRole.admin` → 4 sekmeli Sistem Yöneticisi Paneli (`AdminShell`)
+/// - `UserRole.student` → Öğrenci Paneli (`StudentShell`)
+/// - `UserRole.admin` → Sistem Yöneticisi Paneli (`AdminShell`)
 class AuthGate extends ConsumerStatefulWidget {
   const AuthGate({super.key});
 
@@ -120,13 +118,8 @@ class _AuthGateState extends ConsumerState<AuthGate> {
   Widget build(BuildContext context) {
     final screenParam = Uri.base.queryParameters['screen'];
     if (screenParam != null && screenParam.isNotEmpty) {
-      final isStaffScreen = screenParam == 'staff';
       final isAdminScreen = screenParam == 'admin';
-      DemoBackend.instance.currentRole = isAdminScreen
-          ? UserRole.admin
-          : isStaffScreen
-              ? UserRole.staff
-              : UserRole.student;
+      DemoBackend.instance.currentRole = isAdminScreen ? UserRole.admin : UserRole.student;
       final preview = switch (screenParam) {
         'home' => const StudentShell(initialIndex: 0),
         'services' => const StudentShell(initialIndex: 1),
@@ -134,7 +127,6 @@ class _AuthGateState extends ConsumerState<AuthGate> {
         'profile' => const StudentShell(initialIndex: 3),
         'laundry' => const LaundryScreen(),
         'meals' => const MealsScreen(),
-        'staff' => const StaffShell(initialIndex: 0),
         'admin' => const AdminShell(initialIndex: 0),
         _ => const StudentShell(initialIndex: 0),
       };
@@ -169,7 +161,6 @@ class _AuthGateState extends ConsumerState<AuthGate> {
           if (p == null) return const LoginScreen(key: ValueKey('auth-login-null'));
           return switch (p.role) {
             UserRole.admin => const AdminShell(key: ValueKey('shell-admin')),
-            UserRole.staff => const StaffShell(key: ValueKey('shell-staff')),
             UserRole.student => const StudentShell(key: ValueKey('shell-student')),
           };
         },

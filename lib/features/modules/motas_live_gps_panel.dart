@@ -5,6 +5,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../../core/http_text_fetcher.dart';
+
 
 Uri buildMotasLiveUri({String? routeCode, String? stopId}) {
   final params = <String, String>{};
@@ -33,7 +35,8 @@ const String _motasFetchHookJs = '''
   window.fetch = async function(...args) {
     const response = await originalFetch.apply(this, args);
     try {
-      const url = typeof args[0] === 'string' ? args[0] : (args[0]?.url || '');
+      const rawUrl = typeof args[0] === 'string' ? args[0] : (args[0]?.url || '');
+      const url = rawUrl ? new URL(rawUrl, window.location.href).href : '';
       if (
         url.includes('live?variant_id=') ||
         url.includes('arrivals?') ||
@@ -131,6 +134,49 @@ class MotasArrival {
   }
 }
 
+/// MOTAŞ canlı `arrivals?` uç noktasını bir kez yakaladıktan sonra WebView beklemeden
+/// doğrudan HTTP ile ~300 ms içinde taze varış verisi çeker.
+class MotasDirectApi {
+  static String? _arrivalsUrlTemplate;
+
+  static bool get hasArrivalsTemplate => _arrivalsUrlTemplate != null;
+
+  static void captureUrl(String url) {
+    if (!url.startsWith('http') || !url.contains('arrivals?')) return;
+    _arrivalsUrlTemplate = url;
+  }
+
+  static Uri? _buildStopArrivalsUri(String stopId) {
+    final tpl = _arrivalsUrlTemplate;
+    if (tpl == null || stopId.trim().isEmpty) return null;
+    final parsed = Uri.tryParse(tpl);
+    if (parsed == null) return null;
+    final qp = Map<String, String>.from(parsed.queryParameters);
+    if (qp.containsKey('stop_id')) {
+      qp['stop_id'] = stopId.trim();
+    } else if (qp.containsKey('stop')) {
+      qp['stop'] = stopId.trim();
+    } else {
+      qp['stop_id'] = stopId.trim();
+    }
+    return parsed.replace(queryParameters: qp);
+  }
+
+  static Future<List<MotasArrival>?> fetchArrivals(String stopId) async {
+    final uri = _buildStopArrivalsUri(stopId);
+    if (uri == null) return null;
+    try {
+      final raw = await fetchHttpText(uri.toString()).timeout(const Duration(seconds: 3));
+      final data = jsonDecode(raw)['data'];
+      final rawList = data is List ? data : (data is Map ? (data['arrivals'] ?? data['items']) : null);
+      if (rawList is! List) return null;
+      return rawList.whereType<Map<String, dynamic>>().map(MotasArrival.fromJson).toList();
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
 class MotasLiveGpsCard extends StatefulWidget {
   const MotasLiveGpsCard({
     super.key,
@@ -139,6 +185,7 @@ class MotasLiveGpsCard extends StatefulWidget {
     required this.stopName,
     required this.onOpenExternal,
     this.onLiveData,
+    this.reloadToken = 0,
   });
 
   final String routeCode;
@@ -146,6 +193,7 @@ class MotasLiveGpsCard extends StatefulWidget {
   final String? stopName;
   final ValueChanged<Uri> onOpenExternal;
   final void Function(List<MotasArrival> arrivals, Map<String, List<MotasVehicle>> vehiclesByVariant)? onLiveData;
+  final int reloadToken;
 
   @override
   State<MotasLiveGpsCard> createState() => _MotasLiveGpsCardState();
@@ -161,6 +209,7 @@ class _MotasLiveGpsCardState extends State<MotasLiveGpsCard> {
 
   void _onApiData(String url, String rawBody) {
     if (!mounted) return;
+    MotasDirectApi.captureUrl(url);
     try {
       final data = jsonDecode(rawBody)['data'];
       if (data == null) return;
@@ -219,6 +268,7 @@ class _MotasLiveGpsCardState extends State<MotasLiveGpsCard> {
               uri: hasStop
                   ? buildMotasLiveUri(stopId: widget.stopId)
                   : buildMotasLiveUri(routeCode: widget.routeCode),
+              reloadToken: widget.reloadToken,
               onApiData: _onApiData,
               onError: () => debugPrint('MOTAŞ sayfası yüklenemedi.'),
             ),
@@ -232,11 +282,13 @@ class _MotasLiveGpsCardState extends State<MotasLiveGpsCard> {
 class _MotasEmbeddedWebView extends StatefulWidget {
   const _MotasEmbeddedWebView({
     required this.uri,
+    this.reloadToken = 0,
     this.onApiData,
     this.onError,
   });
 
   final Uri uri;
+  final int reloadToken;
   final void Function(String url, String body)? onApiData;
   final VoidCallback? onError;
 
@@ -292,6 +344,8 @@ class _MotasEmbeddedWebViewState extends State<_MotasEmbeddedWebView> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.uri != widget.uri) {
       _controller.loadRequest(widget.uri);
+    } else if (oldWidget.reloadToken != widget.reloadToken) {
+      _controller.reload();
     }
   }
 

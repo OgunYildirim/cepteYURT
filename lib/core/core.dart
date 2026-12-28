@@ -48,10 +48,18 @@ Color mutedTextColor(BuildContext context) =>
 enum AppUiStyle { rounded, soft, crisp }
 
 double uiRadiusFor(AppUiStyle style) => switch (style) {
-      AppUiStyle.rounded => 20.0,
+      AppUiStyle.rounded => 22.0,
       AppUiStyle.soft => 14.0,
-      AppUiStyle.crisp => 8.0,
+      AppUiStyle.crisp => 4.0,
     };
+
+double themeRadius(BuildContext context, {double fallback = 14.0}) {
+  final shape = Theme.of(context).cardTheme.shape;
+  if (shape is RoundedRectangleBorder) {
+    return shape.borderRadius.resolve(Directionality.of(context)).topLeft.x;
+  }
+  return fallback;
+}
 
 const List<Color> appThemeSwatches = [
   Color(0xFF1F5E63), // Teal-Slate (varsayılan)

@@ -32,18 +32,14 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
 
     return Scaffold(
       appBar: widget.embedded ? null : AppBar(title: const Text('Becayiş (Nakil)')),
-      floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: widget.embedded ? 56 : 0),
-        child: FloatingActionButton.extended(
-          onPressed: () async {
-            if (mine.value != null) return toast(context, 'Zaten aktif bir becayiş ilanın var. Yenisini açmak için önce arşivle.', error: true);
-            await Navigator.push(context, MaterialPageRoute(builder: (_) => const SwapFormScreen()));
-            ref.invalidate(mySwapProvider);
-            ref.invalidate(swapListingsProvider);
-          },
-          icon: const Icon(Icons.add),
-          label: const Text('İlan Aç'),
-        ),
+      floatingActionButton: CompactActionFab(
+        label: 'İlan Aç',
+        onPressed: () async {
+          if (mine.value != null) return toast(context, 'Zaten aktif bir becayiş ilanın var. Yenisini açmak için önce arşivle.', error: true);
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => const SwapFormScreen()));
+          ref.invalidate(mySwapProvider);
+          ref.invalidate(swapListingsProvider);
+        },
       ),
       body: AsyncView<List<SwapListing>>(
         value: listings,
@@ -279,7 +275,9 @@ class _SwapFormScreenState extends ConsumerState<SwapFormScreen> {
         ),
         const SizedBox(height: 8),
         Text('Karşılıklı (çapraz) eşleşme bulunursa her iki tarafa bildirim gönderilir.', style: TextStyle(color: mutedTextColor(context), fontSize: 12)),
-        const SizedBox(height: 20),
+        const SizedBox(height: 14),
+        const TrustScoreWarningBanner(),
+        const SizedBox(height: 14),
         FilledButton(
           onPressed: _busy
               ? null

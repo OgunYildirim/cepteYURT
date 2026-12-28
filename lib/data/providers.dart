@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -444,6 +445,72 @@ final myPostsProvider = FutureProvider.autoDispose<List<Post>>(
 final conversationsProvider = FutureProvider.autoDispose<List<Conversation>>(
     (ref) => ref.watch(communityRepoProvider).conversations());
 
+class ChatReadNotifier extends Notifier<Map<String, DateTime>> {
+  String? _loadedUid;
+
+  @override
+  Map<String, DateTime> build() {
+    final uid = ref.watch(userIdProvider).value;
+    if (uid != null && uid != _loadedUid) {
+      _loadedUid = uid;
+      Future.microtask(() => _load(uid));
+    }
+    return {};
+  }
+
+  String _key(String uid) => 'chat_last_read_v1_$uid';
+
+  Future<void> _load(String uid) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_key(uid));
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final parsed = <String, DateTime>{};
+      for (final e in decoded.entries) {
+        final dt = DateTime.tryParse(e.value.toString());
+        if (dt != null) parsed[e.key] = dt.toUtc();
+      }
+      if (_loadedUid == uid) {
+        state = {...parsed, ...state};
+      }
+    } catch (_) {}
+  }
+
+  Future<void> markRead(String conversationId) async {
+    final now = DateTime.now().toUtc();
+    state = {...state, conversationId: now};
+    final uid = ref.read(userIdProvider).value;
+    if (uid == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final encoded = jsonEncode({
+        for (final e in state.entries) e.key: e.value.toUtc().toIso8601String(),
+      });
+      await prefs.setString(_key(uid), encoded);
+    } catch (_) {}
+  }
+}
+
+final chatReadMapProvider = NotifierProvider<ChatReadNotifier, Map<String, DateTime>>(ChatReadNotifier.new);
+
+final chatMessageEventsProvider = StreamProvider.autoDispose<void>(
+  (ref) => ref.watch(communityRepoProvider).watchMessageEvents(),
+);
+
+final chatSummariesProvider = FutureProvider.autoDispose<Map<String, ChatSummary>>((ref) async {
+  ref.watch(chatMessageEventsProvider);
+  final convs = await ref.watch(conversationsProvider.future);
+  final readMap = ref.watch(chatReadMapProvider);
+  return ref.read(communityRepoProvider).chatSummaries(convs, readMap);
+});
+
+final unreadChatCountProvider = Provider.autoDispose<int>((ref) {
+  final map = ref.watch(chatSummariesProvider).value;
+  if (map == null) return 0;
+  return map.values.fold<int>(0, (sum, s) => sum + s.unreadCount);
+});
+
 final placesProvider = FutureProvider.autoDispose<List<Place>>(
     (ref) => ref.watch(communityRepoProvider).places());
 
@@ -473,9 +540,6 @@ final blockedUserIdsProvider = FutureProvider.autoDispose<Set<String>>(
 
 final adminProfilesProvider = FutureProvider.autoDispose<List<Profile>>(
     (ref) => ref.watch(coreRepoProvider).adminProfiles());
-
-final staffInvitesProvider = FutureProvider.autoDispose<List<StaffInvite>>(
-    (ref) => ref.watch(coreRepoProvider).staffInvites());
 
 final myDormChangeRequestsProvider = FutureProvider.autoDispose<List<DormChangeRequest>>(
     (ref) => ref.watch(coreRepoProvider).myDormChangeRequests());

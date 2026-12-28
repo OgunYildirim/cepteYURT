@@ -30,7 +30,7 @@ class ForumScreen extends ConsumerStatefulWidget {
 class _ForumScreenState extends ConsumerState<ForumScreen> {
   String? _category;
   String _sort = 'recent';
-  bool _onlyMyDorm = false;
+  String _scopeFilter = 'all';
   final _searchCtrl = TextEditingController();
   String _query = '';
   Timer? _searchDebounce;
@@ -43,21 +43,23 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
   }
 
   Future<void> _openCreateTopic() async {
-    final createdOnlyMyDorm = await Navigator.push<bool>(
+    final createdVisibility = await Navigator.push<String>(
       context,
-      MaterialPageRoute(builder: (_) => ForumFormScreen(initialOnlyMyDorm: _onlyMyDorm)),
+      MaterialPageRoute(builder: (_) => ForumFormScreen(initialVisibility: _scopeFilter)),
     );
-    if (createdOnlyMyDorm != null && mounted) {
+    if (createdVisibility != null && mounted) {
       ref.invalidate(forumTopicsProvider);
-      setState(() => _onlyMyDorm = createdOnlyMyDorm);
+      setState(() => _scopeFilter = createdVisibility);
     }
   }
 
-  Future<void> _openFilterSheet(String myDormName, String? myDormId) async {
-    var draftOnlyMyDorm = _onlyMyDorm;
+  Future<void> _openFilterSheet(String myDormName, String? myDormId, Dormitory? myDorm) async {
+    var draftScope = _scopeFilter;
     var draftSort = _sort;
     var draftCategory = _category;
     final seedColor = ref.read(appearanceProvider).seedColor;
+    final genderVal = genderDormScopeValue(myDorm);
+    final genderLabel = genderDormScopeLabel(myDorm);
 
     final applied = await showModalBottomSheet<bool>(
       context: context,
@@ -79,7 +81,7 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
                   const Spacer(),
                   TextButton(
                     onPressed: () => setSheet(() {
-                      draftOnlyMyDorm = false;
+                      draftScope = 'all';
                       draftSort = 'recent';
                       draftCategory = null;
                     }),
@@ -94,16 +96,24 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
                     avatar: const Icon(Icons.public_rounded, size: 16),
                     label: const Text('Tüm Yurtlar'),
                     showCheckmark: false,
-                    selected: !draftOnlyMyDorm,
-                    onSelected: (_) => setSheet(() => draftOnlyMyDorm = false),
+                    selected: draftScope == 'all',
+                    onSelected: (_) => setSheet(() => draftScope = 'all'),
                   ),
+                  if (myDorm != null)
+                    ChoiceChip(
+                      avatar: Icon(myDorm.isFemale ? Icons.female_rounded : Icons.male_rounded, size: 16),
+                      label: Text(genderLabel),
+                      showCheckmark: false,
+                      selected: draftScope == genderVal,
+                      onSelected: (_) => setSheet(() => draftScope = genderVal),
+                    ),
                   if (myDormId != null)
                     ChoiceChip(
                       avatar: const Icon(Icons.apartment_rounded, size: 16),
                       label: Text(myDormName),
                       showCheckmark: false,
-                      selected: draftOnlyMyDorm,
-                      onSelected: (_) => setSheet(() => draftOnlyMyDorm = true),
+                      selected: draftScope == 'dorm',
+                      onSelected: (_) => setSheet(() => draftScope = 'dorm'),
                     ),
                 ]),
                 const SizedBox(height: 14),
@@ -156,7 +166,7 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
     );
     if (applied != true || !mounted) return;
     setState(() {
-      _onlyMyDorm = draftOnlyMyDorm;
+      _scopeFilter = draftScope;
       _sort = draftSort;
       _category = draftCategory;
     });
@@ -176,15 +186,14 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
     final topics = ref.watch(forumTopicsProvider);
     final dormMap = ref.watch(dormMapProvider);
     final seedColor = ref.watch(appearanceProvider).seedColor;
-    final myDormName = me.dormitoryId != null
-        ? (dormMap[me.dormitoryId!]?.name ?? 'Benim Yurdum')
-        : 'Benim Yurdum';
+    final myDorm = me.dormitoryId != null ? dormMap[me.dormitoryId!] : null;
+    final myDormName = myDorm?.name ?? 'Benim Yurdum';
     final now = DateTime.now();
     final scheme = Theme.of(context).colorScheme;
     final muted = mutedTextColor(context);
     final border = subtleBorderColor(context);
 
-    final activeFilterCount = (_onlyMyDorm ? 1 : 0) + (_sort != 'recent' ? 1 : 0) + (_category != null ? 1 : 0);
+    final activeFilterCount = (_scopeFilter != 'all' ? 1 : 0) + (_sort != 'recent' ? 1 : 0) + (_category != null ? 1 : 0);
 
     final body = Column(children: [
       if (!widget.embedded)
@@ -244,7 +253,7 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
           const SizedBox(width: 8),
           InkWell(
             borderRadius: BorderRadius.circular(14),
-            onTap: () => _openFilterSheet(myDormName, me.dormitoryId),
+            onTap: () => _openFilterSheet(myDormName, me.dormitoryId, myDorm),
             child: Container(
               height: 44,
               padding: const EdgeInsets.symmetric(horizontal: 13),
@@ -300,14 +309,24 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
         padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
         child: Row(children: [
           Icon(
-            _onlyMyDorm ? Icons.apartment_rounded : Icons.public_rounded,
+            switch (_scopeFilter) {
+              'dorm' => Icons.apartment_rounded,
+              'female_dorms' => Icons.female_rounded,
+              'male_dorms' => Icons.male_rounded,
+              _ => Icons.public_rounded,
+            },
             size: 13.5,
             color: seedColor,
           ),
           const SizedBox(width: 5),
           Expanded(
             child: Text(
-              '${_onlyMyDorm ? myDormName : 'Tüm Yurtlar'} • ${_sort == 'popular' ? 'Popüler' : 'En Yeni'}${_category != null ? ' • $_category' : ''}',
+              '${switch (_scopeFilter) {
+                'dorm' => myDormName,
+                'female_dorms' => 'Kız Yurtları',
+                'male_dorms' => 'Erkek Yurtları',
+                _ => 'Tüm Yurtlar',
+              }} • ${_sort == 'popular' ? 'Popüler' : 'En Yeni'}${_category != null ? ' • $_category' : ''}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: muted),
@@ -321,10 +340,21 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
           onRetry: () => ref.invalidate(forumTopicsProvider),
           builder: (all) {
             final list = all.where((t) {
-              if (_onlyMyDorm) {
-                if (me.dormitoryId == null || t.dormitoryId != me.dormitoryId) return false;
+              if (!canUserViewDormScope(
+                visibility: t.visibility,
+                targetDormId: t.dormitoryId,
+                ownerId: t.userId,
+                me: me,
+                myDorm: myDorm,
+              )) {
+                return false;
+              }
+              if (_scopeFilter == 'dorm') {
+                if (me.dormitoryId == null || t.visibility != 'dorm' || t.dormitoryId != me.dormitoryId) return false;
+              } else if (_scopeFilter == 'female_dorms' || _scopeFilter == 'male_dorms') {
+                if (t.visibility != _scopeFilter) return false;
               } else {
-                if (t.dormitoryId != null) return false;
+                if (t.visibility != 'all') return false;
               }
               if (_category != null && t.category != _category) return false;
               if (_query.isNotEmpty) {
@@ -351,7 +381,7 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
                         onPressed: () {
                           _searchCtrl.clear();
                           setState(() {
-                            _onlyMyDorm = false;
+                            _scopeFilter = 'all';
                             _sort = 'recent';
                             _category = null;
                             _query = '';
@@ -462,29 +492,9 @@ class _ForumScreenState extends ConsumerState<ForumScreen> {
     ]);
 
     return Scaffold(
-      floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: widget.embedded ? 56 : 0),
-        child: Material(
-          color: Theme.of(context).colorScheme.primary,
-          elevation: 3,
-          shadowColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.35),
-          borderRadius: BorderRadius.circular(20),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: _openCreateTopic,
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.add_rounded, size: 17, color: Colors.white),
-                SizedBox(width: 5),
-                Text(
-                  'Yeni Form Aç',
-                  style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
-                ),
-              ]),
-            ),
-          ),
-        ),
+      floatingActionButton: CompactActionFab(
+        label: 'Yeni Form Aç',
+        onPressed: _openCreateTopic,
       ),
       body: body,
     );
@@ -522,8 +532,8 @@ class _AnonymousAuthorRow extends StatelessWidget {
 }
 
 class ForumFormScreen extends ConsumerStatefulWidget {
-  const ForumFormScreen({super.key, this.initialOnlyMyDorm = false});
-  final bool initialOnlyMyDorm;
+  const ForumFormScreen({super.key, this.initialVisibility = 'all'});
+  final String initialVisibility;
   @override
   ConsumerState<ForumFormScreen> createState() => _ForumFormScreenState();
 }
@@ -533,7 +543,7 @@ class _ForumFormScreenState extends ConsumerState<ForumFormScreen> {
   final _body = TextEditingController();
   String _category = forumCategories.first;
   int _durationDays = maxForumDurationDays;
-  late bool _onlyMyDorm = widget.initialOnlyMyDorm;
+  late String _visibility = widget.initialVisibility;
   bool _isAnonymous = false;
   bool _busy = false;
 
@@ -553,7 +563,7 @@ class _ForumFormScreenState extends ConsumerState<ForumFormScreen> {
     final me = ref.read(meProvider);
     if (!guardTrustAction(context, me.trustScore, actionLabel: 'Yeni forum açma')) return;
     final myDormId = me.dormitoryId;
-    if (_onlyMyDorm && myDormId == null) {
+    if (_visibility != 'all' && myDormId == null) {
       return toast(context, 'Yurt bilgin bulunamadığı için Tüm Yurtlar seçilmeli.', error: true);
     }
 
@@ -565,14 +575,15 @@ class _ForumFormScreenState extends ConsumerState<ForumFormScreen> {
             title: title,
             body: body,
             durationDays: _durationDays,
-            dormId: _onlyMyDorm ? myDormId : null,
+            dormId: _visibility == 'all' ? null : myDormId,
+            visibility: _visibility,
             isAnonymous: _isAnonymous,
           ),
       success: _isAnonymous ? 'Anonim formun yayınlandı' : 'Formun yayınlandı',
     );
     if (mounted) {
       setState(() => _busy = false);
-      if (ok) Navigator.pop(context, _onlyMyDorm);
+      if (ok) Navigator.pop(context, _visibility);
     }
   }
 
@@ -580,9 +591,10 @@ class _ForumFormScreenState extends ConsumerState<ForumFormScreen> {
   Widget build(BuildContext context) {
     final me = ref.watch(meProvider);
     final dormMap = ref.watch(dormMapProvider);
-    final myDormName = me.dormitoryId != null
-        ? (dormMap[me.dormitoryId!]?.name ?? 'Benim Yurdum')
-        : 'Benim Yurdum';
+    final myDorm = me.dormitoryId != null ? dormMap[me.dormitoryId!] : null;
+    final myDormName = myDorm?.name ?? 'Benim Yurdum';
+    final genderVal = genderDormScopeValue(myDorm);
+    final genderLabel = genderDormScopeLabel(myDorm);
     final scheme = Theme.of(context).colorScheme;
     final muted = mutedTextColor(context);
     final displayName = (me.fullName ?? '').trim().isNotEmpty ? me.fullName!.trim() : 'Öğrenci';
@@ -670,38 +682,52 @@ class _ForumFormScreenState extends ConsumerState<ForumFormScreen> {
               const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,
-                child: SegmentedButton<bool>(
+                child: SegmentedButton<String>(
                   showSelectedIcon: false,
                   segments: [
                     const ButtonSegment(
-                      value: false,
-                      icon: Icon(Icons.public_rounded, size: 16),
-                      label: Text('Tüm Yurtlar'),
+                      value: 'all',
+                      icon: Icon(Icons.public_rounded, size: 15),
+                      label: Text('Tümü', overflow: TextOverflow.ellipsis),
                     ),
                     ButtonSegment(
-                      value: true,
+                      value: genderVal,
+                      enabled: myDorm != null,
+                      icon: Icon(myDorm?.isFemale == true ? Icons.female_rounded : Icons.male_rounded, size: 15),
+                      label: Text(genderLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                    ButtonSegment(
+                      value: 'dorm',
                       enabled: me.dormitoryId != null,
-                      icon: const Icon(Icons.apartment_rounded, size: 16),
-                      label: Text('Sadece $myDormName', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      icon: const Icon(Icons.apartment_rounded, size: 15),
+                      label: const Text('Yurdum', overflow: TextOverflow.ellipsis),
                     ),
                   ],
-                  selected: {_onlyMyDorm},
-                  onSelectionChanged: (s) => setState(() => _onlyMyDorm = s.first),
+                  selected: {_visibility},
+                  onSelectionChanged: (s) => setState(() => _visibility = s.first),
                 ),
               ),
               const SizedBox(height: 8),
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Icon(
-                  _onlyMyDorm ? Icons.lock_outline_rounded : Icons.public_rounded,
+                  switch (_visibility) {
+                    'dorm' => Icons.lock_outline_rounded,
+                    'female_dorms' => Icons.female_rounded,
+                    'male_dorms' => Icons.male_rounded,
+                    _ => Icons.public_rounded,
+                  },
                   size: 16,
                   color: muted,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    _onlyMyDorm
-                        ? 'Bu form yalnızca $myDormName öğrencilerine görünür; Tüm Yurtlar akışında yer almaz.'
-                        : 'Bu form Malatya’daki tüm yurtların ortak Tüm Yurtlar akışında yayınlanır.',
+                    switch (_visibility) {
+                      'dorm' => 'Bu form yalnızca $myDormName öğrencilerine görünür; diğer yurt akışlarında yer almaz.',
+                      'female_dorms' => 'Bu form yalnızca Malatya’daki Kız Yurtları öğrencilerine görünür; erkek yurtlarında yer almaz.',
+                      'male_dorms' => 'Bu form yalnızca Malatya’daki Erkek Yurtları öğrencilerine görünür; kız yurtlarında yer almaz.',
+                      _ => 'Bu form Malatya’daki tüm yurtların ortak Tüm Yurtlar akışında yayınlanır.',
+                    },
                     style: TextStyle(fontSize: 12, color: muted, height: 1.3),
                   ),
                 ),
@@ -735,29 +761,7 @@ class _ForumFormScreenState extends ConsumerState<ForumFormScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppColors.danger.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.danger.withValues(alpha: 0.35)),
-          ),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Icon(Icons.shield_outlined, color: AppColors.danger, size: 19),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Güven skorunu korumaya dikkat et! Kurallara aykırı paylaşımlarda güven skorun düşer, aksi halde erişim engeli alacaksın.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.35,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.danger,
-                ),
-              ),
-            ),
-          ]),
-        ),
+        const TrustScoreWarningBanner(),
         const SizedBox(height: 14),
         FilledButton.icon(
           style: FilledButton.styleFrom(
@@ -790,6 +794,7 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
   String? _replyToName;
   bool _commentAnonymous = false;
   bool _sending = false;
+  final Set<String> _expandedReplies = {};
 
   @override
   void dispose() {
@@ -903,55 +908,41 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
                   final topLevel = all.where((c) => c.parentCommentId == null).toList();
                   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     for (final parent in topLevel) ...[
-                      _ForumCommentCard(
-                        comment: parent,
-                        authorName: authorLabelOf(parent),
-                        isMine: parent.userId == me.id,
-                        onReply: expired
-                            ? null
-                            : () => setState(() {
-                                  _replyTo = parent;
-                                  _replyToName = authorLabelOf(parent);
-                                }),
-                        onDelete: () async {
-                          if (!await confirm(context, 'Yorumun silinsin mi?', ok: 'Sil')) return;
-                          if (!context.mounted) return;
-                          if (await run(
-                            context,
-                            () => ref.read(communityRepoProvider).deleteForumComment(topicId: t.id, commentId: parent.id),
-                            success: 'Yorum silindi',
-                          )) {
-                            ref.invalidate(forumCommentsProvider(t.id));
-                            ref.invalidate(forumTopicsProvider);
-                          }
-                        },
-                        onToggleLike: () async {
-                          if (await run(
-                            context,
-                            () => ref.read(communityRepoProvider).toggleForumCommentLike(parent.id),
-                          )) {
-                            ref.invalidate(forumCommentsProvider(t.id));
-                          }
-                        },
-                      ),
-                      for (final reply in all.where((c) => c.parentCommentId == parent.id))
-                        Padding(
-                          padding: const EdgeInsets.only(left: 26, top: 6),
-                          child: _ForumCommentCard(
-                            comment: reply,
-                            authorName: authorLabelOf(reply),
-                            isMine: reply.userId == me.id,
-                            replyToLabel: authorLabelOf(parent),
+                      Builder(builder: (context) {
+                        final replies = all.where((c) => c.parentCommentId == parent.id).toList();
+                        final expanded = _expandedReplies.contains(parent.id);
+                        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          _ForumCommentCard(
+                            comment: parent,
+                            authorName: authorLabelOf(parent),
+                            isMine: parent.userId == me.id,
+                            replyCount: replies.length,
+                            repliesExpanded: expanded,
+                            onToggleReplies: replies.isEmpty
+                                ? null
+                                : () => setState(() {
+                                      if (expanded) {
+                                        _expandedReplies.remove(parent.id);
+                                      } else {
+                                        _expandedReplies.add(parent.id);
+                                      }
+                                    }),
                             onReply: expired
                                 ? null
-                                : () => setState(() => _replyTo = parent),
+                                : () => setState(() {
+                                      _replyTo = parent;
+                                      _replyToName = authorLabelOf(parent);
+                                    }),
+                            onReport: parent.userId == me.id
+                                ? null
+                                : () => reportDialog(context, ref, 'forum_comment', parent.id),
                             onDelete: () async {
-                              if (!await confirm(context, 'Cevabın silinsin mi?', ok: 'Sil')) return;
+                              if (!await confirm(context, 'Yorumun silinsin mi?', ok: 'Sil')) return;
                               if (!context.mounted) return;
                               if (await run(
                                 context,
-                                () => ref.read(communityRepoProvider).deleteForumComment(topicId: t.id, commentId: reply.id),
-                                success: 'Cevap silindi',
+                                () => ref.read(communityRepoProvider).deleteForumComment(topicId: t.id, commentId: parent.id),
+                                success: 'Yorum silindi',
                               )) {
                                 ref.invalidate(forumCommentsProvider(t.id));
                                 ref.invalidate(forumTopicsProvider);
@@ -960,14 +951,55 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
                             onToggleLike: () async {
                               if (await run(
                                 context,
-                                () => ref.read(communityRepoProvider).toggleForumCommentLike(reply.id),
+                                () => ref.read(communityRepoProvider).toggleForumCommentLike(parent.id),
                               )) {
                                 ref.invalidate(forumCommentsProvider(t.id));
                               }
                             },
                           ),
-                        ),
-                      const SizedBox(height: 10),
+                          if (expanded)
+                            for (final reply in replies)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 22, top: 4),
+                                child: _ForumCommentCard(
+                                  comment: reply,
+                                  authorName: authorLabelOf(reply),
+                                  isMine: reply.userId == me.id,
+                                  replyToLabel: authorLabelOf(parent),
+                                  onReply: expired
+                                      ? null
+                                      : () => setState(() {
+                                            _replyTo = parent;
+                                            _replyToName = authorLabelOf(parent);
+                                          }),
+                                  onReport: reply.userId == me.id
+                                      ? null
+                                      : () => reportDialog(context, ref, 'forum_comment', reply.id),
+                                  onDelete: () async {
+                                    if (!await confirm(context, 'Cevabın silinsin mi?', ok: 'Sil')) return;
+                                    if (!context.mounted) return;
+                                    if (await run(
+                                      context,
+                                      () => ref.read(communityRepoProvider).deleteForumComment(topicId: t.id, commentId: reply.id),
+                                      success: 'Cevap silindi',
+                                    )) {
+                                      ref.invalidate(forumCommentsProvider(t.id));
+                                      ref.invalidate(forumTopicsProvider);
+                                    }
+                                  },
+                                  onToggleLike: () async {
+                                    if (await run(
+                                      context,
+                                      () => ref.read(communityRepoProvider).toggleForumCommentLike(reply.id),
+                                    )) {
+                                      ref.invalidate(forumCommentsProvider(t.id));
+                                    }
+                                  },
+                                ),
+                              ),
+                          const SizedBox(height: 6),
+                        ]);
+                      }),
                     ],
                   ]);
                 },
@@ -1105,8 +1137,10 @@ class _ForumDetailScreenState extends ConsumerState<ForumDetailScreen> {
                             );
                             if (mounted) setState(() => _sending = false);
                             if (ok) {
+                              final parentId = _replyTo?.id;
                               _commentCtrl.clear();
                               setState(() {
+                                if (parentId != null) _expandedReplies.add(parentId);
                                 _replyTo = null;
                                 _replyToName = null;
                               });
@@ -1133,7 +1167,11 @@ class _ForumCommentCard extends StatelessWidget {
     required this.onDelete,
     required this.onToggleLike,
     this.onReply,
+    this.onReport,
     this.replyToLabel,
+    this.replyCount = 0,
+    this.repliesExpanded = false,
+    this.onToggleReplies,
   });
 
   final ForumComment comment;
@@ -1142,84 +1180,123 @@ class _ForumCommentCard extends StatelessWidget {
   final VoidCallback onDelete;
   final VoidCallback onToggleLike;
   final VoidCallback? onReply;
+  final VoidCallback? onReport;
   final String? replyToLabel;
+  final int replyCount;
+  final bool repliesExpanded;
+  final VoidCallback? onToggleReplies;
 
   @override
   Widget build(BuildContext context) {
     final muted = mutedTextColor(context);
     final anon = comment.isAnonymous;
+    final isReply = replyToLabel != null;
     return AuraCard(
       tint: Theme.of(context).colorScheme.primary,
-      variant: replyToLabel != null ? 2 : 0,
+      variant: isReply ? 2 : 0,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
+        padding: EdgeInsets.fromLTRB(11, isReply ? 9 : 11, 10, isReply ? 6 : 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             CircleAvatar(
-              radius: 13,
+              radius: isReply ? 10 : 11,
               backgroundColor: anon
                   ? AppColors.neutral.withValues(alpha: 0.14)
                   : AppColors.community.withValues(alpha: 0.14),
               child: anon
-                  ? Icon(Icons.visibility_off_outlined, size: 14, color: muted)
+                  ? Icon(Icons.visibility_off_outlined, size: 12, color: muted)
                   : Text(
                       authorName.isEmpty ? 'Ö' : authorName[0].toUpperCase(),
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.community),
+                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.community),
                     ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 7),
             Expanded(
               child: Text(
                 anon && isMine ? 'Anonim Öğrenci (Sen)' : authorName,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: isReply ? 12 : 12.5),
               ),
             ),
-            Text(timeAgo(comment.createdAt), style: TextStyle(fontSize: 11, color: muted)),
+            Text(timeAgo(comment.createdAt), style: TextStyle(fontSize: 10.5, color: muted)),
             if (isMine)
               IconButton(
                 visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.all(2),
+                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
                 tooltip: 'Yorumu sil',
-                icon: const Icon(Icons.delete_outline, size: 17, color: AppColors.danger),
+                icon: const Icon(Icons.delete_outline, size: 16, color: AppColors.danger),
                 onPressed: onDelete,
+              )
+            else if (onReport != null)
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.all(2),
+                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                tooltip: 'Yorumu şikayet et',
+                icon: Icon(Icons.flag_outlined, size: 15, color: muted),
+                onPressed: onReport,
               ),
           ]),
-          if (replyToLabel != null) ...[
-            const SizedBox(height: 4),
-            Text('↳ @$replyToLabel', style: const TextStyle(fontSize: 11, color: AppColors.community, fontWeight: FontWeight.w700)),
+          if (isReply) ...[
+            const SizedBox(height: 2),
+            Text('↳ @$replyToLabel', style: const TextStyle(fontSize: 10.5, color: AppColors.community, fontWeight: FontWeight.w700)),
           ],
-          const SizedBox(height: 6),
-          Text(comment.body, style: const TextStyle(fontSize: 13.5, height: 1.35)),
           const SizedBox(height: 4),
+          Text(comment.body, style: TextStyle(fontSize: isReply ? 12.5 : 13, height: 1.3)),
+          const SizedBox(height: 2),
           Row(children: [
             TextButton.icon(
               style: TextButton.styleFrom(
                 visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
-                minimumSize: const Size(0, 28),
+                minimumSize: const Size(0, 24),
                 foregroundColor: comment.likedByMe ? AppColors.danger : muted,
               ),
               onPressed: onToggleLike,
               icon: Icon(
                 comment.likedByMe ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                size: 16,
+                size: 14,
               ),
               label: Text(
                 comment.likeCount > 0 ? '${comment.likeCount}' : 'Beğen',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
               ),
             ),
             if (onReply != null) ...[
-              const SizedBox(width: 4),
+              const SizedBox(width: 2),
               TextButton.icon(
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
-                  minimumSize: const Size(0, 28),
+                  minimumSize: const Size(0, 24),
                 ),
                 onPressed: onReply,
-                icon: const Icon(Icons.reply, size: 15),
-                label: const Text('Cevapla', style: TextStyle(fontSize: 12)),
+                icon: const Icon(Icons.reply, size: 14),
+                label: const Text('Cevapla', style: TextStyle(fontSize: 11.5)),
+              ),
+            ],
+            if (onToggleReplies != null && replyCount > 0) ...[
+              const SizedBox(width: 2),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
+                  minimumSize: const Size(0, 24),
+                  foregroundColor: repliesExpanded ? AppColors.community : muted,
+                ),
+                onPressed: onToggleReplies,
+                icon: Icon(
+                  repliesExpanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                  size: 15,
+                ),
+                label: Text(
+                  repliesExpanded ? 'Yanıtları gizle' : 'Yanıtları gör ($replyCount)',
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                ),
               ),
             ],
           ]),

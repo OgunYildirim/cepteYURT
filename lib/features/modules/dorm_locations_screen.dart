@@ -22,6 +22,7 @@ class DormLocationsScreen extends ConsumerStatefulWidget {
 
 class _DormLocationsScreenState extends ConsumerState<DormLocationsScreen> {
   List<String>? _savedOrder;
+  String _genderFilter = 'all'; // 'all', 'kiz', 'erkek'
 
   @override
   void initState() {
@@ -52,10 +53,23 @@ class _DormLocationsScreenState extends ConsumerState<DormLocationsScreen> {
     return result;
   }
 
-  Future<void> _onReorderItem(List<Dormitory> current, int oldIndex, int newIndex) async {
-    final next = List<Dormitory>.from(current);
-    final moved = next.removeAt(oldIndex);
-    next.insert(newIndex, moved);
+  Future<void> _onReorderItem(
+    List<Dormitory> fullList,
+    List<Dormitory> visible,
+    int oldIndex,
+    int newIndex,
+  ) async {
+    final next = List<Dormitory>.from(fullList);
+    if (_genderFilter == 'all') {
+      final moved = next.removeAt(oldIndex);
+      next.insert(newIndex, moved);
+    } else {
+      final moved = visible[oldIndex];
+      final target = visible[newIndex];
+      next.removeWhere((d) => d.id == moved.id);
+      final targetIdx = next.indexWhere((d) => d.id == target.id);
+      next.insert(oldIndex < newIndex ? targetIdx + 1 : targetIdx, moved);
+    }
     final nextIds = [for (final d in next) d.id];
     HapticFeedback.selectionClick();
     setState(() => _savedOrder = nextIds);
@@ -83,10 +97,43 @@ class _DormLocationsScreenState extends ConsumerState<DormLocationsScreen> {
             value: dorms,
             onRetry: () => ref.invalidate(dormsProvider),
             builder: (rawList) {
-              final list = _ordered(rawList);
+              final ordered = _ordered(rawList);
+              final list = switch (_genderFilter) {
+                'kiz' => ordered.where((d) => d.isFemale).toList(),
+                'erkek' => ordered.where((d) => !d.isFemale).toList(),
+                _ => ordered,
+              };
               return Column(children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                          value: 'all',
+                          label: Text('Tümü'),
+                          icon: Icon(Icons.apartment_rounded, size: 17),
+                        ),
+                        ButtonSegment(
+                          value: 'kiz',
+                          label: Text('Kız'),
+                          icon: Icon(Icons.female_rounded, size: 17),
+                        ),
+                        ButtonSegment(
+                          value: 'erkek',
+                          label: Text('Erkek'),
+                          icon: Icon(Icons.male_rounded, size: 17),
+                        ),
+                      ],
+                      selected: {_genderFilter},
+                      onSelectionChanged: (s) => setState(() => _genderFilter = s.first),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
                   child: Row(children: [
                     Icon(Icons.drag_indicator_rounded, size: 16, color: muted),
                     const SizedBox(width: 6),
@@ -103,7 +150,7 @@ class _DormLocationsScreenState extends ConsumerState<DormLocationsScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                     buildDefaultDragHandles: false,
                     itemCount: list.length,
-                    onReorderItem: (oldIndex, newIndex) => _onReorderItem(list, oldIndex, newIndex),
+                    onReorderItem: (oldIndex, newIndex) => _onReorderItem(ordered, list, oldIndex, newIndex),
                     itemBuilder: (_, i) {
                       final d = list[i];
                       return ReorderableDelayedDragStartListener(

@@ -11,14 +11,13 @@ import 'modules/forum_screens.dart';
 import 'modules/gsb_wifi_connect_screen.dart';
 import 'modules/laundry_screen.dart';
 import 'modules/mezat_screens.dart';
-import 'modules/leave_screen.dart';
 import 'modules/meals_screen.dart';
 import 'modules/places_screen.dart';
 import 'modules/posts_screens.dart';
 import 'modules/swap_screens.dart';
 import 'modules/transport_screen.dart';
 
-enum ModuleGroup { official, square, personal }
+enum ModuleGroup { official, square }
 
 class ModuleDef {
   const ModuleDef({
@@ -49,7 +48,6 @@ const _sage = Color(0xFF2E6F56); // Yaşam & kantin & spor
 const _sand = Color(0xFF9F6F36); // Yemek & mezat & öneri (yumuşak kayısı)
 const _brick = Color(0xFF9E4747); // Acil / arıza / nöbetçi eczane
 const _indigo = Color(0xFF525B84); // Topluluk & öğrenci meydanı
-const _graphite = Color(0xFF52606D); // Kişisel araçlar
 
 /// Hizmetler ekranı kart kataloğu — sakin ve uyumlu 4 ton ailesiyle gruplanmıştır.
 final List<ModuleDef> allModules = [
@@ -74,9 +72,6 @@ final List<ModuleDef> allModules = [
   ModuleDef(id: 'game', title: 'Oyun & Spor', subtitle: '4. aranıyor!', icon: Icons.sports_soccer_outlined, color: _sage, group: ModuleGroup.square, builder: () => const PostsScreen(kind: PostKind.game)),
   ModuleDef(id: 'places', title: 'Malatya Mekan Önerileri', subtitle: 'Öğrenci gözüyle mekanlar', icon: Icons.place_outlined, color: _brick, group: ModuleGroup.square, builder: () => const PlacesScreen()),
   ModuleDef(id: 'competitions', title: 'Yarışmalar', subtitle: 'Turnuva & ödüllü yarışmalar', icon: Icons.emoji_events_outlined, color: _sand, group: ModuleGroup.square, builder: () => const CompetitionsScreen()),
-
-  // ---- Kişisel
-  ModuleDef(id: 'leave', title: 'İzin Sayacı & Notlarım', subtitle: 'Kişisel takip aracı', icon: Icons.event_available_outlined, color: _graphite, group: ModuleGroup.personal, builder: () => const LeaveScreen()),
 ];
 
 ModuleDef? moduleById(String id) {

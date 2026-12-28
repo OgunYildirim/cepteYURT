@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/aura_header.dart';
 import '../../core/core.dart';
+import '../../data/demo_backend.dart' show ModerationReport;
 import '../../data/providers.dart';
 import '../../models/models.dart';
 import '../modules/competitions_store.dart';
@@ -409,7 +410,7 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
   String _query = '';
 
   Future<void> _editUserDialog(BuildContext context, Profile u, List<Dormitory> dorms) async {
-    UserRole role = u.role == UserRole.staff ? UserRole.student : u.role;
+    UserRole role = u.role;
     bool blocked = u.isBlocked;
     String? dormId = u.dormitoryId;
     final ok = await showDialog<bool>(
@@ -502,7 +503,6 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
           null => 'Tümü',
           UserRole.student => 'Öğrenci',
           UserRole.admin => 'Yönetici',
-          UserRole.staff => 'Diğer',
         },
       ),
       Expanded(
@@ -511,7 +511,6 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
           onRetry: () => ref.invalidate(adminProfilesProvider),
           builder: (all) {
             final filtered = all.where((u) {
-              if (u.role == UserRole.staff) return false;
               if (_roleFilter != null && u.role != _roleFilter) return false;
               if (_dormFilter != null && u.dormitoryId != _dormFilter) return false;
               if (q.isNotEmpty) {
@@ -594,8 +593,9 @@ class _AdminModerationTab extends ConsumerStatefulWidget {
 }
 
 class _AdminModerationTabState extends ConsumerState<_AdminModerationTab> {
-  bool _showDormRequests = true;
+  String _tab = 'dorm'; // dorm | reports | contact
   String _dormFilter = 'pending'; // pending | approved | rejected | all
+  String _reportFilter = 'open'; // open | resolved | all
   String _filter = 'all'; // all | open | resolved
 
   @override
@@ -603,7 +603,10 @@ class _AdminModerationTabState extends ConsumerState<_AdminModerationTab> {
     final allReqs = ref.watch(contactRequestsProvider);
     final dormReqsAsync = ref.watch(adminDormChangeRequestsProvider);
     final dormReqs = dormReqsAsync.value ?? const <DormChangeRequest>[];
+    final reportsAsync = ref.watch(moderationReportsProvider);
+    final reports = reportsAsync.value ?? const <ModerationReport>[];
     final pendingDormCount = dormReqs.where((r) => r.isPending).length;
+    final openReportCount = reports.where((r) => r.status == 'open').length;
     final openContactCount = allReqs.where((r) => !r.isResolved).length;
     final muted = mutedTextColor(context);
 
@@ -616,24 +619,33 @@ class _AdminModerationTabState extends ConsumerState<_AdminModerationTab> {
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-        child: SegmentedButton<bool>(
-          segments: [
-            ButtonSegment(
-              value: true,
-              icon: const Icon(Icons.apartment_rounded, size: 17),
-              label: Text('Yurt Talepleri ($pendingDormCount)'),
-            ),
-            ButtonSegment(
-              value: false,
-              icon: const Icon(Icons.mail_outline_rounded, size: 17),
-              label: Text('İletişim ($openContactCount)'),
-            ),
-          ],
-          selected: {_showDormRequests},
-          onSelectionChanged: (s) => setState(() => _showDormRequests = s.first),
+        child: SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(
+                value: 'dorm',
+                icon: const Icon(Icons.apartment_rounded, size: 16),
+                label: Text('Yurt ($pendingDormCount)', overflow: TextOverflow.ellipsis),
+              ),
+              ButtonSegment(
+                value: 'reports',
+                icon: const Icon(Icons.flag_rounded, size: 16),
+                label: Text('Şikayet ($openReportCount)', overflow: TextOverflow.ellipsis),
+              ),
+              ButtonSegment(
+                value: 'contact',
+                icon: const Icon(Icons.mail_outline_rounded, size: 16),
+                label: Text('İletişim ($openContactCount)', overflow: TextOverflow.ellipsis),
+              ),
+            ],
+            selected: {_tab},
+            onSelectionChanged: (s) => setState(() => _tab = s.first),
+          ),
         ),
       ),
-      if (_showDormRequests) ...[
+      if (_tab == 'dorm') ...[
         const SizedBox(height: 6),
         ChipBar<String>(
           options: const ['pending', 'approved', 'rejected', 'all'],
@@ -776,6 +788,164 @@ class _AdminModerationTabState extends ConsumerState<_AdminModerationTab> {
                                   label: const Text('Reddet'),
                                 ),
                               ),
+                            ]),
+                          ],
+                        ]),
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+        ),
+      ] else if (_tab == 'reports') ...[
+        const SizedBox(height: 6),
+        ChipBar<String>(
+          options: const ['open', 'resolved', 'all'],
+          selected: _reportFilter,
+          onSelected: (v) => setState(() => _reportFilter = v),
+          label: (v) => switch (v) {
+            'open' => 'Açık ($openReportCount)',
+            'resolved' => 'Çözülen (${reports.where((r) => r.status != 'open').length})',
+            _ => 'Tümü (${reports.length})',
+          },
+        ),
+        Expanded(
+          child: AsyncView<List<ModerationReport>>(
+            value: reportsAsync,
+            onRetry: () => ref.invalidate(moderationReportsProvider),
+            builder: (allReports) {
+              final filtered = switch (_reportFilter) {
+                'open' => allReports.where((r) => r.status == 'open').toList(),
+                'resolved' => allReports.where((r) => r.status != 'open').toList(),
+                _ => allReports,
+              };
+              if (filtered.isEmpty) {
+                return const EmptyState(
+                  message: 'Bu filtrede bekleyen içerik şikayeti yok.',
+                  icon: Icons.flag_outlined,
+                );
+              }
+              final profiles = ref.watch(adminProfilesProvider).value ?? const <Profile>[];
+              final profileMap = {for (final p in profiles) p.id: p};
+              return RefreshIndicator(
+                onRefresh: () async => ref.invalidate(moderationReportsProvider),
+                child: ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) {
+                    final rep = filtered[i];
+                    final reporter = rep.reporterId != null ? profileMap[rep.reporterId!] : null;
+                    final reported = rep.reportedUserId != null ? profileMap[rep.reportedUserId!] : null;
+                    final isOpen = rep.status == 'open';
+                    final statusColor = isOpen
+                        ? AppColors.danger
+                        : (rep.status == 'resolved' ? AppColors.success : muted);
+                    final statusText = isOpen
+                        ? 'Açık'
+                        : (rep.status == 'resolved' ? 'Kaldırıldı' : 'Kapatıldı');
+                    return AuraCard(
+                      tint: statusColor,
+                      variant: i,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Row(children: [
+                            Pill(rep.targetLabel, color: Theme.of(context).colorScheme.primary),
+                            const Spacer(),
+                            Pill(statusText, color: statusColor),
+                          ]),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Şikayet Eden: ${reporter?.fullName ?? rep.reporterId ?? 'Bilinmiyor'}${reporter != null ? ' (${reporter.trustScore}/100)' : ''}',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Şikayet Edilen: ${reported?.fullName ?? rep.reportedUserId ?? 'Bilinmiyor / Silinmiş'}${reported != null ? ' (${reported.trustScore}/100)' : ''}',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(rep.reason, style: const TextStyle(fontSize: 13, height: 1.35)),
+                          if ((rep.screenshotUrl ?? '').isNotEmpty && !rep.screenshotUrl!.startsWith('demo://')) ...[
+                            const SizedBox(height: 8),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.network(
+                                rep.screenshotUrl!,
+                                height: 120,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 6),
+                          Text(timeAgo(rep.createdAt), style: TextStyle(fontSize: 11, color: muted)),
+                          if (isOpen) ...[
+                            const SizedBox(height: 10),
+                            Wrap(spacing: 8, runSpacing: 8, children: [
+                              FilledButton.icon(
+                                style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+                                onPressed: () async {
+                                  if (await run(
+                                    context,
+                                    () => ref.read(communityRepoProvider).resolveReport(rep, removeTarget: true),
+                                    success: 'İçerik kaldırıldı ve şikayet çözüldü.',
+                                  )) {
+                                    ref.invalidate(moderationReportsProvider);
+                                    ref.invalidate(placesProvider);
+                                    ref.invalidate(forumTopicsProvider);
+                                    ref.invalidate(mezatItemsProvider);
+                                  }
+                                },
+                                icon: const Icon(Icons.delete_outline, size: 16),
+                                label: const Text('İçeriği Kaldır'),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  if (await run(
+                                    context,
+                                    () => ref.read(communityRepoProvider).resolveReport(rep, removeTarget: false),
+                                    success: 'Şikayet kapatıldı.',
+                                  )) {
+                                    ref.invalidate(moderationReportsProvider);
+                                  }
+                                },
+                                icon: const Icon(Icons.check_rounded, size: 16),
+                                label: const Text('Şikayeti Kapat'),
+                              ),
+                              if (reported != null)
+                                OutlinedButton.icon(
+                                  onPressed: () => showAdminTrustScoreSheet(
+                                    context,
+                                    ref,
+                                    userId: reported.id,
+                                    userName: reported.fullName ?? 'Şikayet Edilen',
+                                    currentScore: reported.trustScore,
+                                    sourceType: 'report',
+                                    sourceId: rep.id,
+                                    defaultReason: '${rep.targetLabel} şikayeti: ${rep.reason}',
+                                  ),
+                                  icon: const Icon(Icons.shield_outlined, size: 16),
+                                  label: const Text('Puan: Şikayet Edilen'),
+                                ),
+                              if (reporter != null)
+                                OutlinedButton.icon(
+                                  onPressed: () => showAdminTrustScoreSheet(
+                                    context,
+                                    ref,
+                                    userId: reporter.id,
+                                    userName: reporter.fullName ?? 'Şikayet Eden',
+                                    currentScore: reporter.trustScore,
+                                    sourceType: 'report',
+                                    sourceId: rep.id,
+                                    defaultReason: 'Asılsız ${rep.targetLabel} şikayeti',
+                                  ),
+                                  icon: const Icon(Icons.gpp_bad_outlined, size: 16),
+                                  label: const Text('Puan: Asılsız Şikayetçi'),
+                                ),
                             ]),
                           ],
                         ]),

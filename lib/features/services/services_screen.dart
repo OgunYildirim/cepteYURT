@@ -59,25 +59,8 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
     } catch (_) {}
   }
 
-  Future<void> _togglePin(BuildContext context, ModuleDef m) async {
-    final me = ref.read(meProvider);
-    final pinned = [...me.pinned];
-    if (pinned.contains(m.id)) {
-      pinned.remove(m.id);
-    } else {
-      if (pinned.length >= 4) {
-        toast(context, 'Ana sayfaya en fazla 4 kart sabitleyebilirsin.', error: true);
-        return;
-      }
-      pinned.add(m.id);
-    }
-    final ok = await run(context, () => ref.read(coreRepoProvider).setPinned(pinned));
-    if (ok) ref.invalidate(profileProvider);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final pinned = ref.watch(meProvider).pinned;
     final q = _query.trim().toLowerCase();
 
     List<Widget> section(String title, String subtitle, String badgeLabel, Color badgeColor, ModuleGroup g) {
@@ -129,8 +112,6 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                   final card = _ModuleCard(
                     m: mod,
                     index: i,
-                    pinned: pinned.contains(mod.id),
-                    onPin: () => _togglePin(context, mod),
                   );
                   return DragTarget<String>(
                     onWillAcceptWithDetails: (d) =>
@@ -236,7 +217,6 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
         ),
         ...section('Yurt Yaşamı & Bilgi', 'Günlük yurt hizmetleri ve bilgiler', 'Bilgi', AppColors.official, ModuleGroup.official),
         ...section('Öğrenci Meydanı', 'Topluluk & öğrenci yaşam kartları', 'Öğrenci', AppColors.community, ModuleGroup.square),
-        ...section('Kişisel Araçlar', 'Yalnızca senin görebildiğin takip araçları', 'Kişisel', AppColors.neutral, ModuleGroup.personal),
         const SliverToBoxAdapter(child: SizedBox(height: 84)),
       ]),
     );
@@ -244,60 +224,44 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
 }
 
 class _ModuleCard extends StatelessWidget {
-  const _ModuleCard({required this.m, required this.index, required this.pinned, required this.onPin});
+  const _ModuleCard({required this.m, required this.index});
   final ModuleDef m;
   final int index;
-  final bool pinned;
-  final VoidCallback onPin;
 
   @override
   Widget build(BuildContext context) {
     final accessLabel = switch (m.group) {
       ModuleGroup.official => m.id == 'canteen' ? 'Bilgi' : 'Resmi',
       ModuleGroup.square => 'Öğrenci',
-      ModuleGroup.personal => 'Kişisel',
     };
     return AuraCard(
       tint: m.color,
       variant: index,
       onTap: () => m.open(context),
-      child: Stack(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 11),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(color: m.color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(11)),
-                  child: Icon(m.icon, color: m.color, size: 20),
-                ),
-                const SizedBox(width: 6),
-                Flexible(child: Pill(accessLabel, color: m.color)),
-                const SizedBox(width: 22),
-              ]),
-              Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(m.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.2, height: 1.18)),
-                const SizedBox(height: 2),
-                Text(m.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedTextColor(context), fontSize: 11)),
-              ]),
-            ],
-          ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 11),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(color: m.color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(11)),
+                child: Icon(m.icon, color: m.color, size: 20),
+              ),
+              const SizedBox(width: 6),
+              Flexible(child: Pill(accessLabel, color: m.color)),
+            ]),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(m.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.2, height: 1.18)),
+              const SizedBox(height: 2),
+              Text(m.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedTextColor(context), fontSize: 11)),
+            ]),
+          ],
         ),
-        Positioned(
-          top: 2,
-          right: 2,
-          child: IconButton(
-            tooltip: pinned ? 'Sabitlemeyi kaldır' : 'Ana sayfaya sabitle',
-            visualDensity: VisualDensity.compact,
-            onPressed: onPin,
-            icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 18, color: pinned ? AppColors.apricot : mutedTextColor(context).withValues(alpha: 0.6)),
-          ),
-        ),
-      ]),
+      ),
     );
   }
 }

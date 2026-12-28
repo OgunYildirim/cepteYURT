@@ -123,16 +123,12 @@ class _PostsScreenState extends ConsumerState<PostsScreen> {
 
     return Scaffold(
       appBar: widget.embedded ? null : AppBar(title: Text(cfg.title)),
-      floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: widget.embedded ? 56 : 0),
-        child: FloatingActionButton.extended(
-          onPressed: () async {
-            await Navigator.push(context, MaterialPageRoute(builder: (_) => PostFormScreen(kind: widget.kind)));
-            ref.invalidate(postsProvider(widget.kind));
-          },
-          icon: const Icon(Icons.add),
-          label: const Text('İlan Ver'),
-        ),
+      floatingActionButton: CompactActionFab(
+        label: 'İlan Ver',
+        onPressed: () async {
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => PostFormScreen(kind: widget.kind)));
+          ref.invalidate(postsProvider(widget.kind));
+        },
       ),
       body: AsyncView<List<Post>>(
         value: posts,
@@ -593,7 +589,9 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                 ]),
               ),
             ],
-            const SizedBox(height: 20),
+            const SizedBox(height: 14),
+            const TrustScoreWarningBanner(),
+            const SizedBox(height: 14),
             FilledButton(onPressed: _busy ? null : _submit, child: const Text('Yayınla')),
           ]),
         ),

@@ -82,6 +82,7 @@ class MezatScreen extends ConsumerStatefulWidget {
 class _MezatScreenState extends ConsumerState<MezatScreen> {
   String? _listingType;
   String? _category;
+  String _scopeFilter = 'all';
   final _searchCtrl = TextEditingController();
   String _query = '';
   Timer? _searchDebounce;
@@ -94,42 +95,141 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
   }
 
   Future<void> _openCreateListing() async {
-    final created = await Navigator.push<bool>(
+    final createdVisibility = await Navigator.push<String>(
       context,
-      MaterialPageRoute(builder: (_) => const MezatFormScreen()),
+      MaterialPageRoute(builder: (_) => MezatFormScreen(initialVisibility: _scopeFilter)),
     );
-    if (created == true) ref.invalidate(mezatItemsProvider);
+    if (createdVisibility != null && mounted) {
+      ref.invalidate(mezatItemsProvider);
+      setState(() => _scopeFilter = createdVisibility);
+    }
   }
 
-  Future<void> _openCategorySheet() async {
-    final picked = await showModalBottomSheet<String?>(
+  Future<void> _openFilterSheet(String myDormName, String? myDormId, Dormitory? myDorm) async {
+    var draftScope = _scopeFilter;
+    var draftType = _listingType;
+    var draftCategory = _category;
+    final seedColor = ref.read(appearanceProvider).seedColor;
+    final genderVal = genderDormScopeValue(myDorm);
+    final genderLabel = genderDormScopeLabel(myDorm);
+
+    final applied = await showModalBottomSheet<bool>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Kategori Seç', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 10),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              ChoiceChip(
-                label: const Text('Tüm Kategoriler'),
-                selected: _category == null,
-                onSelected: (_) => Navigator.pop(c, '__ALL__'),
+      useSafeArea: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setSheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(children: [
+                    Icon(Icons.tune_rounded, color: seedColor, size: 20),
+                    const SizedBox(width: 8),
+                    const Text('Mezat Filtresi', style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800)),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () => setSheet(() {
+                        draftScope = 'all';
+                        draftType = null;
+                        draftCategory = null;
+                      }),
+                      child: const Text('Sıfırla'),
+                    ),
+                  ]),
+                  const SizedBox(height: 10),
+                  const Text('Yurt Kapsamı', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    ChoiceChip(
+                      avatar: const Icon(Icons.public_rounded, size: 16),
+                      label: const Text('Tüm Yurtlar'),
+                      showCheckmark: false,
+                      selected: draftScope == 'all',
+                      onSelected: (_) => setSheet(() => draftScope = 'all'),
+                    ),
+                    if (myDorm != null)
+                      ChoiceChip(
+                        avatar: Icon(myDorm.isFemale ? Icons.female_rounded : Icons.male_rounded, size: 16),
+                        label: Text(genderLabel),
+                        showCheckmark: false,
+                        selected: draftScope == genderVal,
+                        onSelected: (_) => setSheet(() => draftScope = genderVal),
+                      ),
+                    if (myDormId != null)
+                      ChoiceChip(
+                        avatar: const Icon(Icons.apartment_rounded, size: 16),
+                        label: Text(myDormName),
+                        showCheckmark: false,
+                        selected: draftScope == 'dorm',
+                        onSelected: (_) => setSheet(() => draftScope = 'dorm'),
+                      ),
+                  ]),
+                  const SizedBox(height: 14),
+                  const Text('İlan Türü', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    ChoiceChip(
+                      label: const Text('Tümü'),
+                      showCheckmark: false,
+                      selected: draftType == null,
+                      onSelected: (_) => setSheet(() => draftType = null),
+                    ),
+                    ChoiceChip(
+                      avatar: const Icon(Icons.sell_outlined, size: 16),
+                      label: const Text('Satılık'),
+                      showCheckmark: false,
+                      selected: draftType == 'satilik',
+                      onSelected: (_) => setSheet(() => draftType = 'satilik'),
+                    ),
+                    ChoiceChip(
+                      avatar: const Icon(Icons.timelapse_rounded, size: 16),
+                      label: const Text('Kiralık'),
+                      showCheckmark: false,
+                      selected: draftType == 'kiralik',
+                      onSelected: (_) => setSheet(() => draftType = 'kiralik'),
+                    ),
+                  ]),
+                  const SizedBox(height: 14),
+                  const Text('Kategori', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    ChoiceChip(
+                      label: const Text('Tüm Kategoriler'),
+                      showCheckmark: false,
+                      selected: draftCategory == null,
+                      onSelected: (_) => setSheet(() => draftCategory = null),
+                    ),
+                    for (final cat in mezatCategories)
+                      ChoiceChip(
+                        label: Text(cat),
+                        showCheckmark: false,
+                        selected: draftCategory == cat,
+                        onSelected: (_) => setSheet(() => draftCategory = cat),
+                      ),
+                  ]),
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(c, true),
+                    child: const Text('Uygula'),
+                  ),
+                ],
               ),
-              for (final cat in mezatCategories)
-                ChoiceChip(
-                  label: Text(cat),
-                  selected: _category == cat,
-                  onSelected: (_) => Navigator.pop(c, cat),
-                ),
-            ]),
-          ]),
+            ),
+          ),
         ),
       ),
     );
-    if (picked == null) return;
-    setState(() => _category = picked == '__ALL__' ? null : picked);
+    if (applied != true || !mounted) return;
+    setState(() {
+      _scopeFilter = draftScope;
+      _listingType = draftType;
+      _category = draftCategory;
+    });
   }
 
   @override
@@ -145,13 +245,17 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
 
     final itemsAsync = ref.watch(mezatItemsProvider);
     final dormMap = ref.watch(dormMapProvider);
+    final seedColor = ref.watch(appearanceProvider).seedColor;
+    final myDorm = me.dormitoryId != null ? dormMap[me.dormitoryId!] : null;
+    final myDormName = myDorm?.name ?? 'Benim Yurdum';
     final scheme = Theme.of(context).colorScheme;
     final muted = mutedTextColor(context);
     final border = subtleBorderColor(context);
+    final activeFilterCount = (_scopeFilter != 'all' ? 1 : 0) + (_listingType != null ? 1 : 0) + (_category != null ? 1 : 0);
 
     final body = Column(children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
         child: Row(children: [
           Expanded(
             child: TextField(
@@ -180,64 +284,90 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
           ),
           const SizedBox(width: 8),
           InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: _openCategorySheet,
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => _openFilterSheet(myDormName, me.dormitoryId, myDorm),
             child: Container(
               height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 13),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                color: _category != null
-                    ? scheme.primary.withValues(alpha: 0.12)
-                    : scheme.surface,
+                borderRadius: BorderRadius.circular(14),
+                gradient: activeFilterCount > 0
+                    ? LinearGradient(
+                        colors: [seedColor, Color.lerp(seedColor, Colors.black, 0.14)!],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      )
+                    : null,
+                color: activeFilterCount > 0 ? null : scheme.surface,
                 border: Border.all(
-                  color: _category != null ? scheme.primary : border,
+                  color: activeFilterCount > 0 ? seedColor : border,
                 ),
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(
                   Icons.tune_rounded,
-                  size: 18,
-                  color: _category != null ? scheme.primary : muted,
+                  size: 17,
+                  color: activeFilterCount > 0 ? Colors.white : muted,
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  _category ?? 'Filtre',
+                  'Filtre',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: _category != null ? scheme.primary : null,
+                    color: activeFilterCount > 0 ? Colors.white : null,
                   ),
                 ),
+                if (activeFilterCount > 0) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.24),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '$activeFilterCount',
+                      style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                ],
               ]),
             ),
           ),
         ]),
       ),
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
         child: Row(children: [
+          Icon(
+            switch (_scopeFilter) {
+              'dorm' => Icons.apartment_rounded,
+              'female_dorms' => Icons.female_rounded,
+              'male_dorms' => Icons.male_rounded,
+              _ => Icons.public_rounded,
+            },
+            size: 13.5,
+            color: seedColor,
+          ),
+          const SizedBox(width: 5),
           Expanded(
-            child: SegmentedButton<String>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: 'all', label: Text('Tümü')),
-                ButtonSegment(value: 'satilik', label: Text('Satılık')),
-                ButtonSegment(value: 'kiralik', label: Text('Kiralık')),
-              ],
-              selected: {_listingType ?? 'all'},
-              onSelectionChanged: (s) => setState(() => _listingType = s.first == 'all' ? null : s.first),
+            child: Text(
+              '${switch (_scopeFilter) {
+                'dorm' => myDormName,
+                'female_dorms' => 'Kız Yurtları',
+                'male_dorms' => 'Erkek Yurtları',
+                _ => 'Tüm Yurtlar',
+              }} • ${switch (_listingType) {
+                'satilik' => 'Satılık',
+                'kiralik' => 'Kiralık',
+                _ => 'Tümü',
+              }}${_category != null ? ' • $_category' : ''}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: muted),
             ),
           ),
-          if (_category != null) ...[
-            const SizedBox(width: 8),
-            IconButton(
-              tooltip: 'Kategori filtresini temizle',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => setState(() => _category = null),
-              icon: Icon(Icons.filter_alt_off_outlined, size: 20, color: muted),
-            ),
-          ],
         ]),
       ),
       Expanded(
@@ -246,6 +376,22 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
           onRetry: () => ref.invalidate(mezatItemsProvider),
           builder: (all) {
             final list = all.where((m) {
+              if (!canUserViewDormScope(
+                visibility: m.visibility,
+                targetDormId: m.dormitoryId,
+                ownerId: m.userId,
+                me: me,
+                myDorm: myDorm,
+              )) {
+                return false;
+              }
+              if (_scopeFilter == 'dorm') {
+                if (me.dormitoryId == null || m.visibility != 'dorm' || m.dormitoryId != me.dormitoryId) return false;
+              } else if (_scopeFilter == 'female_dorms' || _scopeFilter == 'male_dorms') {
+                if (m.visibility != _scopeFilter) return false;
+              } else {
+                if (m.visibility != 'all') return false;
+              }
               if (_listingType != null && m.listingType != _listingType) return false;
               if (_category != null && m.category != _category) return false;
               if (_query.isNotEmpty) {
@@ -257,22 +403,9 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
             }).toList();
 
             if (list.isEmpty) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const EmptyState(
-                      message: 'Seçilen filtrede Mezat ilanı bulunamadı.',
-                      icon: Icons.storefront_outlined,
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      onPressed: _openCreateListing,
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('İlk İlanı Sen Ver'),
-                    ),
-                  ]),
-                ),
+              return const EmptyState(
+                message: 'Seçilen filtrede Mezat ilanı bulunamadı.',
+                icon: Icons.storefront_outlined,
               );
             }
 
@@ -385,17 +518,9 @@ class _MezatScreenState extends ConsumerState<MezatScreen> {
                 Text('Sadece öğrencilere açık • Mesajlaşmalı iletişim', style: TextStyle(fontSize: 11, color: mutedTextColor(context))),
               ]),
             ),
-      floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: widget.embedded ? 56 : 0),
-        child: FloatingActionButton.extended(
-          backgroundColor: scheme.primary,
-          foregroundColor: Colors.white,
-          elevation: 3,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          onPressed: _openCreateListing,
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('İlan Ver', style: TextStyle(fontWeight: FontWeight.w700)),
-        ),
+      floatingActionButton: CompactActionFab(
+        label: 'İlan Ver',
+        onPressed: _openCreateListing,
       ),
       body: body,
     );
@@ -426,7 +551,8 @@ class _CategoryThumb extends StatelessWidget {
 }
 
 class MezatFormScreen extends ConsumerStatefulWidget {
-  const MezatFormScreen({super.key});
+  const MezatFormScreen({super.key, this.initialVisibility = 'all'});
+  final String initialVisibility;
   @override
   ConsumerState<MezatFormScreen> createState() => _MezatFormScreenState();
 }
@@ -438,6 +564,7 @@ class _MezatFormScreenState extends ConsumerState<MezatFormScreen> {
   String _listingType = 'satilik';
   String _category = mezatCategories.first;
   String _rentalPeriod = 'haftalik';
+  late String _visibility = widget.initialVisibility;
   List<PickedImage> _photos = [];
   bool _busy = false;
 
@@ -460,6 +587,9 @@ class _MezatFormScreenState extends ConsumerState<MezatFormScreen> {
 
     final me = ref.read(meProvider);
     if (!guardTrustAction(context, me.trustScore, actionLabel: 'Mezat ilanı açma')) return;
+    if (_visibility != 'all' && me.dormitoryId == null) {
+      return toast(context, 'Yurt bilgin bulunamadığı için Tüm Yurtlar seçilmeli.', error: true);
+    }
     setState(() => _busy = true);
     final ok = await run(
       context,
@@ -470,19 +600,26 @@ class _MezatFormScreenState extends ConsumerState<MezatFormScreen> {
             description: desc,
             price: price,
             rentalPeriod: _listingType == 'kiralik' ? _rentalPeriod : null,
-            dormId: ref.read(meProvider).dormitoryId,
+            dormId: me.dormitoryId,
+            visibility: _visibility,
             photos: _photos,
           ),
       success: 'Mezat ilanın yayınlandı',
     );
     if (mounted) {
       setState(() => _busy = false);
-      if (ok) Navigator.pop(context, true);
+      if (ok) Navigator.pop(context, _visibility);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final me = ref.watch(meProvider);
+    final dormMap = ref.watch(dormMapProvider);
+    final myDorm = me.dormitoryId != null ? dormMap[me.dormitoryId!] : null;
+    final myDormName = myDorm?.name ?? 'Benim Yurdum';
+    final genderVal = genderDormScopeValue(myDorm);
+    final genderLabel = genderDormScopeLabel(myDorm);
     final scheme = Theme.of(context).colorScheme;
     final muted = mutedTextColor(context);
     final border = subtleBorderColor(context);
@@ -535,6 +672,72 @@ class _MezatFormScreenState extends ConsumerState<MezatFormScreen> {
                 items: [for (final c in mezatCategories) DropdownMenuItem(value: c, child: Text(c))],
                 onChanged: (v) => setState(() => _category = v ?? mezatCategories.first),
               ),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Kimler Görebilsin?
+        AuraCard(
+          tint: accent,
+          variant: 3,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Kimler Görebilsin?', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: [
+                    const ButtonSegment(
+                      value: 'all',
+                      icon: Icon(Icons.public_rounded, size: 15),
+                      label: Text('Tümü', overflow: TextOverflow.ellipsis),
+                    ),
+                    ButtonSegment(
+                      value: genderVal,
+                      enabled: myDorm != null,
+                      icon: Icon(myDorm?.isFemale == true ? Icons.female_rounded : Icons.male_rounded, size: 15),
+                      label: Text(genderLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                    ButtonSegment(
+                      value: 'dorm',
+                      enabled: me.dormitoryId != null,
+                      icon: const Icon(Icons.apartment_rounded, size: 15),
+                      label: const Text('Yurdum', overflow: TextOverflow.ellipsis),
+                    ),
+                  ],
+                  selected: {_visibility},
+                  onSelectionChanged: (s) => setState(() => _visibility = s.first),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(
+                  switch (_visibility) {
+                    'dorm' => Icons.lock_outline_rounded,
+                    'female_dorms' => Icons.female_rounded,
+                    'male_dorms' => Icons.male_rounded,
+                    _ => Icons.public_rounded,
+                  },
+                  size: 16,
+                  color: muted,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    switch (_visibility) {
+                      'dorm' => 'Bu ilan yalnızca $myDormName öğrencilerine görünür; diğer yurt akışlarında yer almaz.',
+                      'female_dorms' => 'Bu ilan yalnızca Malatya’daki Kız Yurtları öğrencilerine görünür; erkek yurtlarında yer almaz.',
+                      'male_dorms' => 'Bu ilan yalnızca Malatya’daki Erkek Yurtları öğrencilerine görünür; kız yurtlarında yer almaz.',
+                      _ => 'Bu ilan Malatya’daki tüm yurtların ortak Mezat akışında yayınlanır.',
+                    },
+                    style: TextStyle(fontSize: 12, color: muted, height: 1.3),
+                  ),
+                ),
+              ]),
             ]),
           ),
         ),
@@ -667,7 +870,9 @@ class _MezatFormScreenState extends ConsumerState<MezatFormScreen> {
             ]),
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
+        const TrustScoreWarningBanner(),
+        const SizedBox(height: 14),
         FilledButton.icon(
           style: FilledButton.styleFrom(
             backgroundColor: accent,

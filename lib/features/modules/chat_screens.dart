@@ -104,13 +104,30 @@ class ConversationsScreen extends ConsumerWidget {
                     icon: Icons.chat_bubble_outline,
                   )
                 : RefreshIndicator(
-                    onRefresh: () async => ref.invalidate(conversationsProvider),
-                    child: ListView.separated(
+                    onRefresh: () async {
+                      ref.invalidate(conversationsProvider);
+                      ref.invalidate(chatSummariesProvider);
+                    },
+                    child: Builder(builder: (context) {
+                      final summaries = ref.watch(chatSummariesProvider).value ?? const <String, ChatSummary>{};
+                      final sorted = List<Conversation>.from(list)
+                        ..sort((a, b) {
+                          final aUnread = (summaries[a.id]?.unreadCount ?? 0) > 0;
+                          final bUnread = (summaries[b.id]?.unreadCount ?? 0) > 0;
+                          if (aUnread != bUnread) return aUnread ? -1 : 1;
+                          final aAt = summaries[a.id]?.lastMessageAt ?? a.createdAt;
+                          final bAt = summaries[b.id]?.lastMessageAt ?? b.createdAt;
+                          return bAt.compareTo(aAt);
+                        });
+                      return ListView.separated(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                      itemCount: list.length,
+                      itemCount: sorted.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 10),
                       itemBuilder: (_, i) {
-                        final c = list[i];
+                        final c = sorted[i];
+                        final summary = summaries[c.id];
+                        final unread = summary?.unreadCount ?? 0;
+                        final isUnread = unread > 0;
                         final resolvedPost = (c.kind == 'post' && c.refId != null)
                             ? ref.watch(_postRefProvider(c.refId!)).value
                             : null;
@@ -118,48 +135,104 @@ class ConversationsScreen extends ConsumerWidget {
                         final title = _cleanConversationTitle(c.title, meta.label);
                         final isDark = Theme.of(context).brightness == Brightness.dark;
                         final accentText = isDark ? Color.lerp(meta.color, Colors.white, 0.52)! : meta.color;
+                        final lastAt = summary?.lastMessageAt ?? c.createdAt;
                         return AuraCard(
-                          tint: meta.color,
+                          tint: isUnread ? AppColors.danger : meta.color,
                           variant: i,
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => ChatScreen(
-                                conversationId: c.id,
-                                title: c.title,
-                                kind: c.kind,
-                                refId: c.refId,
+                          onTap: () async {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => ChatScreen(
+                                  conversationId: c.id,
+                                  title: c.title,
+                                  kind: c.kind,
+                                  refId: c.refId,
+                                ),
                               ),
-                            ),
-                          ),
+                            );
+                            ref.invalidate(chatSummariesProvider);
+                          },
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               Row(children: [
-                                Container(
-                                  width: 38,
-                                  height: 38,
-                                  decoration: BoxDecoration(
-                                    color: meta.color.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(11),
-                                  ),
-                                  child: Icon(c.isGroup ? Icons.groups_outlined : meta.icon, color: accentText, size: 20),
+                                Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    Container(
+                                      width: 38,
+                                      height: 38,
+                                      decoration: BoxDecoration(
+                                        color: (isUnread ? AppColors.danger : meta.color).withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(11),
+                                      ),
+                                      child: Icon(c.isGroup ? Icons.groups_outlined : meta.icon, color: isUnread ? AppColors.danger : accentText, size: 20),
+                                    ),
+                                    if (isUnread)
+                                      Positioned(
+                                        top: -4,
+                                        right: -4,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.danger,
+                                            borderRadius: BorderRadius.circular(10),
+                                          ),
+                                          child: Text(
+                                            unread > 9 ? '9+' : '$unread',
+                                            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                     Row(children: [
                                       Pill(meta.label, color: meta.color),
+                                      if (isUnread) ...[
+                                        const SizedBox(width: 6),
+                                        Pill('$unread yeni', color: AppColors.danger),
+                                      ],
                                       const Spacer(),
-                                      Text(timeAgo(c.createdAt), style: TextStyle(fontSize: 11, color: muted)),
+                                      if (!isUnread) ...[
+                                        Icon(Icons.done_all_rounded, size: 14, color: muted),
+                                        const SizedBox(width: 3),
+                                      ],
+                                      Text(
+                                        timeAgo(lastAt),
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: isUnread ? FontWeight.w700 : FontWeight.w400,
+                                          color: isUnread ? AppColors.danger : muted,
+                                        ),
+                                      ),
                                     ]),
                                     const SizedBox(height: 5),
                                     Text(
                                       title,
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+                                      style: TextStyle(
+                                        fontWeight: isUnread ? FontWeight.w900 : FontWeight.w700,
+                                        fontSize: 14.5,
+                                      ),
                                     ),
+                                    if ((summary?.lastMessage ?? '').isNotEmpty) ...[
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        summary!.lastMessage!,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: isUnread ? FontWeight.w600 : FontWeight.w400,
+                                          color: isUnread ? Theme.of(context).colorScheme.onSurface : muted,
+                                        ),
+                                      ),
+                                    ],
                                   ]),
                                 ),
                               ]),
@@ -167,8 +240,12 @@ class ConversationsScreen extends ConsumerWidget {
                                 const SizedBox(height: 10),
                                 Row(children: [
                                   Text(
-                                    'Sohbeti açmak için karta dokun',
-                                    style: TextStyle(fontSize: 11.5, color: muted),
+                                    isUnread ? 'Okunmamış mesajın var' : 'Okundu • Sohbeti aç',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: isUnread ? FontWeight.w700 : FontWeight.w400,
+                                      color: isUnread ? AppColors.danger : muted,
+                                    ),
                                   ),
                                   const Spacer(),
                                   InkWell(
@@ -196,7 +273,8 @@ class ConversationsScreen extends ConsumerWidget {
                           ),
                         );
                       },
-                    ),
+                    );
+                    }),
                   ),
           ),
         ),
@@ -219,6 +297,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   final _c = TextEditingController();
   final _scroll = ScrollController();
   int _lastMsgCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (mounted) ref.read(chatReadMapProvider.notifier).markRead(widget.conversationId);
+    });
+  }
 
   @override
   void dispose() {
@@ -265,108 +351,137 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ? ref.watch(_postRefProvider(refId)).value
         : null;
     final meta = _kindMeta(context, kind, postKind: resolvedPost?.kind);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accentText = isDark ? Color.lerp(meta.color, Colors.white, 0.52)! : meta.color;
     final displayTitle = _cleanConversationTitle(widget.title ?? conv?.title, meta.label);
+    final seedColor = ref.watch(appearanceProvider).seedColor;
     final scheme = Theme.of(context).colorScheme;
     final muted = mutedTextColor(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [
-          PopupMenuButton<String>(
-            tooltip: 'Güvenlik ve şikayet',
-            icon: const Icon(Icons.more_vert),
-            onSelected: (v) async {
-              if (v == 'report_listing' && refId != null) {
-                final targetType = switch (kind) {
-                  'mezat' => 'mezat_item',
-                  'swap' => 'swap_listing',
-                  _ => 'community_post',
-                };
-                await reportDialog(context, ref, targetType, refId);
-              } else if (v == 'report_conv') {
-                await reportDialog(
-                  context,
-                  ref,
-                  otherSenderId != null ? 'user' : 'message',
-                  otherSenderId ?? widget.conversationId,
-                );
-              } else if (v == 'block_user' && otherSenderId != null) {
-                final blockedNow = await blockUserDialog(
-                  context,
-                  ref,
-                  userId: otherSenderId,
-                  displayName: people[otherSenderId]?.name,
-                );
-                if (blockedNow && context.mounted) Navigator.pop(context);
-              }
-            },
-            itemBuilder: (_) => [
-              if (refId != null)
-                const PopupMenuItem(
-                  value: 'report_listing',
-                  child: Row(children: [
-                    Icon(Icons.report_gmailerrorred_outlined, size: 18),
-                    SizedBox(width: 8),
-                    Text('İlanı Şikayet Et'),
-                  ]),
-                ),
-              const PopupMenuItem(
-                value: 'report_conv',
-                child: Row(children: [
-                  Icon(Icons.flag_outlined, size: 18),
-                  SizedBox(width: 8),
-                  Text('Kullanıcıyı / Sohbeti Şikayet Et'),
-                ]),
-              ),
-              if (otherSenderId != null) ...[
-                const PopupMenuDivider(),
-                const PopupMenuItem(
-                  value: 'block_user',
-                  child: Row(children: [
-                    Icon(Icons.block_outlined, size: 18, color: AppColors.danger),
-                    SizedBox(width: 8),
-                    Text('Kullanıcıyı Engelle', style: TextStyle(color: AppColors.danger)),
-                  ]),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
       body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-          child: AuraCard(
-            tint: meta.color,
-            variant: 0,
-            onTap: refId == null ? null : () => _openListingByRef(context, ref, kind, refId),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 18, 12, 10),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Pill(meta.label, color: meta.color, icon: meta.icon),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      displayTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+        AuraHeader(
+          style: AuraStyle.diagonalGlow,
+          seedColor: seedColor,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                const BackButton(color: Colors.white),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(meta.icon, size: 13, color: Colors.white),
+                    const SizedBox(width: 4),
+                    Text(
+                      meta.label,
+                      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                    ),
+                  ]),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    displayTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16.5,
                     ),
                   ),
-                  if (refId != null)
-                    Text('İlana Git →', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: accentText)),
-                ]),
-                const SizedBox(height: 4),
-                Text(
-                  'Güvenliğin için kişisel bilgilerini yalnızca güvendiğin kişilerle paylaş.',
-                  style: TextStyle(fontSize: 11, color: muted),
+                ),
+                if (refId != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => _openListingByRef(context, ref, kind, refId),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+                        ),
+                        child: const Text(
+                          'İlana Git →',
+                          style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ),
+                PopupMenuButton<String>(
+                  tooltip: 'Güvenlik ve şikayet',
+                  icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
+                  onSelected: (v) async {
+                    if (v == 'report_listing' && refId != null) {
+                      final targetType = switch (kind) {
+                        'mezat' => 'mezat_item',
+                        'swap' => 'swap_listing',
+                        _ => 'community_post',
+                      };
+                      await reportDialog(context, ref, targetType, refId);
+                    } else if (v == 'report_conv') {
+                      await reportDialog(
+                        context,
+                        ref,
+                        otherSenderId != null ? 'user' : 'message',
+                        otherSenderId ?? widget.conversationId,
+                      );
+                    } else if (v == 'block_user' && otherSenderId != null) {
+                      final blockedNow = await blockUserDialog(
+                        context,
+                        ref,
+                        userId: otherSenderId,
+                        displayName: people[otherSenderId]?.name,
+                      );
+                      if (blockedNow && context.mounted) Navigator.pop(context);
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    if (refId != null)
+                      const PopupMenuItem(
+                        value: 'report_listing',
+                        child: Row(children: [
+                          Icon(Icons.report_gmailerrorred_outlined, size: 18),
+                          SizedBox(width: 8),
+                          Text('İlanı Şikayet Et'),
+                        ]),
+                      ),
+                    const PopupMenuItem(
+                      value: 'report_conv',
+                      child: Row(children: [
+                        Icon(Icons.flag_outlined, size: 18),
+                        SizedBox(width: 8),
+                        Text('Kullanıcıyı / Sohbeti Şikayet Et'),
+                      ]),
+                    ),
+                    if (otherSenderId != null) ...[
+                      const PopupMenuDivider(),
+                      const PopupMenuItem(
+                        value: 'block_user',
+                        child: Row(children: [
+                          Icon(Icons.block_outlined, size: 18, color: AppColors.danger),
+                          SizedBox(width: 8),
+                          Text('Kullanıcıyı Engelle', style: TextStyle(color: AppColors.danger)),
+                        ]),
+                      ),
+                    ],
+                  ],
                 ),
               ]),
-            ),
+              Padding(
+                padding: const EdgeInsets.only(left: 14, right: 10),
+                child: Text(
+                  'Güvenliğin için kişisel bilgilerini yalnızca güvendiğin kişilerle paylaş.',
+                  style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.78)),
+                ),
+              ),
+            ],
           ),
         ),
         Expanded(
@@ -377,7 +492,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               if (list.length != _lastMsgCount) {
                 final initial = _lastMsgCount == 0;
                 _lastMsgCount = list.length;
-                if (list.isNotEmpty) _scrollToBottom(animated: !initial);
+                if (list.isNotEmpty) {
+                  _scrollToBottom(animated: !initial);
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) ref.read(chatReadMapProvider.notifier).markRead(widget.conversationId);
+                  });
+                }
               }
               if (list.isEmpty) return const EmptyState(message: 'İlk mesajı sen yaz.', icon: Icons.chat_outlined);
               return ListView.builder(

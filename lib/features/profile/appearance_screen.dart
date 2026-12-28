@@ -143,14 +143,14 @@ class AppearanceScreen extends ConsumerWidget {
             if (i > 0) const SizedBox(width: 8),
             Expanded(
               child: InkWell(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(uiRadiusFor(appearance.uiStyle)),
                 onTap: () => ref.read(appearanceProvider.notifier).setTextScale(sizes[i].$2),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 160),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   decoration: BoxDecoration(
                     color: scheme.surface,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(uiRadiusFor(appearance.uiStyle)),
                     border: Border.all(
                       color: (sizes[i].$2 - appearance.textScale).abs() < 0.02 ? scheme.primary : border,
                       width: (sizes[i].$2 - appearance.textScale).abs() < 0.02 ? 1.8 : 1,
@@ -181,14 +181,14 @@ class AppearanceScreen extends ConsumerWidget {
             if (i > 0) const SizedBox(width: 10),
             Expanded(
               child: InkWell(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(uiRadiusFor(appearance.uiStyle)),
                 onTap: () => ref.read(appearanceProvider.notifier).setUiStyle(styles[i].$2),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 160),
                   padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
                   decoration: BoxDecoration(
                     color: scheme.surface,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(uiRadiusFor(appearance.uiStyle)),
                     border: Border.all(
                       color: appearance.uiStyle == styles[i].$2 ? scheme.primary : border,
                       width: appearance.uiStyle == styles[i].$2 ? 1.8 : 1,

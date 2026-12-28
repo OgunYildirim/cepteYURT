@@ -9,7 +9,6 @@ import 'package:malatya_yurt/data/demo_backend.dart';
 import 'package:malatya_yurt/data/monthly_menus.dart';
 import 'package:malatya_yurt/data/providers.dart';
 import 'package:malatya_yurt/features/admin/admin_content_tab.dart';
-import 'package:malatya_yurt/features/auth/staff_login_screen.dart';
 import 'package:malatya_yurt/features/modules.dart';
 import 'package:malatya_yurt/features/modules/dorm_locations_screen.dart';
 import 'package:malatya_yurt/features/modules/duty_pharmacies_screen.dart';
@@ -19,6 +18,7 @@ import 'package:malatya_yurt/features/modules/mezat_screens.dart';
 import 'package:malatya_yurt/features/square/square_screen.dart';
 import 'package:malatya_yurt/main.dart';
 import 'package:malatya_yurt/models/models.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void _expectNoDemoLabels() {
   expect(find.textContaining('DEMO', findRichText: true), findsNothing);
@@ -31,6 +31,10 @@ void _expectNoDemoLabels() {
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('tr_TR');
+  });
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
   });
 
   test('GsbWifiService SSID ve Malatya konum sınırlarını doğru doğrular', () {
@@ -100,44 +104,14 @@ void main() {
     await tester.tap(find.text('Çıkış Yap'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Çıkış Yap'));
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
+    expect(find.text('cepteYURT'), findsOneWidget);
 
-    // 4. Personel girişi ekranı (LoginScreen üzerinde buton yok; rota ile açılır)
-    tester.state<NavigatorState>(find.byType(Navigator).first).push(
-          MaterialPageRoute(builder: (_) => const StaffLoginScreen()),
-        );
-    await tester.pumpAndSettle();
-    expect(find.text('cepteYURT Yönetim'), findsOneWidget);
-    expect(find.text('GSB Wi-Fi ve Malatya Konumu Gerekli'), findsNothing);
-    _expectNoDemoLabels();
-
-    await tester.enterText(find.byType(TextField).at(0), 'memur.ilhanakinci');
-    await tester.enterText(find.byType(TextField).at(1), 'memur123');
-    await tester.tap(find.widgetWithText(FilledButton, 'Kurumsal Giriş Yap'));
-    await tester.pumpAndSettle();
-
-    // İzole 3 sekmeli Yurt Memuru Paneli
-    expect(find.text('Gelen Talepler'), findsOneWidget);
-    expect(find.text('Talepler'), findsOneWidget);
-    expect(find.text('Duyuru & Tesis'), findsOneWidget);
-    expect(find.text('Yemek & Kantin'), findsOneWidget);
-    expect(find.text('Yetki & Rol'), findsNothing);
-    _expectNoDemoLabels();
-
-    // Memur panelinden çıkış (AppBar üç nokta menüsü)
-    await tester.tap(find.byType(PopupMenuButton<String>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Çıkış yap'));
-    await tester.pumpAndSettle();
-
-    // 5. Yönetici girişi: kullanıcı adı + şifre → 4 sekmeli AdminShell ve 7 yurt
-    tester.state<NavigatorState>(find.byType(Navigator).first).push(
-          MaterialPageRoute(builder: (_) => const StaffLoginScreen()),
-        );
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(0), 'yonetici');
+    // 4. Yönetici girişi: kullanıcı adı + şifre → 4 sekmeli AdminShell ve 7 yurt
+    await tester.enterText(find.byType(TextField).at(0), 'admin');
     await tester.enterText(find.byType(TextField).at(1), 'admin123');
-    await tester.tap(find.widgetWithText(FilledButton, 'Kurumsal Giriş Yap'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Giriş Yap'));
     await tester.pumpAndSettle();
 
     expect(find.text('Genel Bakış & İstatistik'), findsOneWidget);
@@ -265,7 +239,7 @@ void main() {
   });
 
   testWidgets('MealsScreen günlük yorumlar saatine göre açılır, eklenir/silinir ve gece gizlenir', (WidgetTester tester) async {
-    DemoBackend.instance.currentRole = UserRole.student;
+    DemoBackend.instance.signInStudentDemo(email: 'ogun.yildirim@inonu.edu.tr', password: 'herhangisifre');
     final today = DateTime.now();
 
     // 1. 09:00 → Kahvaltı yorumları açık, akşam yorumları kapalı ve gizli
@@ -363,15 +337,15 @@ void main() {
   });
 
   testWidgets('Toplu Forum memura kapalıdır; doğrulama kısıtı olmadan form/anonim form ve kalıcı anonim yorum çalışır', (WidgetTester tester) async {
-    // 1. Yurt Memuru erişimi engelli
-    DemoBackend.instance.currentRole = UserRole.staff;
+    // 1. Yönetici erişimi engelli
+    DemoBackend.instance.currentRole = UserRole.admin;
     await tester.pumpWidget(
       ProviderScope(
-        key: const ValueKey('staff-forum'),
+        key: const ValueKey('admin-forum'),
         retry: (_, _) => null,
         overrides: [
           demoModeProvider.overrideWith(() => _FixedBoolNotifier(true)),
-          meProvider.overrideWithValue(DemoBackend.instance.staffProfile),
+          meProvider.overrideWithValue(DemoBackend.instance.adminProfile),
         ],
         child: const MaterialApp(home: ForumScreen()),
       ),
@@ -478,8 +452,8 @@ void main() {
     await tester.enterText(find.byType(TextField).at(1), 'Etüt odası bugün açık mı?');
     final formScroll = find.descendant(of: find.byType(ForumFormScreen), matching: find.byType(Scrollable)).first;
     final myDormOption = find.descendant(
-      of: find.byType(SegmentedButton<bool>),
-      matching: find.textContaining('Sadece '),
+      of: find.byType(SegmentedButton<String>),
+      matching: find.text('Yurdum'),
     );
     await tester.scrollUntilVisible(myDormOption, 200, scrollable: formScroll);
     await tester.ensureVisible(myDormOption);
@@ -515,15 +489,15 @@ void main() {
   });
 
   testWidgets('Mezat memura kapalıdır; telefon olmadan ilan açılır ve mesajlaşma başlatılır', (WidgetTester tester) async {
-    // 1. Memur erişemez
-    DemoBackend.instance.currentRole = UserRole.staff;
+    // 1. Yönetici erişemez
+    DemoBackend.instance.currentRole = UserRole.admin;
     await tester.pumpWidget(
       ProviderScope(
-        key: const ValueKey('staff-mezat'),
+        key: const ValueKey('admin-mezat'),
         retry: (_, _) => null,
         overrides: [
           demoModeProvider.overrideWith(() => _FixedBoolNotifier(true)),
-          meProvider.overrideWithValue(DemoBackend.instance.staffProfile),
+          meProvider.overrideWithValue(DemoBackend.instance.adminProfile),
         ],
         child: const MaterialApp(home: MezatScreen()),
       ),

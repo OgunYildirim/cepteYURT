@@ -9,7 +9,6 @@ import '../../data/providers.dart';
 import '../auth/profile_setup_screen.dart';
 import 'appearance_screen.dart';
 import '../modules/chat_screens.dart';
-import '../modules/leave_screen.dart';
 import '../modules/notifications_screen.dart';
 import '../modules/posts_screens.dart';
 import '../modules/swap_screens.dart';
@@ -324,7 +323,6 @@ class ProfileScreen extends ConsumerWidget {
                 (Icons.sell_outlined, 'İlanlarım', AppColors.apricot, () => _push(context, const MyPostsScreen())),
                 (Icons.chat_bubble_outline, 'Sohbetlerim', cardBase, () => _push(context, const ConversationsScreen())),
                 (Icons.notifications_outlined, 'Bildirimler', AppColors.danger, () => _push(context, const NotificationsScreen())),
-                (Icons.event_available_outlined, 'İzin Sayacı & Notlar', AppColors.success, () => _push(context, const LeaveScreen())),
               ];
               final cardWidth = (constraints.maxWidth - (cols - 1) * 10) / cols;
               return Wrap(

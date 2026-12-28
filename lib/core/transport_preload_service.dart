@@ -39,6 +39,26 @@ class TransportPreloadService {
     liveArrivals = arrivals;
     liveVehiclesByVariant = vehiclesByVariant;
     liveUpdatedAt = DateTime.now();
+    _ensureLivePoller();
+  }
+
+  Timer? _livePoller;
+
+  void _ensureLivePoller() {
+    if (_livePoller?.isActive ?? false) return;
+    _livePoller = Timer.periodic(const Duration(seconds: 15), (_) => pollNearestLiveNow());
+  }
+
+  /// Android WebView arka plan zamanlayıcı kısıtlamasına takılmadan 15 sn'de bir doğrudan HTTP ile taze veri çeker.
+  Future<void> pollNearestLiveNow() async {
+    final stop = nearestStop;
+    if (!isOnline || stop == null || !MotasDirectApi.hasArrivalsTemplate) return;
+    final fresh = await MotasDirectApi.fetchArrivals(stop.id);
+    if (fresh != null) {
+      prewarmedStopId = stop.id;
+      liveArrivals = fresh;
+      liveUpdatedAt = DateTime.now();
+    }
   }
 
   Future<void>? _inFlight;

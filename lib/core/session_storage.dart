@@ -89,8 +89,6 @@ class SessionStorage {
     switch (session.role) {
       case UserRole.student:
         b.studentProfile = session.profile;
-      case UserRole.staff:
-        b.staffProfile = session.profile;
       case UserRole.admin:
         b.adminProfile = session.profile;
     }

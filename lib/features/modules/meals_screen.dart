@@ -96,32 +96,59 @@ class _DailyMenuTabState extends ConsumerState<_DailyMenuTab> {
               controller: _dayScroll,
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              itemCount: daysInMonth,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (_, i) {
-                final d = firstOfMonth.add(Duration(days: i));
-                final sel = i == selectedIndex;
-                final isToday = d == today;
-                return InkWell(
-                  onTap: () => setState(() => _day = i),
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    width: 56,
-                    decoration: BoxDecoration(
-                      color: sel ? AppColors.primary : Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: isToday && !sel ? AppColors.primary : Colors.black.withValues(alpha: 0.06),
-                        width: isToday && !sel ? 1.5 : 1,
+            itemCount: daysInMonth,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (_, i) {
+              final d = firstOfMonth.add(Duration(days: i));
+              final sel = i == selectedIndex;
+              final isToday = d == today;
+              final scheme = Theme.of(context).colorScheme;
+              final isDark = Theme.of(context).brightness == Brightness.dark;
+              final muted = mutedTextColor(context);
+              final bgColor = sel
+                  ? scheme.primary
+                  : (isDark ? scheme.surfaceContainerHigh : scheme.surface);
+              final borderColor = sel
+                  ? scheme.primary
+                  : isToday
+                      ? scheme.primary
+                      : scheme.outlineVariant.withValues(alpha: isDark ? 0.45 : 0.7);
+              return InkWell(
+                onTap: () => setState(() => _day = i),
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  width: 56,
+                  decoration: BoxDecoration(
+                    color: bgColor,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: borderColor,
+                      width: isToday && !sel ? 1.5 : 1,
+                    ),
+                  ),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Text(
+                      isToday ? 'Bugün' : fmtWeekday(d),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: (sel || isToday) ? FontWeight.w700 : FontWeight.w500,
+                        color: sel
+                            ? scheme.onPrimary.withValues(alpha: 0.85)
+                            : (isToday ? scheme.primary : muted),
                       ),
                     ),
-                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Text(isToday ? 'Bugün' : fmtWeekday(d), style: TextStyle(fontSize: 11, color: sel ? Colors.white70 : Colors.black54)),
-                      Text('${d.day}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: sel ? Colors.white : null)),
-                    ]),
-                  ),
-                );
-              },
+                    Text(
+                      '${d.day}',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: sel ? scheme.onPrimary : scheme.onSurface,
+                      ),
+                    ),
+                  ]),
+                ),
+              );
+            },
             ),
           ),
           Padding(

@@ -445,53 +445,6 @@ class CoreRepo {
     }
   }
 
-  Future<void> inviteStaff({
-    required String email,
-    required String role,
-    String? username,
-    String? dormId,
-    String? fullName,
-  }) async {
-    final normUser = username?.trim().toLowerCase();
-    final cleanUser = (normUser == null || normUser.isEmpty) ? null : normUser;
-    if (isDemo) {
-      demo!.staffInvites.removeWhere((i) => i.email.toLowerCase() == email.toLowerCase());
-      demo!.staffInvites.insert(
-        0,
-        StaffInvite(
-          email: email,
-          username: cleanUser,
-          role: roleFrom(role),
-          dormitoryId: dormId,
-          fullName: fullName,
-          createdAt: DateTime.now(),
-        ),
-      );
-      return;
-    }
-    await c.from('staff_invites').upsert({
-      'email': email,
-      'username': cleanUser,
-      'role': role,
-      'dormitory_id': dormId,
-      'full_name': fullName,
-    });
-  }
-
-  Future<List<StaffInvite>> staffInvites() async {
-    if (isDemo) return List<StaffInvite>.from(demo!.staffInvites);
-    final r = await c.from('staff_invites').select().order('created_at', ascending: false);
-    return _rows(r).map(StaffInvite.fromJson).toList();
-  }
-
-  Future<void> deleteStaffInvite(String email) async {
-    if (isDemo) {
-      demo!.staffInvites.removeWhere((i) => i.email.toLowerCase() == email.toLowerCase());
-      return;
-    }
-    await c.from('staff_invites').delete().eq('email', email);
-  }
-
   Future<List<Profile>> adminProfiles() async {
     if (isDemo) return List<Profile>.from(demo!.managedUsers);
     final r = await c.from('profiles').select().order('created_at', ascending: false);
@@ -2014,6 +1967,80 @@ class CommunityRepo {
     await c.from('messages').insert({'conversation_id': conversationId, 'sender_id': uid, 'body': body});
   }
 
+  Stream<void> watchMessageEvents() {
+    if (isDemo) return demo!.messageEvents;
+    return c
+        .from('messages')
+        .stream(primaryKey: ['id'])
+        .order('created_at', ascending: false)
+        .limit(1)
+        .map((_) {});
+  }
+
+  Future<Map<String, ChatSummary>> chatSummaries(
+    List<Conversation> convs,
+    Map<String, DateTime> lastReadMap,
+  ) async {
+    if (convs.isEmpty) return const {};
+    final out = <String, ChatSummary>{};
+    if (isDemo) {
+      for (final conv in convs) {
+        final msgs = List<ChatMessage>.from(demo!.messagesByConv[conv.id] ?? const [])
+          ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        final lastRead = lastReadMap[conv.id];
+        final unread = msgs.where((m) {
+          if (m.senderId == uid) return false;
+          if (lastRead == null) return true;
+          return m.createdAt.toUtc().isAfter(lastRead.toUtc());
+        }).length;
+        final last = msgs.lastOrNull;
+        out[conv.id] = ChatSummary(
+          conversationId: conv.id,
+          unreadCount: unread,
+          lastMessage: last?.body,
+          lastMessageAt: last?.createdAt,
+          lastSenderId: last?.senderId,
+        );
+      }
+      return out;
+    }
+
+    try {
+      final convIds = convs.map((e) => e.id).toList();
+      final r = await c
+          .from('messages')
+          .select('conversation_id, sender_id, body, created_at')
+          .inFilter('conversation_id', convIds)
+          .order('created_at', ascending: false);
+      final rows = _rows(r);
+      final unreadByConv = <String, int>{};
+      final lastByConv = <String, Map<String, dynamic>>{};
+      for (final row in rows) {
+        final cid = row['conversation_id']?.toString();
+        if (cid == null) continue;
+        lastByConv.putIfAbsent(cid, () => row);
+        final senderId = row['sender_id']?.toString();
+        if (senderId == uid) continue;
+        final createdAt = DateTime.tryParse(row['created_at']?.toString() ?? '')?.toUtc();
+        final lastRead = lastReadMap[cid]?.toUtc();
+        if (createdAt != null && (lastRead == null || createdAt.isAfter(lastRead))) {
+          unreadByConv[cid] = (unreadByConv[cid] ?? 0) + 1;
+        }
+      }
+      for (final conv in convs) {
+        final last = lastByConv[conv.id];
+        out[conv.id] = ChatSummary(
+          conversationId: conv.id,
+          unreadCount: unreadByConv[conv.id] ?? 0,
+          lastMessage: last?['body']?.toString(),
+          lastMessageAt: last != null ? DateTime.tryParse(last['created_at']?.toString() ?? '')?.toLocal() : null,
+          lastSenderId: last?['sender_id']?.toString(),
+        );
+      }
+    } catch (_) {}
+    return out;
+  }
+
   // ---- Mekanlar
   Future<List<Place>> places() async {
     if (isDemo) {
@@ -2137,6 +2164,7 @@ class CommunityRepo {
           avgRating: 5,
           voteCount: 1,
           myRating: 5,
+          createdBy: uid,
         ),
       );
       return;
@@ -2250,12 +2278,19 @@ class CommunityRepo {
     return msg.contains('is_anonymous') && (msg.contains('pgrst204') || msg.contains('42703') || msg.contains('column'));
   }
 
+  bool _isMissingVisibilityColumn(Object e) {
+    if (e is! PostgrestException) return false;
+    final msg = '${e.code ?? ''} ${e.message} ${e.details ?? ''}'.toLowerCase();
+    return msg.contains('visibility') && (msg.contains('pgrst204') || msg.contains('42703') || msg.contains('column'));
+  }
+
   Future<ForumTopic> createForumTopic({
     required String category,
     required String title,
     required String body,
     required int durationDays,
     String? dormId,
+    String visibility = 'all',
     bool isAnonymous = false,
   }) async {
     final days = durationDays.clamp(1, maxForumDurationDays);
@@ -2266,6 +2301,7 @@ class CommunityRepo {
         id: 'ft-${_uuid.v4()}',
         userId: uid,
         dormitoryId: dormId,
+        visibility: visibility,
         category: category,
         title: title.trim(),
         body: body.trim(),
@@ -2281,6 +2317,7 @@ class CommunityRepo {
     final payload = <String, dynamic>{
       'user_id': uid,
       'dormitory_id': ?dormId,
+      'visibility': visibility,
       'category': category,
       'title': title.trim(),
       'body': body.trim(),
@@ -2291,11 +2328,12 @@ class CommunityRepo {
       final r = await c.from('forum_topics').insert(payload).select().single();
       return ForumTopic.fromJson(r);
     } on PostgrestException catch (e) {
-      if (_isMissingForumAnonColumn(e)) {
-        if (isAnonymous) {
+      if (_isMissingForumAnonColumn(e) || _isMissingVisibilityColumn(e)) {
+        if (_isMissingForumAnonColumn(e) && isAnonymous) {
           throw Exception('Anonim form açabilmek için Supabase 0008 forum güncellemesi uygulanmalıdır.');
         }
         payload.remove('is_anonymous');
+        payload.remove('visibility');
         final r = await c.from('forum_topics').insert(payload).select().single();
         return ForumTopic.fromJson(r);
       }
@@ -2507,6 +2545,7 @@ class CommunityRepo {
     required double price,
     String? rentalPeriod,
     String? dormId,
+    String visibility = 'all',
     List<PickedImage> photos = const [],
   }) async {
     if (listingType == 'kiralik' && (rentalPeriod == null || rentalPeriod.isEmpty)) {
@@ -2520,6 +2559,7 @@ class CommunityRepo {
           id: id,
           userId: uid,
           dormitoryId: dormId,
+          visibility: visibility,
           listingType: listingType,
           category: category,
           title: title.trim(),
@@ -2538,9 +2578,10 @@ class CommunityRepo {
       await c.storage.from('post-images').uploadBinary(path, p.bytes);
       urls.add(c.storage.from('post-images').getPublicUrl(path));
     }
-    final row = await c.from('mezat_items').insert({
+    final payload = <String, dynamic>{
       'user_id': uid,
       'dormitory_id': dormId,
+      'visibility': visibility,
       'listing_type': listingType,
       'category': category.trim().isEmpty ? 'Diğer' : category.trim(),
       'title': title.trim(),
@@ -2548,8 +2589,18 @@ class CommunityRepo {
       'price': price,
       'rental_period': listingType == 'kiralik' ? rentalPeriod : null,
       'photo_urls': urls,
-    }).select('id').single();
-    return row['id'].toString();
+    };
+    try {
+      final row = await c.from('mezat_items').insert(payload).select('id').single();
+      return row['id'].toString();
+    } on PostgrestException catch (e) {
+      if (_isMissingVisibilityColumn(e)) {
+        payload.remove('visibility');
+        final row = await c.from('mezat_items').insert(payload).select('id').single();
+        return row['id'].toString();
+      }
+      rethrow;
+    }
   }
 
   Future<void> deleteMezatItem(String itemId) async {
@@ -2645,12 +2696,72 @@ class CommunityRepo {
     });
   }
 
+  String? _resolveDemoTargetOwner(String targetType, String targetId) {
+    final d = demo!;
+    return switch (targetType) {
+      'user' => targetId,
+      'place' => d.places.where((e) => e.id == targetId).firstOrNull?.createdBy,
+      'forum_topic' => d.forumTopics.where((e) => e.id == targetId).firstOrNull?.userId,
+      'forum_comment' => d.forumCommentsByTopic.values
+          .expand((list) => list)
+          .where((e) => e.id == targetId)
+          .firstOrNull
+          ?.userId,
+      'mezat_item' => d.mezatItems.where((e) => e.id == targetId).firstOrNull?.userId,
+      'community_post' => d.posts.where((e) => e.id == targetId).firstOrNull?.userId,
+      'swap_listing' => d.swapListings.where((e) => e.id == targetId).firstOrNull?.userId,
+      'meal_comment' => d.mealComments.where((e) => e.id == targetId).firstOrNull?.userId,
+      _ => null,
+    };
+  }
+
   Future<List<ModerationReport>> moderationReports() async {
     if (isDemo) {
-      return demo!.reports.map(ModerationReport.fromJson).toList();
+      return demo!.reports.map((raw) {
+        final rep = ModerationReport.fromJson(raw);
+        final owner = rep.reportedUserId ?? _resolveDemoTargetOwner(rep.targetType, rep.targetId);
+        return owner != null ? rep.copyWith(reportedUserId: owner) : rep;
+      }).toList();
     }
     final r = await c.from('reports').select().order('created_at', ascending: false);
-    return _rows(r).map(ModerationReport.fromJson).toList();
+    final list = _rows(r).map(ModerationReport.fromJson).toList();
+
+    // Hedef içerik sahiplerini toplu çöz (Admin panelinde şikayet edilen kişiyi göstermek için)
+    final ownerByKey = <String, String>{};
+    Future<void> lookup(String type, String table, String col) async {
+      final ids = list.where((e) => e.targetType == type && e.reportedUserId == null).map((e) => e.targetId).toSet().toList();
+      if (ids.isEmpty) return;
+      try {
+        final rows = await c.from(table).select('id, $col').inFilter('id', ids);
+        for (final row in _rows(rows)) {
+          final id = row['id']?.toString();
+          final owner = row[col]?.toString();
+          if (id != null && owner != null) ownerByKey['$type:$id'] = owner;
+        }
+      } catch (_) {}
+    }
+
+    await Future.wait([
+      lookup('place', 'places', 'created_by'),
+      lookup('forum_topic', 'forum_topics', 'user_id'),
+      lookup('forum_comment', 'forum_comments', 'user_id'),
+      lookup('mezat_item', 'mezat_items', 'user_id'),
+      lookup('community_post', 'community_posts', 'user_id'),
+      lookup('swap_listing', 'swap_listings', 'user_id'),
+      lookup('meal_comment', 'meal_comments', 'user_id'),
+    ]);
+
+    return [
+      for (final rep in list)
+        if (rep.reportedUserId != null)
+          rep
+        else if (rep.targetType == 'user')
+          rep.copyWith(reportedUserId: rep.targetId)
+        else if (ownerByKey.containsKey('${rep.targetType}:${rep.targetId}'))
+          rep.copyWith(reportedUserId: ownerByKey['${rep.targetType}:${rep.targetId}'])
+        else
+          rep,
+    ];
   }
 
   Future<void> resolveReport(ModerationReport r, {required bool removeTarget}) async {

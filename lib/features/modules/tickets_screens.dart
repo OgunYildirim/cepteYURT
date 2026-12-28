@@ -320,7 +320,7 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
                     child: ListTile(
                       leading: Icon(e.isStaff ? Icons.support_agent : Icons.person_outline, color: e.isStaff ? Theme.of(context).colorScheme.primary : mutedTextColor(context)),
                       title: Text(e.message ?? e.status.label),
-                      subtitle: Text('${e.isStaff ? 'Yurt Memuru' : 'Öğrenci'} • ${e.status.label} • ${fmtDateTime(e.createdAt)}'),
+                      subtitle: Text('${e.isStaff ? 'Yönetici' : 'Öğrenci'} • ${e.status.label} • ${fmtDateTime(e.createdAt)}'),
                     ),
                   ),
                 ),

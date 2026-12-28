@@ -85,26 +85,7 @@ void main() {
     expect(await SessionStorage.load(), isNull);
   });
 
-  testWidgets('Kayıtlı personel ve yönetici oturumları doğrudan kendi panellerinde açılır', (WidgetTester tester) async {
-    await SessionStorage.save(DemoBackend.instance.staffProfile);
-    final staffSaved = (await SessionStorage.load())!;
-    SessionStorage.applyToDemoBackend(staffSaved);
-
-    await tester.pumpWidget(
-      ProviderScope(
-        key: const ValueKey('staff-restore'),
-        retry: (_, _) => null,
-        overrides: [
-          demoModeProvider.overrideWith(() => DemoModeNotifier(initialActive: true)),
-          demoRoleProvider.overrideWith(() => DemoRoleNotifier(initialRole: staffSaved.role)),
-        ],
-        child: const CepteYurtApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Gelen Talepler'), findsOneWidget);
-    expect(find.text('Öğrenci Kaydı ve Girişi'), findsNothing);
-
+  testWidgets('Kayıtlı yönetici oturumu doğrudan AdminShell panelinde açılır', (WidgetTester tester) async {
     await SessionStorage.save(DemoBackend.instance.adminProfile);
     final adminSaved = (await SessionStorage.load())!;
     SessionStorage.applyToDemoBackend(adminSaved);

@@ -152,17 +152,6 @@ class HomeScreen extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
                   ),
                   const _QuickToolsGrid(),
-
-                  // Sabitlenen Kısayollar (maks. 4)
-                  SectionTitle(
-                    AppI18n.t(context, 'Sabitlenen Kısayollar', 'Pinned Shortcuts'),
-                    icon: Icons.push_pin_outlined,
-                    trailing: TextButton(
-                      onPressed: onOpenServices,
-                      child: Text(AppI18n.t(context, 'Tüm Hizmetler', 'All Services'), style: const TextStyle(fontSize: 12.5)),
-                    ),
-                  ),
-                  _Shortcuts(pinned: me.pinned, onOpenServices: onOpenServices),
                 ]);
               },
             ),
@@ -667,113 +656,6 @@ class _TodayMealStrip extends ConsumerWidget {
             ]),
         ),
       ),
-    );
-  }
-}
-
-class _Shortcuts extends ConsumerWidget {
-  const _Shortcuts({required this.pinned, required this.onOpenServices});
-  final List<String> pinned;
-  final VoidCallback onOpenServices;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final mods = pinned.map(moduleById).whereType<ModuleDef>().take(4).toList();
-    final muted = mutedTextColor(context);
-    final primary = Theme.of(context).colorScheme.primary;
-    if (mods.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: AuraCard(
-          tint: primary,
-          variant: 0,
-          onTap: onOpenServices,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: ListTile(
-              leading: Icon(Icons.push_pin_outlined, color: muted),
-              title: const Text('Sık kullandığın hizmetleri sabitle', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-              subtitle: Text('Hizmetler ekranından en fazla 4 modül sabitleyebilirsin.', style: TextStyle(fontSize: 12, color: muted)),
-            ),
-          ),
-        ),
-      );
-    }
-
-    Future<void> reorder(String fromId, String toId) async {
-      if (fromId == toId) return;
-      final list = mods.map((e) => e.id).toList();
-      final fromIdx = list.indexOf(fromId);
-      final toIdx = list.indexOf(toId);
-      if (fromIdx < 0 || toIdx < 0) return;
-      final moved = list.removeAt(fromIdx);
-      list.insert(toIdx, moved);
-      final ok = await run(context, () => ref.read(coreRepoProvider).setPinned(list));
-      if (ok) ref.invalidate(profileProvider);
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(children: [
-        for (var i = 0; i < mods.length; i++)
-          () {
-            final m = mods[i];
-            final card = AuraCard(
-              tint: primary,
-              variant: i,
-              onTap: () => m.open(context),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(6, 18, 6, 12),
-                child: Column(children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(color: m.color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(11)),
-                    child: Icon(m.icon, color: m.color, size: 20),
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    m.title,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, height: 1.2),
-                  ),
-                ]),
-              ),
-            );
-            return Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
-                child: DragTarget<String>(
-                  onWillAcceptWithDetails: (d) => d.data != m.id,
-                  onAcceptWithDetails: (d) => reorder(d.data, m.id),
-                  builder: (ctx, candidates, _) => AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    decoration: candidates.isNotEmpty
-                        ? BoxDecoration(
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: primary, width: 2),
-                          )
-                        : null,
-                    child: LongPressDraggable<String>(
-                      data: m.id,
-                      feedback: Material(
-                        color: Colors.transparent,
-                        elevation: 8,
-                        borderRadius: BorderRadius.circular(18),
-                        child: SizedBox(width: 86, child: card),
-                      ),
-                      childWhenDragging: Opacity(opacity: 0.35, child: card),
-                      child: card,
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }(),
-        for (var i = mods.length; i < 4; i++) const Expanded(child: SizedBox()),
-      ]),
     );
   }
 }

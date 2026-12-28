@@ -7,7 +7,7 @@ double? _dbl(dynamic v) => v == null ? null : (v as num).toDouble();
 int _int(dynamic v) => v == null ? 0 : (v as num).toInt();
 
 // --------------------------------------------------------------- Roller
-enum UserRole { student, staff, admin }
+enum UserRole { student, admin }
 
 UserRole roleFrom(String s) => UserRole.values.firstWhere((e) => e.name == s, orElse: () => UserRole.student);
 
@@ -101,12 +101,11 @@ class Profile {
   final Map<String, dynamic> prefs;
   final bool isVerified, isEduVerified, isBlocked, registeredViaGsb, registeredInMalatya;
 
-  bool get isStaff => role == UserRole.staff || role == UserRole.admin;
+  bool get isStaff => role == UserRole.admin;
   bool get needsSetup => role == UserRole.student && (dormitoryId == null || (fullName ?? '').isEmpty);
   String get firstName => (fullName ?? '').trim().split(' ').first;
   String get roleLabel => switch (role) {
         UserRole.student => 'Öğrenci',
-        UserRole.staff => 'Yurt Memuru',
         UserRole.admin => 'Sistem Yöneticisi',
       };
   bool pref(String key) => (prefs[key] as bool?) ?? true;
@@ -140,22 +139,6 @@ class Profile {
       );
 }
 
-class StaffInvite {
-  StaffInvite({required this.email, required this.role, this.username, this.dormitoryId, this.fullName, this.createdAt});
-  final String email;
-  final UserRole role;
-  final String? username, dormitoryId, fullName;
-  final DateTime? createdAt;
-
-  factory StaffInvite.fromJson(Map<String, dynamic> j) => StaffInvite(
-        email: j['email'],
-        role: roleFrom(j['role']),
-        username: j['username'],
-        dormitoryId: j['dormitory_id'],
-        fullName: j['full_name'],
-        createdAt: _dtn(j['created_at']),
-      );
-}
 
 /// Başka öğrencilerin açık profili (ilan kartlarında gösterilir).
 class PublicProfile {
@@ -639,6 +622,23 @@ class ChatMessage {
       );
 }
 
+class ChatSummary {
+  const ChatSummary({
+    required this.conversationId,
+    required this.unreadCount,
+    this.lastMessage,
+    this.lastMessageAt,
+    this.lastSenderId,
+  });
+
+  final String conversationId;
+  final int unreadCount;
+  final String? lastMessage, lastSenderId;
+  final DateTime? lastMessageAt;
+
+  bool get hasUnread => unreadCount > 0;
+}
+
 // --------------------------------------------------------------- Mekan
 class Place {
   Place({
@@ -657,10 +657,11 @@ class Place {
     this.campaignText,
     this.sponsorExpiresAt,
     this.myRating,
+    this.createdBy,
   });
   final String id, name;
   final List<String> tags;
-  final String? description, address, transportNote, campaignText;
+  final String? description, address, transportNote, campaignText, createdBy;
   final double? lat, lng;
   final bool studentDiscount, isSponsored;
   final DateTime? sponsorExpiresAt;
@@ -694,12 +695,36 @@ class Place {
         avgRating: _dbl(j['avg_rating']) ?? 0,
         voteCount: _int(j['vote_count']),
         myRating: j['my_rating'] as int?,
+        createdBy: j['created_by'] as String?,
       );
 }
 
 // --------------------------------------------------------------- Öğrenci Toplu Forumu
 const List<String> forumCategories = ['Genel', 'Tavsiye', 'Ders & Sınav', 'Yurt Yaşamı', 'Etkinlik'];
 const int maxForumDurationDays = 3;
+
+/// Forum ve Mezat görünürlük kapsamı yardımcıları
+String genderDormScopeValue(Dormitory? myDorm) =>
+    (myDorm?.isFemale ?? false) ? 'female_dorms' : 'male_dorms';
+
+String genderDormScopeLabel(Dormitory? myDorm) =>
+    (myDorm?.isFemale ?? false) ? 'Kız Yurtları' : 'Erkek Yurtları';
+
+bool canUserViewDormScope({
+  required String visibility,
+  required String? targetDormId,
+  required String ownerId,
+  required Profile me,
+  required Dormitory? myDorm,
+}) {
+  if (me.isStaff || ownerId == me.id) return true;
+  return switch (visibility) {
+    'female_dorms' => myDorm?.isFemale == true,
+    'male_dorms' => myDorm != null && !myDorm.isFemale,
+    'dorm' => me.dormitoryId != null && targetDormId == me.dormitoryId,
+    _ => true,
+  };
+}
 
 class ForumTopic {
   ForumTopic({
@@ -712,10 +737,11 @@ class ForumTopic {
     required this.createdAt,
     required this.expiresAt,
     this.dormitoryId,
+    this.visibility = 'all',
     this.isAnonymous = false,
   });
 
-  final String id, userId, category, title, body;
+  final String id, userId, category, title, body, visibility;
   final String? dormitoryId;
   final int replyCount;
   final DateTime createdAt, expiresAt;
@@ -733,18 +759,23 @@ class ForumTopic {
     return '${diff.inMinutes} dk kaldı';
   }
 
-  factory ForumTopic.fromJson(Map<String, dynamic> j) => ForumTopic(
-        id: j['id'],
-        userId: j['user_id'],
-        dormitoryId: j['dormitory_id'],
-        category: j['category'] ?? 'Genel',
-        title: j['title'],
-        body: j['body'],
-        replyCount: _int(j['reply_count']),
-        createdAt: _dt(j['created_at']),
-        expiresAt: _dt(j['expires_at']),
-        isAnonymous: j['is_anonymous'] == true,
-      );
+  factory ForumTopic.fromJson(Map<String, dynamic> j) {
+    final dormId = j['dormitory_id'] as String?;
+    final rawVis = j['visibility'] as String?;
+    return ForumTopic(
+      id: j['id'],
+      userId: j['user_id'],
+      dormitoryId: dormId,
+      visibility: rawVis ?? (dormId != null ? 'dorm' : 'all'),
+      category: j['category'] ?? 'Genel',
+      title: j['title'],
+      body: j['body'],
+      replyCount: _int(j['reply_count']),
+      createdAt: _dt(j['created_at']),
+      expiresAt: _dt(j['expires_at']),
+      isAnonymous: j['is_anonymous'] == true,
+    );
+  }
 }
 
 class ForumComment {
@@ -812,11 +843,12 @@ class MezatItem {
     required this.status,
     required this.createdAt,
     this.dormitoryId,
+    this.visibility = 'all',
     this.rentalPeriod,
     this.photoUrls = const [],
   });
 
-  final String id, userId, listingType, category, title, description, status;
+  final String id, userId, listingType, category, title, description, status, visibility;
   final String? dormitoryId, rentalPeriod;
   final double price;
   final List<String> photoUrls;
@@ -835,6 +867,7 @@ class MezatItem {
         id: j['id'],
         userId: j['user_id'],
         dormitoryId: j['dormitory_id'],
+        visibility: (j['visibility'] as String?) ?? 'all',
         listingType: j['listing_type'],
         category: j['category'] ?? 'Diğer',
         title: j['title'],

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -6,6 +8,7 @@ import '../../core/aura_header.dart';
 import '../../core/core.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
+import 'shared.dart';
 
 const placeTags = {'sessiz_ders': 'Sessiz Ders Çalışma', 'uygun_yemek': 'Uygun Fiyatlı Yemek', 'gece_acik': 'Gece Açık', 'sosyal': 'Sosyal / Kafe'};
 
@@ -19,25 +22,67 @@ class PlacesScreen extends ConsumerStatefulWidget {
 
 class _PlacesScreenState extends ConsumerState<PlacesScreen> {
   String? _tag;
+  final _searchCtrl = TextEditingController();
+  String _query = '';
+  Timer? _searchDebounce;
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: widget.embedded ? null : AppBar(title: const Text('Malatya Mekan Önerileri')),
-        floatingActionButton: FloatingActionButton.extended(
+        floatingActionButton: CompactActionFab(
+          label: 'Mekan Öner',
+          icon: Icons.add_location_alt_outlined,
           onPressed: () async {
             await Navigator.push(context, MaterialPageRoute(builder: (_) => const _PlaceForm()));
             ref.invalidate(placesProvider);
           },
-          icon: const Icon(Icons.add_location_alt_outlined),
-          label: const Text('Mekan Öner'),
         ),
         body: AsyncView<List<Place>>(
           value: ref.watch(placesProvider),
           onRetry: () => ref.invalidate(placesProvider),
           builder: (all) {
-            final list = _tag == null ? all : all.where((p) => p.tags.contains(_tag)).toList();
+            final list = all.where((p) {
+              if (_tag != null && !p.tags.contains(_tag)) return false;
+              if (_query.isNotEmpty) {
+                final hay = '${p.name} ${p.description ?? ''} ${p.transportNote ?? ''} ${p.address ?? ''} ${p.campaignText ?? ''}'.toLowerCase();
+                if (!hay.contains(_query)) return false;
+              }
+              return true;
+            }).toList();
             return ListView(padding: const EdgeInsets.only(bottom: 96), children: [
-              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                child: TextField(
+                  controller: _searchCtrl,
+                  onChanged: (v) {
+                    _searchDebounce?.cancel();
+                    _searchDebounce = Timer(const Duration(milliseconds: 280), () {
+                      if (mounted) setState(() => _query = v.trim().toLowerCase());
+                    });
+                  },
+                  decoration: InputDecoration(
+                    hintText: 'Mekan, semt veya özellik ara…',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    isDense: true,
+                    suffixIcon: _query.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.clear_rounded, size: 18),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _query = '');
+                            },
+                          ),
+                  ),
+                ),
+              ),
               ChipBar<String?>(options: [null, ...placeTags.keys], selected: _tag, onSelected: (v) => setState(() => _tag = v), label: (k) => k == null ? 'Tümü' : placeTags[k]!),
               if (list.isEmpty) const Padding(padding: EdgeInsets.all(40), child: EmptyState(message: 'Bu filtrede mekan yok. İlk öneriyi sen yap!', icon: Icons.place_outlined)),
               for (final p in list) Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 0), child: _PlaceCard(p: p)),
@@ -52,7 +97,10 @@ class _PlaceCard extends ConsumerWidget {
   final Place p;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => AuraCard(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final me = ref.watch(meProvider);
+    final canReport = !p.isActiveSponsored && p.createdBy != me.id;
+    return AuraCard(
         tint: p.isActiveSponsored ? AppColors.apricot : Theme.of(context).colorScheme.primary,
         variant: p.id.hashCode.abs(),
         child: Padding(
@@ -111,6 +159,13 @@ class _PlaceCard extends ConsumerWidget {
                   child: Icon((p.myRating ?? 0) >= s ? Icons.star_rounded : Icons.star_outline_rounded, color: AppColors.apricot, size: 26),
                 ),
               const Spacer(),
+              if (canReport)
+                IconButton(
+                  tooltip: 'Öneriyi şikayet et',
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.flag_outlined, size: 19, color: mutedTextColor(context)),
+                  onPressed: () => reportDialog(context, ref, 'place', p.id),
+                ),
               if (p.lat != null && p.lng != null || (p.address ?? '').isNotEmpty)
                 TextButton.icon(
                   onPressed: () => launchUrl(
@@ -124,6 +179,7 @@ class _PlaceCard extends ConsumerWidget {
           ]),
         ),
       );
+  }
 }
 
 class _PlaceForm extends ConsumerStatefulWidget {
@@ -168,12 +224,16 @@ class _PlaceFormState extends ConsumerState<_PlaceForm> {
             TextFormField(controller: _transport, decoration: const InputDecoration(labelText: 'Yurttan ulaşım notu (hangi otobüs/trambüs)')),
             SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Öğrenci indirimi var'), value: _discount, onChanged: (v) => setState(() => _discount = v)),
             const SizedBox(height: 12),
+            const TrustScoreWarningBanner(),
+            const SizedBox(height: 12),
             FilledButton(
               onPressed: _busy
                   ? null
                   : () async {
                       if (!_form.currentState!.validate()) return;
                       if (_tags.isEmpty) return toast(context, 'En az bir etiket seçin.', error: true);
+                      final me = ref.read(meProvider);
+                      if (!guardTrustAction(context, me.trustScore, actionLabel: 'Mekan önerisi ekleme')) return;
                       setState(() => _busy = true);
                       final ok = await run(context, () => ref.read(communityRepoProvider).addPlace(name: _name.text.trim(), tags: _tags.toList(), description: _desc.text.trim(), address: _address.text.trim(), transportNote: _transport.text.trim(), discount: _discount), success: 'Mekan eklendi');
                       if (!context.mounted) return;
