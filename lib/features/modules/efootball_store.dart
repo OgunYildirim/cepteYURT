@@ -90,6 +90,38 @@ class EfPlayer {
       );
 }
 
+class EfChampionRecord {
+  EfChampionRecord({
+    required this.id,
+    required this.tournamentTitle,
+    required this.userId,
+    required this.name,
+    required this.gamerTag,
+    required this.finishedAt,
+  });
+
+  final String id, tournamentTitle, userId, name, gamerTag;
+  final DateTime finishedAt;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'tournamentTitle': tournamentTitle,
+        'userId': userId,
+        'name': name,
+        'gamerTag': gamerTag,
+        'finishedAt': finishedAt.toIso8601String(),
+      };
+
+  factory EfChampionRecord.fromJson(Map<String, dynamic> j) => EfChampionRecord(
+        id: (j['id'] as String?) ?? '',
+        tournamentTitle: (j['tournamentTitle'] as String?) ?? 'eFootball Turnuvası',
+        userId: (j['userId'] as String?) ?? '',
+        name: (j['name'] as String?) ?? 'Öğrenci',
+        gamerTag: (j['gamerTag'] as String?) ?? '',
+        finishedAt: DateTime.tryParse((j['finishedAt'] as String?) ?? '') ?? DateTime.now(),
+      );
+}
+
 class EfMatch {
   EfMatch({required this.id, required this.round, required this.index, this.homeId, this.awayId});
 
@@ -113,6 +145,10 @@ class EfMatch {
 
   String? rematchRequestedBy;
   int rematchCount = 0;
+
+  String? invalidRoomBy;
+  String invalidRoomReason = '';
+  String? invalidRoomProofUrl;
 
   Map<String, String> votes = {};
   Set<String> evidence = {};
@@ -147,6 +183,9 @@ class EfMatch {
         'roomCodeAt': roomCodeAt?.toIso8601String(),
         'rematchRequestedBy': rematchRequestedBy,
         'rematchCount': rematchCount,
+        'invalidRoomBy': invalidRoomBy,
+        'invalidRoomReason': invalidRoomReason,
+        'invalidRoomProofUrl': invalidRoomProofUrl,
         'votes': votes,
         'evidence': evidence.toList(),
         'evidenceUrls': evidenceUrls,
@@ -179,6 +218,9 @@ class EfMatch {
     m.roomCodeAt = d(j['roomCodeAt']);
     m.rematchRequestedBy = j['rematchRequestedBy'] as String?;
     m.rematchCount = (j['rematchCount'] as num?)?.toInt() ?? 0;
+    m.invalidRoomBy = j['invalidRoomBy'] as String?;
+    m.invalidRoomReason = (j['invalidRoomReason'] as String?) ?? '';
+    m.invalidRoomProofUrl = j['invalidRoomProofUrl'] as String?;
     m.votes = Map<String, String>.from((j['votes'] as Map?) ?? const {});
     m.evidence = {...((j['evidence'] as List?) ?? const []).cast<String>()};
     m.evidenceUrls = Map<String, String>.from((j['evidenceUrls'] as Map?) ?? const {});
@@ -237,7 +279,10 @@ class EfTournament {
   List<EfPlayer> players = [];
   bool started = false;
   String startDayIso = '';
+  Map<int, String> roundDayIso = {};
+  Set<int> startedRounds = {0};
   List<List<EfMatch>> rounds = [];
+  List<EfChampionRecord> pastChampions = [];
 
   factory EfTournament.initial() => EfTournament(
         id: 'efootball-mobile-1',
@@ -304,6 +349,8 @@ class EfTournament {
     final n = DateTime.fromMillisecondsSinceEpoch((now ?? DateTime.now()).millisecondsSinceEpoch);
     final base = DateTime(n.year, n.month, n.day).add(const Duration(days: 1));
     startDayIso = base.toIso8601String();
+    roundDayIso = {0: base.toIso8601String()};
+    startedRounds = {0};
     rounds = [];
     var count = size ~/ 2;
     var r = 0;
@@ -337,8 +384,42 @@ class EfTournament {
     };
   }
 
-  DateTime matchDay(int round) =>
-      DateTime.parse(startDayIso).add(Duration(days: round * 2));
+  bool isRoundStarted(int round) => started && (round == 0 || startedRounds.contains(round));
+
+  int? nextPendingRound() {
+    if (!started || finished) return null;
+    for (var r = 1; r < rounds.length; r++) {
+      if (!startedRounds.contains(r)) return r;
+    }
+    return null;
+  }
+
+  bool canStartRound(int round) {
+    if (!started || round <= 0 || round >= rounds.length) return false;
+    if (startedRounds.contains(round)) return false;
+    return rounds[round - 1].every((m) => m.decided && !m.dispute);
+  }
+
+  String? startNextRound(int round, {DateTime? day, DateTime? now}) {
+    if (!started) return 'Turnuva henüz başlamadı.';
+    if (round <= 0 || round >= rounds.length) return 'Geçersiz tur.';
+    if (startedRounds.contains(round)) return '${roundName(round)} zaten başlatıldı.';
+    final prevPending = rounds[round - 1].where((m) => !m.decided || m.dispute).length;
+    if (prevPending > 0) {
+      return 'Önce ${roundName(round - 1)} turundaki $prevPending maç/itiraz sonuçlanmalıdır.';
+    }
+    final n = now ?? DateTime.now();
+    final targetDay = day != null ? DateTime(day.year, day.month, day.day) : DateTime(n.year, n.month, n.day);
+    roundDayIso[round] = targetDay.toIso8601String();
+    startedRounds.add(round);
+    return null;
+  }
+
+  DateTime matchDay(int round) {
+    final custom = roundDayIso[round];
+    if (custom != null && custom.isNotEmpty) return DateTime.parse(custom);
+    return DateTime.parse(startDayIso).add(Duration(days: round * 2));
+  }
   List<DateTime> slotsFor(int round) => [
         for (var i = 0; i < kEfSlotCount; i++) matchDay(round).add(Duration(hours: 20, minutes: 30 * i)),
       ];
@@ -384,6 +465,33 @@ class EfTournament {
         }
       }
     }
+    _recordChampionIfFinished();
+  }
+
+  void _recordChampionIfFinished() {
+    if (!finished) return;
+    final cid = championId;
+    if (cid == null || cid == kEfBye) return;
+    final recId = '${id}_${startDayIso}_$cid';
+    if (pastChampions.any((c) => c.id == recId)) return;
+    final champ = player(cid);
+    if (champ == null) return;
+    pastChampions.insert(
+      0,
+      EfChampionRecord(
+        id: recId,
+        tournamentTitle: title,
+        userId: champ.userId,
+        name: champ.name,
+        gamerTag: champ.gamerTag,
+        finishedAt: DateTime.now(),
+      ),
+    );
+  }
+
+  String? removePastChampion(String recordId) {
+    pastChampions.removeWhere((c) => c.id == recordId);
+    return null;
   }
 
   // ---------------------------------------------------------------- Oyuncu sorguları
@@ -428,6 +536,7 @@ class EfTournament {
   String? proposeTimes(String matchId, String uid, List<DateTime> times, {DateTime? now}) {
     final m = _mine(matchId, uid);
     if (m == null) return 'Bu maça erişimin yok.';
+    if (!isRoundStarted(m.round)) return '${roundName(m.round)} henüz yönetici tarafından başlatılmadı.';
     tick(now ?? DateTime.now());
     if (m.decided) return 'Maç sonuçlandı.';
     if (m.agreedAt != null) return 'Maç saati zaten belirlendi.';
@@ -442,6 +551,7 @@ class EfTournament {
   String? counterPropose(String matchId, String uid, List<DateTime> times, {DateTime? now}) {
     final m = _mine(matchId, uid);
     if (m == null) return 'Bu maça erişimin yok.';
+    if (!isRoundStarted(m.round)) return '${roundName(m.round)} henüz yönetici tarafından başlatılmadı.';
     tick(now ?? DateTime.now());
     if (m.agreedAt != null) return 'Maç saati zaten belirlendi.';
     if (m.proposerId == null || m.proposerId == uid) return 'Karşı teklif için rakibin önerisi gerekir.';
@@ -457,6 +567,7 @@ class EfTournament {
   String? acceptTime(String matchId, String uid, DateTime time, {DateTime? now}) {
     final m = _mine(matchId, uid);
     if (m == null) return 'Bu maça erişimin yok.';
+    if (!isRoundStarted(m.round)) return '${roundName(m.round)} henüz yönetici tarafından başlatılmadı.';
     tick(now ?? DateTime.now());
     if (m.agreedAt != null) return 'Maç saati zaten belirlendi.';
     if (m.proposerId == null) return 'Henüz saat önerilmedi.';
@@ -473,6 +584,7 @@ class EfTournament {
   String? setRoomCode(String matchId, String uid, String code, {DateTime? now}) {
     final m = _mine(matchId, uid);
     if (m == null) return 'Bu maça erişimin yok.';
+    if (!isRoundStarted(m.round)) return '${roundName(m.round)} henüz yönetici tarafından başlatılmadı.';
     final t = now ?? DateTime.now();
     tick(t);
     if (m.decided) return 'Maç sonuçlandı.';
@@ -573,6 +685,28 @@ class EfTournament {
     return null;
   }
 
+  String? disputeInvalidRoom(
+    String matchId,
+    String uid, {
+    String reason = 'Oda kodu geçersiz / kurulu değil',
+    required String screenshotUrl,
+  }) {
+    final m = _mine(matchId, uid);
+    if (m == null) return 'Bu maça erişimin yok.';
+    if (m.decided) return 'Maç sonuçlandı.';
+    if (m.awayId != uid) return 'Geçersiz oda itirazını yalnızca Misafir açabilir.';
+    if (m.roomCode.isEmpty) return 'Henüz oda kodu girilmedi.';
+    if (screenshotUrl.trim().isEmpty) return 'Oda itirazı için ekran görüntüsü (SS) zorunludur.';
+    m.dispute = true;
+    m.invalidRoomBy = uid;
+    m.invalidRoomReason = reason.trim().isEmpty ? 'Oda kodu geçersiz / kurulu değil' : reason.trim();
+    m.invalidRoomProofUrl = screenshotUrl.trim();
+    m.evidence.add(uid);
+    m.evidenceUrls[uid] = screenshotUrl.trim();
+    m.resultNote = 'Oda kodu geçersiz itirazı; yönetici kararı bekleniyor';
+    return null;
+  }
+
   String? uploadEvidence(String matchId, String uid, {String? screenshotUrl}) {
     final m = _mine(matchId, uid);
     if (m == null) return 'Bu maça erişimin yok.';
@@ -650,6 +784,7 @@ class EfTournament {
     if (winnerId != kEfBye && !m.involves(winnerId)) return 'Geçersiz oyuncu.';
     m.winnerId = winnerId;
     m.dispute = false;
+    m.invalidRoomBy = null;
     m.resultNote = winnerId == kEfBye ? 'Yönetici kararı: iki oyuncu da elendi' : 'Yönetici kararıyla sonuçlandı';
     settle();
     return null;
@@ -675,7 +810,7 @@ class EfTournament {
   bool tick(DateTime now) {
     var changed = false;
     for (final m in allMatches) {
-      if (m.decided || !m.isPlayable) continue;
+      if (m.decided || !m.isPlayable || !isRoundStarted(m.round)) continue;
       if (m.agreedAt == null && !now.isBefore(deadlineFor(m.round))) {
         m.agreedAt = fallbackFor(m.round);
         m.autoScheduled = true;
@@ -763,9 +898,12 @@ class EfTournament {
         'players': [for (final p in players) p.toJson()],
         'started': started,
         'startDayIso': startDayIso,
+        'roundDayIso': {for (final e in roundDayIso.entries) '${e.key}': e.value},
+        'startedRounds': startedRounds.toList(),
         'rounds': [
           for (final r in rounds) [for (final m in r) m.toJson()],
         ],
+        'pastChampions': [for (final c in pastChampions) c.toJson()],
       };
 
   factory EfTournament.fromJson(Map<String, dynamic> j) {
@@ -794,9 +932,24 @@ class EfTournament {
     ];
     t.started = j['started'] == true;
     t.startDayIso = (j['startDayIso'] as String?) ?? '';
+    final rawRoundDays = j['roundDayIso'] as Map?;
+    t.roundDayIso = rawRoundDays == null
+        ? {if (t.startDayIso.isNotEmpty) 0: t.startDayIso}
+        : {
+            for (final e in rawRoundDays.entries)
+              if (int.tryParse(e.key.toString()) != null) int.parse(e.key.toString()): e.value.toString(),
+          };
+    final rawStarted = j['startedRounds'] as List?;
+    t.startedRounds = rawStarted == null
+        ? {0}
+        : {for (final v in rawStarted) (v as num).toInt()};
     t.rounds = [
       for (final r in (j['rounds'] as List? ?? const []))
         [for (final m in (r as List)) EfMatch.fromJson(m as Map<String, dynamic>)],
+    ];
+    t.pastChampions = [
+      for (final c in (j['pastChampions'] as List? ?? const []))
+        EfChampionRecord.fromJson(c as Map<String, dynamic>),
     ];
     return t;
   }
@@ -808,6 +961,7 @@ class EfTournament {
 /// üzerinde senkronize tutar.
 class EfootballNotifier extends Notifier<EfTournament> {
   RealtimeChannel? _channel;
+  int _remoteVersion = 1;
 
   bool get _useSupabase =>
       AppConfig.isConfigured &&
@@ -841,16 +995,26 @@ class EfootballNotifier extends Notifier<EfTournament> {
     try {
       final client = Supabase.instance.client;
       if (client.auth.currentUser != null) {
-        final row = await client
-            .from('efootball_tournaments')
-            .select('state')
-            .eq('id', tournamentId)
-            .maybeSingle();
+        Map<String, dynamic>? row;
+        try {
+          row = await client
+              .from('efootball_tournaments')
+              .select('state, version')
+              .eq('id', tournamentId)
+              .maybeSingle();
+        } catch (_) {
+          row = await client
+              .from('efootball_tournaments')
+              .select('state')
+              .eq('id', tournamentId)
+              .maybeSingle();
+        }
         if (row != null && row['state'] is Map) {
           final remote = EfTournament.fromJson(
             Map<String, dynamic>.from(row['state'] as Map),
           );
           remote.tick(DateTime.now());
+          _remoteVersion = (row['version'] as num?)?.toInt() ?? _remoteVersion;
           state = remote;
           await _saveLocal(remote);
         }
@@ -883,6 +1047,8 @@ class EfootballNotifier extends Notifier<EfTournament> {
                 Map<String, dynamic>.from(rawState),
               );
               remote.tick(DateTime.now());
+              final v = payload.newRecord['version'];
+              if (v is num) _remoteVersion = v.toInt();
               state = remote;
               _saveLocal(remote);
             } catch (e) {
@@ -900,13 +1066,51 @@ class EfootballNotifier extends Notifier<EfTournament> {
     } catch (_) {}
   }
 
-  Future<void> _persist(EfTournament t) async {
+  Future<void> _persist(
+    EfTournament t, {
+    String? Function(EfTournament t)? replayAction,
+    int attempt = 0,
+  }) async {
     await _saveLocal(t);
     if (!_useSupabase) return;
     try {
       final client = Supabase.instance.client;
       final uid = client.auth.currentUser?.id;
       if (uid == null) return;
+      try {
+        final res = await client.rpc('save_efootball_tournament_atomic', params: {
+          'p_id': t.id,
+          'p_expected_version': _remoteVersion,
+          'p_state': t.toJson(),
+        });
+        if (res is Map) {
+          if (res['ok'] == true) {
+            _remoteVersion = (res['version'] as num?)?.toInt() ?? (_remoteVersion + 1);
+            return;
+          }
+          if (res['conflict'] == true && res['state'] is Map) {
+            _remoteVersion = (res['version'] as num?)?.toInt() ?? _remoteVersion;
+            final fresh = EfTournament.fromJson(Map<String, dynamic>.from(res['state'] as Map));
+            fresh.tick(DateTime.now());
+            if (replayAction != null && attempt < 3) {
+              final err = replayAction(fresh);
+              if (err == null) {
+                state = fresh;
+                await _persist(fresh, replayAction: replayAction, attempt: attempt + 1);
+                return;
+              }
+            }
+            state = fresh;
+            await _saveLocal(fresh);
+            return;
+          }
+        }
+      } on PostgrestException catch (e) {
+        final msg = '${e.code ?? ''} ${e.message}'.toLowerCase();
+        if (!msg.contains('save_efootball_tournament_atomic') && !msg.contains('pgrst202')) {
+          rethrow;
+        }
+      }
       await client.from('efootball_tournaments').upsert({
         'id': t.id,
         'state': t.toJson(),
@@ -923,7 +1127,7 @@ class EfootballNotifier extends Notifier<EfTournament> {
     final err = action(t);
     if (err == null) {
       state = t;
-      _persist(t);
+      unawaited(_persist(t, replayAction: action));
     }
     return err;
   }
@@ -1032,9 +1236,55 @@ class EfootballNotifier extends Notifier<EfTournament> {
     if (err == null && !wasStarted && state.started) {
       unawaited(_notifyCompetition(
         [for (final p in state.players) p.userId],
-        'Eşleşmeler Başladı!',
-        'Fikstür oluşturuldu. Rakibini ve maç saatini hemen gör.',
+        '1. Tur Eşleşmeleri Başladı!',
+        'Fikstür oluşturuldu. 1. Tur maçınız yarın; rakibini ve maç saatini hemen gör.',
         includeSelf: true,
+      ));
+    }
+    return err;
+  }
+
+  String? startNextRound(int round, {DateTime? day}) {
+    final err = _apply((t) => t.startNextRound(round, day: day));
+    if (err == null && round >= 0 && round < state.rounds.length) {
+      final roundPlayers = <String>{};
+      for (final m in state.rounds[round]) {
+        if (m.homeId != null && m.homeId != kEfBye) roundPlayers.add(m.homeId!);
+        if (m.awayId != null && m.awayId != kEfBye) roundPlayers.add(m.awayId!);
+      }
+      final rName = state.roundName(round);
+      unawaited(_notifyCompetition(
+        roundPlayers.toList(),
+        '$rName Eşleşmeleri Başladı!',
+        '$rName turu başladı! Rakibini gör ve maç saatini belirle.',
+        includeSelf: true,
+      ));
+    }
+    return err;
+  }
+
+  String? disputeInvalidRoom(
+    String matchId,
+    String uid, {
+    String reason = 'Oda kodu geçersiz / kurulu değil',
+    required String screenshotUrl,
+  }) {
+    final err = _apply((t) => t.disputeInvalidRoom(matchId, uid, reason: reason, screenshotUrl: screenshotUrl));
+    if (err == null) {
+      final opp = _opponentOf(state, matchId, uid);
+      if (opp != null) {
+        unawaited(_notifyCompetition(
+          [opp],
+          'Geçersiz Oda İtirazı',
+          'Rakibin girdiğin oda kodu için ekran görüntüsüyle itiraz açtı. Yönetici kararı bekleniyor.',
+          data: {'match_id': matchId},
+        ));
+      }
+      unawaited(_notifyAdmins(
+        'competition',
+        'eFootball Geçersiz Oda İtirazı',
+        '${state.player(uid)?.name ?? 'Bir oyuncu'} geçersiz oda kodu itirazı (SS ile) gönderdi.',
+        data: {'tournament_id': state.id, 'match_id': matchId},
       ));
     }
     return err;
@@ -1252,9 +1502,13 @@ class EfootballNotifier extends Notifier<EfTournament> {
         );
         return null;
       });
+  String? removePastChampion(String recordId) => _apply((t) => t.removePastChampion(recordId));
+
   void resetTournament() {
-    state = EfTournament.initial();
-    _persist(state);
+    final fresh = EfTournament.initial()
+      ..pastChampions = List<EfChampionRecord>.from(state.pastChampions);
+    state = fresh;
+    unawaited(_persist(fresh));
   }
 
   void debugFill() => _apply((t) {

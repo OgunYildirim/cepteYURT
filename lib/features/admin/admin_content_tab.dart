@@ -256,13 +256,11 @@ class _AdminContentTabState extends ConsumerState<AdminContentTab> {
   @override
   Widget build(BuildContext context) {
     final dorms = ref.watch(dormsProvider).value ?? [];
-    final comp = ref.watch(competitionsProvider);
     final ef = ref.watch(efootballProvider);
     final allEfMatches = ef.rounds.expand((r) => r);
     final efDisputes = allEfMatches.where((m) => m.dispute && !m.decided).length;
     final efReports = allEfMatches.fold<int>(0, (s, m) => s + m.reports.length);
     final efAlertCount = efDisputes + efReports;
-    final entries = comp.entries.where((e) => e.competitionId == comp.activeEvent.id).toList();
     final seedColor = ref.watch(appearanceProvider).seedColor;
     final muted = mutedTextColor(context);
 
@@ -296,30 +294,6 @@ class _AdminContentTabState extends ConsumerState<AdminContentTab> {
         title: 'eFootball Turnuvası',
         subtitle: 'Ödül, ücret, kontenjan, katılımcılar, zıt sonuç & şikayetler',
         page: () => const AdminEfootballScreen(),
-      ),
-      (
-        icon: Icons.emoji_events_rounded,
-        tint: AppColors.apricot,
-        badge: '${entries.length} Kayıt',
-        title: 'Yarışma Odası & Kazananlar',
-        subtitle: 'Kahoot / turnuva ayarları, onaylar ve kazananlar',
-        page: () => Scaffold(
-              body: Column(children: [
-                AuraModuleHeader(title: 'Ödüllü Yarışma Odası', style: AuraStyle.centerArch, seedColor: seedColor),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      _buildCompetitionCard(comp),
-                      const SizedBox(height: 14),
-                      _buildApprovalsCard(entries, muted),
-                      const SizedBox(height: 14),
-                      _buildWinnersCard(comp, muted),
-                    ],
-                  ),
-                ),
-              ]),
-            ),
       ),
       (
         icon: Icons.local_laundry_service_outlined,

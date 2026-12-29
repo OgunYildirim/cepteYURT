@@ -725,6 +725,57 @@ class _GeneralTab extends ConsumerWidget {
             ]),
           ),
         ],
+        const SizedBox(height: 12),
+        ArenaPanel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Row(children: [
+              Icon(Icons.emoji_events_rounded, color: AppColors.apricot, size: 20),
+              SizedBox(width: 8),
+              Text(
+                'Daha Önceki Turnuva Kazananları',
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14.5),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            if (t.pastChampions.isEmpty)
+              Text(
+                'Henüz tamamlanan turnuva yok. İlk şampiyon final maçının ardından burada listelenecek.',
+                style: TextStyle(fontSize: 12.5, color: muted, height: 1.35),
+              )
+            else
+              for (var i = 0; i < t.pastChampions.length; i++) ...[
+                if (i > 0) Divider(height: 14, color: subtleBorderColor(context)),
+                Row(children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: AppColors.apricot.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Text('🥇', style: TextStyle(fontSize: 16)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(
+                        t.pastChampions[i].gamerTag.isNotEmpty
+                            ? '@${t.pastChampions[i].gamerTag}'
+                            : t.pastChampions[i].name,
+                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5),
+                      ),
+                      Text(
+                        '${t.pastChampions[i].tournamentTitle} • ${efDateLabel(t.pastChampions[i].finishedAt)}',
+                        style: TextStyle(fontSize: 11.5, color: muted),
+                      ),
+                    ]),
+                  ),
+                  const ArenaTag('1. Şampiyon', color: AppColors.apricot),
+                ]),
+              ],
+          ]),
+        ),
       ],
     );
   }
@@ -921,8 +972,8 @@ class _BracketTabState extends ConsumerState<_BracketTab> {
                     panAxis: PanAxis.free,
                     trackpadScrollCausesScale: true,
                     clipBehavior: Clip.hardEdge,
-                    boundaryMargin: const EdgeInsets.symmetric(horizontal: 48, vertical: 32),
-                    minScale: math.min(0.10, fitScale * 0.85),
+                    boundaryMargin: EdgeInsets.zero,
+                    minScale: fitScale,
                     maxScale: 2.5,
                     onInteractionStart: (_) => _userTransformed = true,
                     child: ColoredBox(
@@ -1646,6 +1697,25 @@ class _EfootballMatchRoomScreenState extends ConsumerState<EfootballMatchRoomScr
             child: Text('Maça kalan: ${efCountdown(agreed.difference(now))}', style: TextStyle(color: muted, fontWeight: FontWeight.w700)),
           ),
       ]);
+    } else if (!t.isRoundStarted(m.round)) {
+      timeStep = Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.apricot.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.apricot.withValues(alpha: 0.35)),
+        ),
+        child: Row(children: [
+          const Icon(Icons.hourglass_top_rounded, color: AppColors.apricot, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '${t.roundName(m.round)} henüz yönetici tarafından başlatılmadı. Başlatıldığında bildirim alacak ve maç saatini seçebileceksin.',
+              style: TextStyle(fontSize: 12.5, color: muted, height: 1.35),
+            ),
+          ),
+        ]),
+      );
     } else if (m.proposerId == null) {
       timeStep = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text.rich(Arena.rich(
@@ -1791,6 +1861,33 @@ class _EfootballMatchRoomScreenState extends ConsumerState<EfootballMatchRoomScr
               ),
             ]),
           ],
+          if (m.awayId == actorId && !m.dispute) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
+              onPressed: () async {
+                final ok = await confirm(
+                  context,
+                  'Oda kodu geçersiz veya oda kurulmamışsa eFootball "Oda bulunamadı" ekran görüntüsünü (SS) yükleyerek itiraz açabilirsin.',
+                  ok: 'SS Seç ve İtiraz Et',
+                );
+                if (!ok || !mounted) return;
+                final img = await ImagePickerHelper.pickImage();
+                if (img == null || !mounted) return;
+                final url = await ImagePickerHelper.uploadEvidence(img, tag: 'invalid_room_${m.id}');
+                if (!context.mounted) return;
+                if (url == null || url.isEmpty) {
+                  return toast(context, 'Ekran görüntüsü yüklenemedi, tekrar dene.', error: true);
+                }
+                _msg(
+                  notifier.disputeInvalidRoom(m.id, actorId, screenshotUrl: url),
+                  'Geçersiz oda itirazın ekran görüntüsüyle yöneticiye iletildi.',
+                );
+              },
+              icon: const Icon(Icons.gpp_maybe_outlined, size: 18),
+              label: const Text('Oda Geçersiz / Bulunamadı İtirazı (SS Zorunlu)'),
+            ),
+          ],
         ],
       ]);
     } else if (isHome) {
@@ -1872,11 +1969,14 @@ class _EfootballMatchRoomScreenState extends ConsumerState<EfootballMatchRoomScr
     } else if (m.dispute) {
       final iUploaded = m.evidence.contains(actorId);
       final myEvidenceUrl = m.evidenceUrls[actorId];
+      final isInvalidRoom = m.invalidRoomBy != null;
       resultStep = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text.rich(Arena.rich(
           context,
-          '!!Seçimleriniz birbirine zıt.!! Maç geçmişini gösteren **ekran görüntüsünü (SS)** yüklemen zorunludur. '
-          'Ekran görüntüsündeki oyuncu kullanıcı adı profildeki kullanıcı adıyla **uyuşmalı**, aksi halde !!diskalifiye!! olursun. Sonucu yönetici belirler.',
+          isInvalidRoom
+              ? '!!Geçersiz oda kodu itirazı açıldı.!! Yönetici yüklenen ekran görüntüsünü (SS) inceleyip karar verecek.'
+              : '!!Seçimleriniz birbirine zıt.!! Maç geçmişini gösteren **ekran görüntüsünü (SS)** yüklemen zorunludur. '
+                  'Ekran görüntüsündeki oyuncu kullanıcı adı profildeki kullanıcı adıyla **uyuşmalı**, aksi halde !!diskalifiye!! olursun. Sonucu yönetici belirler.',
         )),
         const SizedBox(height: 10),
         FilledButton.icon(

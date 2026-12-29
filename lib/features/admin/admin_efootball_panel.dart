@@ -138,7 +138,7 @@ class _AdminEfootballScreenState extends ConsumerState<AdminEfootballScreen> {
     }
 
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         body: Column(
           children: [
@@ -170,6 +170,7 @@ class _AdminEfootballScreenState extends ConsumerState<AdminEfootballScreen> {
                       color: AppColors.apricot,
                     ),
                   ),
+                  Tab(text: 'Kazananlar (${t.pastChampions.length})'),
                 ],
               ),
             ),
@@ -180,6 +181,7 @@ class _AdminEfootballScreenState extends ConsumerState<AdminEfootballScreen> {
                   _buildParticipantsTab(t),
                   _buildDisputesTab(t, disputes),
                   _buildReportsTab(t, reports),
+                  _buildChampionsTab(t),
                 ],
               ),
             ),
@@ -335,14 +337,86 @@ class _AdminEfootballScreenState extends ConsumerState<AdminEfootballScreen> {
               const SizedBox(height: 12),
               if (!t.started) ...[
                 FilledButton.tonalIcon(
-                  onPressed: () {
-                    final err = ref.read(efootballProvider.notifier).startBracket();
-                    _toast(err ?? 'Eşleşmeler başlatıldı.', isError: err != null);
-                  },
+                  onPressed: t.players.length < 2
+                      ? null
+                      : () {
+                          final err = ref.read(efootballProvider.notifier).startBracket();
+                          _toast(err ?? '1. Tur eşleşmeleri başlatıldı (Maç günü: yarın).', isError: err != null);
+                        },
                   icon: const Icon(Icons.play_arrow_rounded),
-                  label: Text('Eşleşmeleri Başlat (${t.players.length} oyuncu)'),
+                  label: Text('Mevcut Katılımcılarla Başlat (${t.players.length}/${t.capacity})'),
                 ),
                 const SizedBox(height: 8),
+              ] else ...[
+                for (var r = 0; r < t.rounds.length; r++)
+                  if (t.isRoundStarted(r))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        '• ${t.roundName(r)}: ${efDateLabel(t.matchDay(r))}',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                if (t.nextPendingRound() case final nextR?) ...[
+                  const SizedBox(height: 8),
+                  Builder(builder: (context) {
+                    final ready = t.canStartRound(nextR);
+                    final now = DateTime.now();
+                    final today = DateTime(now.year, now.month, now.day);
+                    final tomorrow = today.add(const Duration(days: 1));
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: !ready
+                              ? null
+                              : () async {
+                                  final chosen = await showDialog<DateTime>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: Text('${t.roundName(nextR)} Turunu Başlat'),
+                                      content: Text(
+                                        '${t.roundName(nextR)} maçları hangi gün oynansın? (00:00 sonrası aynı gün önerilir)',
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () => Navigator.pop(ctx),
+                                          child: const Text('Vazgeç'),
+                                        ),
+                                        OutlinedButton(
+                                          onPressed: () => Navigator.pop(ctx, tomorrow),
+                                          child: Text('Yarın (${efDateLabel(tomorrow)})'),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () => Navigator.pop(ctx, today),
+                                          child: Text('Bugün (${efDateLabel(today)})'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (chosen == null) return;
+                                  final err = ref.read(efootballProvider.notifier).startNextRound(nextR, day: chosen);
+                                  _toast(
+                                    err ?? '${t.roundName(nextR)} başlatıldı ve oyunculara bildirim gönderildi.',
+                                    isError: err != null,
+                                  );
+                                },
+                          icon: const Icon(Icons.play_circle_outline_rounded),
+                          label: Text('${t.roundName(nextR)} Turunu Başlat'),
+                        ),
+                        if (!ready)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              'Önce ${t.roundName(nextR - 1)} turundaki tüm maçlar ve itirazlar sonuçlanmalıdır.',
+                              style: const TextStyle(fontSize: 11.5, color: AppColors.apricot, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                      ],
+                    );
+                  }),
+                  const SizedBox(height: 8),
+                ],
               ],
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
@@ -461,7 +535,24 @@ class _AdminEfootballScreenState extends ConsumerState<AdminEfootballScreen> {
                               ),
                             ),
                             if (!t.started) ...[
-                              const SizedBox(width: 4),
+                              const SizedBox(width: 2),
+                              IconButton(
+                                tooltip: 'Güven Skoru İşlemi',
+                                icon: const Icon(Icons.shield_outlined, size: 19, color: AppColors.apricot),
+                                onPressed: () {
+                                  final prof = ref.read(adminProfilesProvider).value?.where((u) => u.id == p.userId).firstOrNull;
+                                  showAdminTrustScoreSheet(
+                                    context,
+                                    ref,
+                                    userId: p.userId,
+                                    userName: p.name,
+                                    currentScore: prof?.trustScore ?? 100,
+                                    sourceType: 'efootball_participant',
+                                    sourceId: p.userId,
+                                    defaultReason: 'eFootball sahte/uygunsuz kullanıcı adı (${p.gamerTag})',
+                                  );
+                                },
+                              ),
                               IconButton(
                                 tooltip: 'Katılımcıyı Çıkar',
                                 icon: const Icon(Icons.person_remove_outlined, color: AppColors.danger),
@@ -479,6 +570,54 @@ class _AdminEfootballScreenState extends ConsumerState<AdminEfootballScreen> {
                 ),
         ),
       ],
+    );
+  }
+
+  Widget _buildChampionsTab(EfTournament t) {
+    if (t.pastChampions.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Henüz tamamlanan turnuva şampiyonu yok. Final maçı sonuçlandığında 1. olan oyuncu burada listelenir.',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      itemCount: t.pastChampions.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      itemBuilder: (context, i) {
+        final c = t.pastChampions[i];
+        return Card(
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            leading: CircleAvatar(
+              backgroundColor: AppColors.apricot.withValues(alpha: 0.16),
+              child: const Text('🥇', style: TextStyle(fontSize: 18)),
+            ),
+            title: Text(
+              c.gamerTag.isNotEmpty ? '@${c.gamerTag}' : c.name,
+              style: const TextStyle(fontWeight: FontWeight.w900),
+            ),
+            subtitle: Text(
+              '${c.tournamentTitle} • ${c.name} • ${efDateLabel(c.finishedAt)}',
+              style: const TextStyle(fontSize: 12),
+            ),
+            trailing: IconButton(
+              tooltip: 'Kaydı Sil',
+              icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+              onPressed: () {
+                ref.read(efootballProvider.notifier).removePastChampion(c.id);
+                _toast('Kazanan kaydı silindi.');
+              },
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -521,7 +660,7 @@ class _AdminEfootballScreenState extends ConsumerState<AdminEfootballScreen> {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        '${t.roundName(m.round)} • Maç #${m.index + 1}',
+                        '${t.roundName(m.round)} • Maç #${m.index + 1} • ${efDateLabel(t.matchDay(m.round))}',
                         style: const TextStyle(
                           color: AppColors.danger,
                           fontWeight: FontWeight.w800,
@@ -653,7 +792,7 @@ class _AdminEfootballScreenState extends ConsumerState<AdminEfootballScreen> {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        '${t.roundName(m.round)} • Maç #${m.index + 1}',
+                        '${t.roundName(m.round)} • Maç #${m.index + 1} • ${efDateLabel(t.matchDay(m.round))}',
                         style: const TextStyle(
                           color: AppColors.apricot,
                           fontWeight: FontWeight.w800,

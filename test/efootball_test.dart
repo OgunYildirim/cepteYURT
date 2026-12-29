@@ -379,4 +379,38 @@ void main() {
     expect(t.isEliminated(home), isTrue);
     expect(t.rounds[1].first.involves(away), isTrue);
   });
+
+  test('Sonraki tur önceki tur bitmeden başlatılamaz, bitince aynı gün başlar', () {
+    final t = _started(4, capacity: 4);
+    expect(t.matchDay(0), DateTime.parse(t.startDayIso));
+    expect(t.isRoundStarted(0), isTrue);
+    expect(t.isRoundStarted(1), isFalse);
+    expect(t.canStartRound(1), isFalse);
+    expect(t.startNextRound(1), isNotNull);
+
+    // 1. tur maçlarını sonuçlandır
+    for (final m in t.rounds[0]) {
+      expect(t.staffResolve(m.id, m.homeId!), isNull);
+    }
+    expect(t.canStartRound(1), isTrue);
+    final round2Now = DateTime(2026, 12, 30, 0, 25);
+    expect(t.startNextRound(1, now: round2Now), isNull);
+    expect(t.isRoundStarted(1), isTrue);
+    expect(t.matchDay(1), DateTime(2026, 12, 30));
+  });
+
+  test('Geçersiz oda kodu itirazı SS zorunlu kılar ve maçı itiraza düşürür', () {
+    final t = _started(4, capacity: 4);
+    final m = t.rounds[0][0];
+    final agreed = t.slotsFor(0)[0];
+    expect(t.proposeTimes(m.id, m.homeId!, [t.slotsFor(0)[0], t.slotsFor(0)[1], t.slotsFor(0)[2]]), isNull);
+    expect(t.acceptTime(m.id, m.awayId!, agreed), isNull);
+    expect(t.setRoomCode(m.id, m.homeId!, '12345678', now: agreed), isNull);
+
+    expect(t.disputeInvalidRoom(m.id, m.awayId!, screenshotUrl: ''), isNotNull);
+    expect(t.disputeInvalidRoom(m.id, m.awayId!, screenshotUrl: 'https://example.com/ss.png'), isNull);
+    expect(m.dispute, isTrue);
+    expect(m.invalidRoomBy, m.awayId);
+    expect(m.invalidRoomProofUrl, 'https://example.com/ss.png');
+  });
 }

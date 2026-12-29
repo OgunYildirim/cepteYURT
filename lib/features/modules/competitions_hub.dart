@@ -108,7 +108,6 @@ class CompetitionsScreen extends ConsumerWidget {
                         Text(u.detail, style: TextStyle(fontSize: 12, color: muted)),
                       ]),
                     ),
-                    ArenaTag(u.isFree ? 'ÜCRETSİZ' : 'ÜCRETLİ', color: u.isFree ? AppColors.success : AppColors.apricot),
                   ]),
                 ),
               ),
