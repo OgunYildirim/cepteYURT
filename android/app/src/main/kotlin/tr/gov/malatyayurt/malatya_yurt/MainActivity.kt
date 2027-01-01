@@ -251,44 +251,18 @@ class MainActivity : FlutterActivity() {
         isAlarm: Boolean,
     ) {
         ensureNotificationChannel()
-        val am = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(this, NotificationReceiver::class.java).apply {
-            putExtra(NotificationReceiver.EXTRA_ID, id)
-            putExtra(NotificationReceiver.EXTRA_TITLE, title)
-            putExtra(NotificationReceiver.EXTRA_BODY, body)
-            putExtra(NotificationReceiver.EXTRA_IS_ALARM, isAlarm)
-        }
-        val pi = PendingIntent.getBroadcast(
-            this,
-            id,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        AlarmStore.scheduleAndPersist(
+            context = this,
+            id = id,
+            title = title,
+            body = body,
+            triggerAtMillis = triggerAtMillis,
+            isAlarm = isAlarm,
         )
-        val safeAt = maxOf(triggerAtMillis, System.currentTimeMillis() + 500L)
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeAt, pi)
-            } else {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeAt, pi)
-            }
-        } catch (_: SecurityException) {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeAt, pi)
-        }
     }
 
     private fun cancelScheduledNotification(id: Int) {
-        val am = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(this, NotificationReceiver::class.java)
-        val pi = PendingIntent.getBroadcast(
-            this,
-            id,
-            intent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
-        )
-        if (pi != null) {
-            am.cancel(pi)
-            pi.cancel()
-        }
+        AlarmStore.cancelAndRemove(this, id)
     }
 
     private fun readSsid(caps: NetworkCapabilities?): String? {

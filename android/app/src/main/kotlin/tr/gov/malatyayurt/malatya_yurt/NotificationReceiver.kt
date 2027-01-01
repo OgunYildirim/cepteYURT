@@ -29,6 +29,7 @@ class NotificationReceiver : BroadcastReceiver() {
         }
 
         val id = intent.getIntExtra(EXTRA_ID, (System.currentTimeMillis() and 0x7FFFFFFF).toInt())
+        AlarmStore.remove(context, id)
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "cepteYURT"
         val body = intent.getStringExtra(EXTRA_BODY) ?: ""
         val isAlarm = intent.getBooleanExtra(EXTRA_IS_ALARM, false)
